@@ -1,0 +1,39 @@
+<svg width="1200" height="900" viewBox="0 0 1200 900" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <circle cx="938" cy="210" r="148" fill="#FF8A3D" fill-opacity="0.22"/>
+  <circle cx="238" cy="152" r="88" fill="#FFD184" fill-opacity="0.24"/>
+
+  <ellipse cx="784" cy="600" rx="242" ry="54" fill="#000000" fill-opacity="0.28"/>
+  <rect x="664" y="344" width="284" height="64" rx="32" fill="#D49F3F"/>
+  <rect x="638" y="400" width="334" height="90" rx="45" fill="#5D381D"/>
+  <path d="M650 420C690 382 920 380 960 420V448H650V420Z" fill="#F5A623"/>
+  <path d="M640 494H972C962 558 930 610 806 612C690 610 648 558 640 494Z" fill="#7F4A1F"/>
+  <path d="M666 454H948C938 486 920 504 884 512C850 520 760 522 720 510C690 500 676 484 666 454Z" fill="#59A84B"/>
+  <path d="M680 464H932C922 482 904 494 876 500C842 506 764 508 730 498C706 492 692 482 680 464Z" fill="#F6D47B"/>
+  <rect x="710" y="514" width="190" height="20" rx="10" fill="#F8D77E"/>
+  <rect x="720" y="546" width="168" height="18" rx="9" fill="#B12B2B"/>
+
+  <g transform="translate(336 470) rotate(-8)">
+    <rect x="0" y="0" width="168" height="228" rx="26" fill="#F4C542"/>
+    <rect x="18" y="24" width="132" height="180" rx="18" fill="#D88B26"/>
+    <rect x="34" y="42" width="22" height="126" rx="11" fill="#F7D68A"/>
+    <rect x="70" y="42" width="22" height="126" rx="11" fill="#F7D68A"/>
+    <rect x="106" y="42" width="22" height="126" rx="11" fill="#F7D68A"/>
+  </g>
+
+  <g transform="translate(932 408)">
+    <rect x="0" y="0" width="128" height="264" rx="28" fill="#E9F0F7"/>
+    <rect x="16" y="18" width="96" height="196" rx="20" fill="#C62828"/>
+    <rect x="36" y="212" width="56" height="32" rx="16" fill="#E9F0F7"/>
+    <path d="M66 -36C76 -64 112 -58 114 -26V8H96V-18C96 -34 80 -38 74 -22L66 8H46L66 -36Z" fill="#F6F8FB"/>
+  </g>
+
+
+
+  <defs>
+    <linearGradient id="bg" x1="80" y1="72" x2="1104" y2="808" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#301912"/>
+      <stop offset="0.5" stop-color="#1F120F"/>
+      <stop offset="1" stop-color="#0E0908"/>
+    </linearGradient>
+  </defs>
+</svg>

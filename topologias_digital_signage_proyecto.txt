@@ -1,0 +1,197 @@
+RESUMEN SOBRE TOPOLOGÍAS DE DIGITAL SIGNAGE PARA EL PROYECTO
+
+1. CONCEPTO GENERAL
+
+En digital signage, la "topología" es la forma en que se conectan entre sí los componentes del sistema:
+- CMS o panel de administración
+- Servidor / backend / base de datos
+- Internet o red de la sede
+- Players o reproductores
+- TVs o monitores
+
+El término "topología" está bien usado para describir esta estructura.
+
+--------------------------------------------------
+2. CASO DE PANTALLA PROFESIONAL CON PLAYER INTEGRADO
+
+Si se usa una pantalla profesional con software o player integrado, normalmente ya no se necesita un Android Box externo.
+
+En ese caso, la pantalla suele requerir:
+- Corriente eléctrica
+- Ethernet o Wi-Fi para conectarse al CMS
+- Opcionalmente USB para mantenimiento
+
+Topología simplificada:
+
+CMS web
+   ↓
+Internet
+   ↓
+Router / red de la sede
+   ↓
+Pantalla profesional con player integrado
+
+En este escenario, la pantalla hace dos funciones:
+- pantalla de visualización
+- reproductor/player
+
+Por eso, a veces visualmente solo se ve un cable de red (ethernet) detrás de la pantalla, además de la energía.
+
+--------------------------------------------------
+3. REGLA CLAVE DEL PROYECTO
+
+Se definió como regla del proyecto lo siguiente:
+
+- Cada pantalla debe poder mostrar contenido independiente
+- A veces puede repetirse contenido entre pantallas
+- Pero, en general, cada pantalla mostrará contenido diferente
+
+Consecuencia técnica:
+- Se necesita 1 player independiente por cada pantalla
+- O, en otro modelo, 1 pantalla profesional con player integrado por cada pantalla
+
+Como el proyecto será agnóstico a la marca del TV/monitor y se busca un MVP estable, la decisión base es:
+
+1 Android Box por cada pantalla
+
+--------------------------------------------------
+4. TOPOLOGÍA DEFINIDA PARA NUESTRO PROYECTO
+
+Arquitectura general:
+
+CMS web centralizado
+        ↓
+Servidor / API / Base de datos
+        ↓
+Internet
+        ↓
+Router de la sede
+        ↓
+1 Android Box por pantalla
+        ↓
+HDMI
+        ↓
+1 TV/monitor por Android Box
+
+Eso significa que:
+- el CMS decide qué contenido mostrar
+- el Android Box actúa como player
+- la TV solo muestra la imagen
+
+--------------------------------------------------
+5. CONEXIONES FÍSICAS EN NUESTRO CASO
+
+5.1. Qué conexiones van al Android Box
+
+Cada Android Box normalmente tendrá:
+- Corriente eléctrica
+- Conexión de red por Ethernet o Wi-Fi
+- Salida HDMI hacia la TV
+- Opcionalmente USB para mantenimiento o periféricos
+
+En resumen:
+El Android Box recibe:
+- energía
+- red / internet
+
+Y entrega:
+- video y audio hacia la TV por HDMI
+
+5.2. Qué conexiones van a la TV
+
+La TV normalmente tendrá:
+- Corriente eléctrica
+- Cable HDMI proveniente del Android Box
+
+En nuestro caso, la TV no necesita ser smart para funcionar.
+Solo necesita actuar como pantalla.
+
+--------------------------------------------------
+6. ACLARACIÓN IMPORTANTE SOBRE ETHERNET Y HDMI
+
+Hay que separar dos cosas:
+
+- HDMI: lleva imagen y sonido hacia la TV
+- Ethernet: lleva red / internet / comunicación con el CMS
+
+Por eso, aunque se vea un cable ethernet detrás de una pantalla en una tienda o restaurante, eso no significa necesariamente que el video esté entrando por ethernet.
+
+Puede significar dos cosas:
+1. La pantalla es profesional y ya tiene player integrado
+2. Hay un Android Box o media player oculto detrás, y ese box está conectado por ethernet
+
+En nuestro caso, lo normal sería:
+- Android Box conectado al router por ethernet
+- Android Box conectado a la TV por HDMI
+
+--------------------------------------------------
+7. VISUAL SIMPLE DE UNA SOLA PANTALLA
+
+[CMS Web / Servidor]
+         │
+         │ Internet
+         ▼
+      [Router]
+         │
+         │ Ethernet (o Wi‑Fi)
+         ▼
+   [Android Box]
+      │      │
+      │      └── Corriente
+      │
+      └── HDMI
+           ▼
+        [TV]
+         │
+         └── Corriente
+
+--------------------------------------------------
+8. VISUAL SIMPLE DE UNA SEDE COMPLETA
+
+                         INTERNET
+                             │
+                             ▼
+                    [Router de la sede]
+                      │    │    │    │    │
+                      │    │    │    │    │
+                Ethernet Ethernet ... Ethernet
+                      │    │    │    │    │
+                      ▼    ▼    ▼    ▼    ▼
+                    [AB1][AB2][AB3][AB4][AB5]
+                      │    │    │    │    │
+                    HDMI HDMI HDMI HDMI HDMI
+                      │    │    │    │    │
+                      ▼    ▼    ▼    ▼    ▼
+                    [TV1][TV2][TV3][TV4][TV5]
+
+AB = Android Box
+
+--------------------------------------------------
+9. CONCLUSIÓN FINAL
+
+Para este proyecto, la topología base queda definida así:
+
+- 1 Android Box por cada pantalla
+- 1 TV o monitor por cada Android Box
+- cada Android Box se conecta a la red por ethernet o Wi-Fi
+- cada Android Box se conecta a la TV por HDMI
+- la TV solo muestra contenido
+- el Android Box es el reproductor/player
+- el CMS administra remotamente qué se muestra en cada pantalla
+
+Esta decisión se tomó porque:
+- cada pantalla debe poder mostrar contenido independiente
+- el sistema debe ser agnóstico a la marca del TV
+- se busca un MVP estable, simple y escalable
+
+--------------------------------------------------
+10. NOTA DE REFERENCIA TÉCNICA
+
+Esta lógica coincide con documentación general de digital signage donde existen dos enfoques:
+- monitores/pantallas con software embebido
+- digital signage box o media player externo conectado por HDMI y gestionado por red
+
+Referencias base:
+- Hikvision Digital Signage
+- SmartMedia Digital Signage
+- Cisco Digital Signage

@@ -1,0 +1,13 @@
+
+Panel y player signage disponibles.
+Escuchando en: http://0.0.0.0:8080
+Sirviendo build desde: C:\Users\marti\OneDrive\Escritorio\Proyectos_Martin\CMS\dist
+Prueba en tu PC con una de estas URLs:
+  - Panel:  http://127.0.0.1:8080/
+  - Player: http://127.0.0.1:8080/?mode=player
+  - Panel:  http://192.168.18.154:8080/
+  - Player: http://192.168.18.154:8080/?mode=player
+
+Configuracion compartida en runtime_data/signage-config.json
+Presiona Ctrl+C para detener el servidor.
+
