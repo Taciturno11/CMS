@@ -1,25 +1,71 @@
-import { cloneElement, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DEFAULT_PLAYER_IMAGE, DEFAULT_VIDEO_SRC, normalizeMediaItems } from "../lib/defaultState";
 
-function MediaScene({ item, ...props }) {
+function SceneVideo({ src, poster, shouldLoop, onDurationChange, onEnded }) {
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) {
+      return;
+    }
+
+    video.currentTime = 0;
+    video.volume = 1;
+    video.muted = false;
+
+    const playPromise = video.play();
+    if (playPromise && typeof playPromise.catch === "function") {
+      playPromise.catch(() => {
+        video.muted = true;
+        void video.play().catch(() => {});
+      });
+    }
+  }, [src]);
+
+  return (
+    <video
+      ref={videoRef}
+      className="h-full w-full bg-black object-cover"
+      autoPlay
+      playsInline
+      preload="metadata"
+      poster={poster}
+      loop={shouldLoop}
+      onLoadedMetadata={(event) => {
+        const durationSeconds = event.currentTarget.duration;
+        if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+          onDurationChange?.(durationSeconds * 1000);
+        }
+      }}
+      onEnded={shouldLoop ? undefined : onEnded}
+    >
+      <source src={src || DEFAULT_VIDEO_SRC} type="video/mp4" />
+    </video>
+  );
+}
+
+function MediaScene({ item, shouldLoop = false, onDurationChange, onEnded, ...props }) {
   if (item.type === "video") {
     return (
       <article
-        className="absolute inset-0 flex transition-all duration-1000 ease-in-out data-[active=false]:opacity-0 data-[active=true]:opacity-100"
-        data-scene-node
+        className="absolute inset-0 flex"
         {...props}
       >
-        <video className="h-full w-full bg-black object-cover" autoPlay muted loop playsInline preload="metadata" poster={DEFAULT_PLAYER_IMAGE}>
-          <source src={item.src || DEFAULT_VIDEO_SRC} type="video/mp4" />
-        </video>
+        <SceneVideo
+          src={item.src || DEFAULT_VIDEO_SRC}
+          poster={DEFAULT_PLAYER_IMAGE}
+          shouldLoop={shouldLoop}
+          onDurationChange={onDurationChange}
+          onEnded={onEnded}
+        />
       </article>
     );
   }
 
   return (
     <article
-      className="absolute inset-0 flex transition-all duration-1000 ease-in-out data-[active=false]:opacity-0 data-[active=true]:opacity-100"
-      data-scene-node
+      className="absolute inset-0 flex"
       {...props}
     >
       <img src={item.src} className="h-full w-full object-cover" alt={item.name || ""} />
@@ -27,16 +73,19 @@ function MediaScene({ item, ...props }) {
   );
 }
 
-function LegacyVideoScene({ state, ...props }) {
+function LegacyVideoScene({ state, shouldLoop = false, onDurationChange, onEnded, ...props }) {
   return (
     <article
-      className="absolute inset-0 flex transition-all duration-1000 ease-in-out data-[active=false]:opacity-0 data-[active=true]:opacity-100"
-      data-scene-node
+      className="absolute inset-0 flex"
       {...props}
     >
-      <video className="h-full w-full bg-black object-cover" autoPlay muted loop playsInline preload="metadata" poster={state.hero.imageSrc || DEFAULT_PLAYER_IMAGE}>
-        <source src={state.video.src || DEFAULT_VIDEO_SRC} type="video/mp4" />
-      </video>
+      <SceneVideo
+        src={state.video.src || DEFAULT_VIDEO_SRC}
+        poster={state.hero.imageSrc || DEFAULT_PLAYER_IMAGE}
+        shouldLoop={shouldLoop}
+        onDurationChange={onDurationChange}
+        onEnded={onEnded}
+      />
 
       <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
 
@@ -57,8 +106,7 @@ function LegacyVideoScene({ state, ...props }) {
 function LegacyHeroScene({ state, ...props }) {
   return (
     <article
-      className="absolute inset-0 flex flex-col p-12 transition-all duration-1000 ease-in-out data-[active=false]:opacity-0 data-[active=true]:opacity-100"
-      data-scene-node
+      className="absolute inset-0 flex flex-col p-12"
       {...props}
     >
       <div className="absolute inset-0 -z-10 bg-gradient-to-br from-slate-900 to-black" />
@@ -107,8 +155,7 @@ function LegacyHeroScene({ state, ...props }) {
 function LegacyMenuScene({ state, ...props }) {
   return (
     <article
-      className="absolute inset-0 flex flex-col p-12 transition-all duration-1000 ease-in-out data-[active=false]:opacity-0 data-[active=true]:opacity-100"
-      data-scene-node
+      className="absolute inset-0 flex flex-col p-12"
       {...props}
     >
       <div className="absolute inset-0 -z-10 bg-[#0f172a]" />
@@ -173,8 +220,10 @@ export default function PlayerView({
   const [internalSceneIndex, setInternalSceneIndex] = useState(0);
   const [clockTick, setClockTick] = useState(() => Date.now());
   const [scale, setScale] = useState(1);
+  const [videoDurationMsByKey, setVideoDurationMsByKey] = useState({});
   const containerRef = useRef(null);
   const isControlled = Number.isInteger(sceneIndex);
+  const defaultDurationMs = state.settings.rotationSeconds * 1000;
 
   const scenes = useMemo(() => {
     const nextScenes = [];
@@ -187,7 +236,8 @@ export default function PlayerView({
           isClean: true,
           label: item.name,
           type: item.type,
-          node: <MediaScene key={item.id} item={item} />,
+          src: item.src,
+          item,
         });
       });
     }
@@ -198,7 +248,6 @@ export default function PlayerView({
         isClean: false,
         label: state.hero.title || "Portada",
         type: "hero",
-        node: <LegacyHeroScene key="hero" state={state} />,
       });
     }
 
@@ -208,7 +257,6 @@ export default function PlayerView({
         isClean: false,
         label: state.menu.title || "Menu",
         type: "menu",
-        node: <LegacyMenuScene key="menu" state={state} />,
       });
     }
 
@@ -218,12 +266,50 @@ export default function PlayerView({
         isClean: false,
         label: state.video.title || "Video",
         type: "video",
-        node: <LegacyVideoScene key="video" state={state} />,
+        src: state.video.src || DEFAULT_VIDEO_SRC,
       });
     }
 
     return nextScenes;
   }, [state]);
+
+  useEffect(() => {
+    const pendingVideoScenes = scenes.filter((scene) => scene.type === "video" && scene.src && !videoDurationMsByKey[scene.key]);
+    if (pendingVideoScenes.length === 0) {
+      return undefined;
+    }
+
+    const cleanupFns = pendingVideoScenes.map((scene) => {
+      const probeVideo = document.createElement("video");
+      probeVideo.preload = "metadata";
+      probeVideo.src = scene.src;
+
+      const handleLoadedMetadata = () => {
+        if (Number.isFinite(probeVideo.duration) && probeVideo.duration > 0) {
+          setVideoDurationMsByKey((currentMap) => {
+            const nextDurationMs = Math.round(probeVideo.duration * 1000);
+            if (currentMap[scene.key] === nextDurationMs) {
+              return currentMap;
+            }
+
+            return { ...currentMap, [scene.key]: nextDurationMs };
+          });
+        }
+      };
+
+      probeVideo.addEventListener("loadedmetadata", handleLoadedMetadata);
+      probeVideo.load();
+
+      return () => {
+        probeVideo.removeEventListener("loadedmetadata", handleLoadedMetadata);
+        probeVideo.src = "";
+      };
+    });
+
+    return () => {
+      cleanupFns.forEach((cleanup) => cleanup());
+    };
+  }, [scenes, videoDurationMsByKey]);
 
   useEffect(() => {
     if (!syncWithClock || !autoRotate || scenes.length <= 1 || !liveStartAt) {
@@ -237,15 +323,38 @@ export default function PlayerView({
     return () => window.clearInterval(intervalId);
   }, [autoRotate, liveStartAt, scenes.length, syncWithClock]);
 
+  const sceneDurationMs = useMemo(() => {
+    return scenes.map((scene) => {
+      if (scene.type !== "video") {
+        return defaultDurationMs;
+      }
+
+      return Math.max(defaultDurationMs, videoDurationMsByKey[scene.key] || defaultDurationMs);
+    });
+  }, [defaultDurationMs, scenes, videoDurationMsByKey]);
+
   const syncedSceneIndex = useMemo(() => {
     if (!syncWithClock || !autoRotate || scenes.length <= 1 || !liveStartAt) {
       return null;
     }
 
-    const elapsedMs = Math.max(0, clockTick - liveStartAt);
-    const rotationMs = state.settings.rotationSeconds * 1000;
-    return Math.floor(elapsedMs / rotationMs) % scenes.length;
-  }, [autoRotate, clockTick, liveStartAt, scenes.length, state.settings.rotationSeconds, syncWithClock]);
+    const cycleDurationMs = sceneDurationMs.reduce((total, durationMs) => total + durationMs, 0);
+    if (cycleDurationMs <= 0) {
+      return 0;
+    }
+
+    let remainingMs = Math.max(0, clockTick - liveStartAt) % cycleDurationMs;
+
+    for (let index = 0; index < sceneDurationMs.length; index += 1) {
+      if (remainingMs < sceneDurationMs[index]) {
+        return index;
+      }
+
+      remainingMs -= sceneDurationMs[index];
+    }
+
+    return 0;
+  }, [autoRotate, clockTick, liveStartAt, sceneDurationMs, scenes.length, syncWithClock]);
 
   const resolvedSceneIndex = scenes.length === 0
     ? 0
@@ -255,6 +364,26 @@ export default function PlayerView({
       );
   const currentScene = scenes[resolvedSceneIndex] || null;
   const hidePlayerOverlay = Boolean(isPlayerMode && currentScene?.isClean);
+  const shouldLoopCurrentVideo = scenes.length <= 1;
+
+  function rememberVideoDuration(sceneKey, durationMs) {
+    setVideoDurationMsByKey((currentMap) => {
+      const nextDurationMs = Math.round(durationMs);
+      if (currentMap[sceneKey] === nextDurationMs) {
+        return currentMap;
+      }
+
+      return { ...currentMap, [sceneKey]: nextDurationMs };
+    });
+  }
+
+  function handleCurrentVideoEnded() {
+    if (isControlled || scenes.length <= 1 || (syncWithClock && liveStartAt)) {
+      return;
+    }
+
+    setInternalSceneIndex((currentIndex) => (currentIndex + 1) % scenes.length);
+  }
 
   function setSceneIndex(nextIndex) {
     if (!isControlled) {
@@ -294,13 +423,16 @@ export default function PlayerView({
       return undefined;
     }
 
-    const intervalId = window.setInterval(() => {
-      const nextIndex = (resolvedSceneIndex + 1) % scenes.length;
-      setSceneIndex(nextIndex);
-    }, state.settings.rotationSeconds * 1000);
+    const durationMs = currentScene?.type === "video"
+      ? Math.max(defaultDurationMs, videoDurationMsByKey[currentScene.key] || defaultDurationMs)
+      : defaultDurationMs;
 
-    return () => window.clearInterval(intervalId);
-  }, [autoRotate, liveStartAt, resolvedSceneIndex, scenes.length, state.settings.rotationSeconds, syncWithClock]);
+    const timeoutId = window.setTimeout(() => {
+      setInternalSceneIndex((currentIndex) => (currentIndex + 1) % scenes.length);
+    }, durationMs);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [autoRotate, currentScene, defaultDurationMs, isControlled, liveStartAt, scenes.length, syncWithClock, videoDurationMsByKey]);
 
   useEffect(() => {
     if (isPlayerMode || !containerRef.current) {
@@ -319,11 +451,31 @@ export default function PlayerView({
 
   const innerContent = (
     <main className="relative h-full w-full">
-      {scenes.length > 0 ? (
-        scenes.map((scene, index) =>
-          cloneElement(scene.node, {
-            "data-active": index === resolvedSceneIndex ? "true" : "false",
-          }),
+      {currentScene ? (
+        currentScene.type === "video" ? (
+          currentScene.key === "video" ? (
+            <LegacyVideoScene
+              key={currentScene.key}
+              state={state}
+              shouldLoop={shouldLoopCurrentVideo}
+              onDurationChange={(durationMs) => rememberVideoDuration(currentScene.key, durationMs)}
+              onEnded={handleCurrentVideoEnded}
+            />
+          ) : (
+            <MediaScene
+              key={currentScene.key}
+              item={currentScene.item}
+              shouldLoop={shouldLoopCurrentVideo}
+              onDurationChange={(durationMs) => rememberVideoDuration(currentScene.key, durationMs)}
+              onEnded={handleCurrentVideoEnded}
+            />
+          )
+        ) : currentScene.key === "hero" ? (
+          <LegacyHeroScene key={currentScene.key} state={state} />
+        ) : currentScene.key === "menu" ? (
+          <LegacyMenuScene key={currentScene.key} state={state} />
+        ) : (
+          <MediaScene key={currentScene.key} item={currentScene.item} />
         )
       ) : (
         <article className="flex h-full w-full items-center justify-center bg-slate-900">
@@ -360,7 +512,7 @@ export default function PlayerView({
   }
 
   return (
-    <div ref={containerRef} className="relative aspect-video w-full overflow-hidden rounded-[2rem] border-8 border-slate-900 bg-black shadow-2xl ring-1 ring-white/10">
+    <div ref={containerRef} className="relative aspect-video w-full overflow-hidden rounded-[2rem] bg-black">
       <div
         className="absolute left-0 top-0 origin-top-left overflow-hidden bg-black font-sans"
         style={{ width: "1920px", height: "1080px", transform: `scale(${scale})` }}

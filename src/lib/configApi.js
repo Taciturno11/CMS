@@ -1,5 +1,7 @@
 const CONFIG_API_URL = "/api/config";
 const CONFIG_STREAM_URL = "/api/config/stream";
+const MEDIA_UPLOAD_URL = "/api/media/upload";
+const MEDIA_API_URL = "/api/media";
 
 export async function fetchServerConfig() {
   try {
@@ -58,4 +60,49 @@ export function subscribeToServerConfig(onConfig) {
   return () => {
     eventSource.close();
   };
+}
+
+export async function uploadMediaFile(file) {
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+
+    const response = await fetch(MEDIA_UPLOAD_URL, {
+      method: "POST",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+export async function deleteMediaFile(filename) {
+  try {
+    const response = await fetch(`${MEDIA_API_URL}/${encodeURIComponent(filename)}`, {
+      method: "DELETE",
+    });
+
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function listMediaFiles() {
+  try {
+    const response = await fetch(MEDIA_API_URL, { cache: "no-store" });
+    if (!response.ok) {
+      return [];
+    }
+
+    return await response.json();
+  } catch {
+    return [];
+  }
 }

@@ -1,5 +1,5 @@
 export const STORAGE_KEY = "digital-signage-panel-state-v4";
-export const DEFAULT_ROTATION_SECONDS = 4;
+export const DEFAULT_ROTATION_SECONDS = 5;
 export const DEFAULT_GALLERY_IMAGES = ["/assets/prueba1.png", "/assets/prueba2.png"];
 export const DEFAULT_MEDIA_ITEMS = [
   {
@@ -33,7 +33,6 @@ export const defaultState = {
     showMenu: false,
     showVideo: false,
     showGallery: true,
-    galleryImages: DEFAULT_GALLERY_IMAGES,
     mediaItems: DEFAULT_MEDIA_ITEMS,
   },
   hero: {
@@ -149,13 +148,21 @@ export function sanitizeRotationSeconds(value) {
   return Math.min(60, Math.max(5, Math.round(numericValue)));
 }
 
+/**
+ * Derives the galleryImages array from mediaItems.
+ * This is computed, not stored — avoids the old duplication problem.
+ */
+export function deriveGalleryImages(mediaItems) {
+  return normalizeMediaItems(mediaItems, { fallbackToDefaults: false })
+    .filter((item) => item.type === "image")
+    .map((item) => item.src);
+}
+
 export function mergeState(partialState) {
   const nextState = cloneState(defaultState);
   const incomingMediaItems = Array.isArray(partialState?.settings?.mediaItems)
     ? normalizeMediaItems(partialState.settings.mediaItems)
-    : Array.isArray(partialState?.settings?.galleryImages)
-      ? normalizeMediaItems(partialState.settings.galleryImages)
-      : cloneState(nextState.settings.mediaItems);
+    : cloneState(nextState.settings.mediaItems);
 
   nextState.meta = { ...nextState.meta, ...(partialState?.meta || {}) };
   nextState.brand = { ...nextState.brand, ...(partialState?.brand || {}) };
@@ -163,7 +170,6 @@ export function mergeState(partialState) {
     ...nextState.settings,
     ...(partialState?.settings || {}),
     mediaItems: incomingMediaItems,
-    galleryImages: incomingMediaItems.filter((item) => item.type === "image").map((item) => item.src),
   };
   nextState.hero = { ...nextState.hero, ...(partialState?.hero || {}) };
   nextState.menu = { ...nextState.menu, ...(partialState?.menu || {}) };
@@ -179,6 +185,9 @@ export function mergeState(partialState) {
   }
 
   nextState.settings.rotationSeconds = sanitizeRotationSeconds(nextState.settings.rotationSeconds);
+
+  // Remove legacy galleryImages from stored state — it's now derived
+  delete nextState.settings.galleryImages;
 
   return nextState;
 }

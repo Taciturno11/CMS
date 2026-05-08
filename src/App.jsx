@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import MiniObsOutput from "./components/MiniObsOutput";
+import ObsView from "./components/ObsView";
 import PlayerView from "./components/PlayerView";
-import { fetchServerConfig, pushStateToServer, subscribeToServerConfig } from "./lib/configApi";
+import useMediaLibrary from "./hooks/useMediaLibrary";
+import useServerSync from "./hooks/useServerSync";
+import { uploadMediaFile } from "./lib/configApi";
 import {
   cloneState,
   defaultState,
   mergeState,
   normalizeMediaItems,
-  PLAYER_POLL_INTERVAL_MS,
   sanitizeRotationSeconds,
   STORAGE_KEY,
 } from "./lib/defaultState";
@@ -15,7 +18,8 @@ const THEME_STORAGE_KEY = "digital-signage-theme";
 
 function getCurrentMode() {
   const params = new URLSearchParams(window.location.search);
-  return params.get("mode") === "player" ? "player" : "panel";
+  const mode = params.get("mode");
+  return mode === "player" || mode === "obs" || mode === "mini-output" ? mode : "panel";
 }
 
 function loadInitialState() {
@@ -163,14 +167,14 @@ function MediaLibraryItem({ item, index, active = false, onPreview, onRemove }) 
 
         <div className="flex shrink-0 flex-col gap-2">
           <button
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+            className="app-button-secondary rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
             type="button"
             onClick={onPreview}
           >
             Ver
           </button>
           <button
-            className="rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-50"
+            className="app-button-danger rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-700 transition hover:bg-rose-50"
             type="button"
             onClick={onRemove}
           >
@@ -202,14 +206,14 @@ function ContentSceneItem({ scene, onEdit, onToggle }) {
 
         <div className="flex shrink-0 flex-col gap-2">
           <button
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+            className="app-button-secondary rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
             type="button"
             onClick={onToggle}
           >
             {scene.enabled ? "Pausar" : "Activar"}
           </button>
           <button
-            className="rounded-lg bg-slate-950 px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
+            className="app-button-primary rounded-lg bg-slate-950 px-3 py-2 text-xs font-medium text-white transition hover:bg-slate-800"
             type="button"
             onClick={onEdit}
           >
@@ -246,14 +250,14 @@ function SceneCard({ scene, onEdit, onToggle }) {
 
         <div className="flex shrink-0 flex-wrap justify-end gap-2">
           <button
-            className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            className="app-button-secondary rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             type="button"
             onClick={onToggle}
           >
             {scene.enabled ? "Desactivar" : "Activar"}
           </button>
           <button
-            className="rounded-xl bg-slate-950 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+            className="app-button-primary rounded-xl bg-slate-950 px-3 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
             type="button"
             onClick={onEdit}
           >
@@ -268,8 +272,8 @@ function SceneCard({ scene, onEdit, onToggle }) {
 function Drawer({ title, description, onClose, children }) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/35 p-4 backdrop-blur-[1px]">
-      <aside className="panel-scrollbar flex h-full w-full max-w-[480px] flex-col overflow-y-auto rounded-[28px] border border-slate-200 bg-white shadow-2xl">
-        <header className="sticky top-0 z-10 border-b border-slate-200 bg-white px-6 py-5">
+      <aside className="app-card panel-scrollbar flex h-full w-full max-w-[480px] flex-col overflow-y-auto rounded-[28px] border border-slate-200 bg-white shadow-2xl">
+        <header className="app-card sticky top-0 z-10 border-b border-slate-200 bg-white px-6 py-5">
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Editor</p>
@@ -277,7 +281,7 @@ function Drawer({ title, description, onClose, children }) {
               <p className="mt-1 text-sm leading-6 text-slate-500">{description}</p>
             </div>
             <button
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+              className="app-icon-button flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
               type="button"
               onClick={onClose}
             >
@@ -316,7 +320,7 @@ function CreationModal({ onClose, onPick }) {
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 p-4 backdrop-blur-[2px]">
-      <div className="w-full max-w-3xl rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="app-card w-full max-w-3xl rounded-[28px] border border-slate-200 bg-white p-6 shadow-2xl">
         <div className="mb-6 flex items-start justify-between gap-4">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Nuevo contenido</p>
@@ -326,7 +330,7 @@ function CreationModal({ onClose, onPick }) {
             </p>
           </div>
           <button
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
+            className="app-icon-button flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900"
             type="button"
             onClick={onClose}
           >
@@ -338,7 +342,7 @@ function CreationModal({ onClose, onPick }) {
           {options.map((option) => (
             <button
               key={option.key}
-              className="rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left transition hover:border-slate-300 hover:bg-white hover:shadow-sm"
+              className="app-option-card rounded-2xl border border-slate-200 bg-slate-50 p-5 text-left transition hover:border-slate-300 hover:bg-white hover:shadow-sm"
               type="button"
               onClick={() => onPick(option.key)}
             >
@@ -356,17 +360,15 @@ function CreationModal({ onClose, onPick }) {
 }
 
 export default function App() {
-  const isPlayerMode = getCurrentMode() === "player";
+  const currentMode = getCurrentMode();
+  const isPlayerMode = currentMode === "player";
+  const isObsMode = currentMode === "obs";
+  const isMiniOutputMode = currentMode === "mini-output";
   const [state, setState] = useState(loadInitialState);
-  const [liveState, setLiveState] = useState(loadInitialState);
-  const [saveStatus, setSaveStatus] = useState("Borrador local");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedEditor, setSelectedEditor] = useState("hero");
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isCreationModalOpen, setIsCreationModalOpen] = useState(false);
-  const [previewSceneIndex, setPreviewSceneIndex] = useState(0);
-  const [livePreviewSceneIndex, setLivePreviewSceneIndex] = useState(0);
-  const [previewMode, setPreviewMode] = useState("live");
   const [theme, setTheme] = useState(() => {
     try {
       return window.localStorage.getItem(THEME_STORAGE_KEY) || "light";
@@ -374,13 +376,33 @@ export default function App() {
       return "light";
     }
   });
-  const saveTimerRef = useRef(null);
-  const pollTimerRef = useRef(null);
-  const isBootstrappedRef = useRef(false);
-  const skipNextSyncRef = useRef(false);
-  const lastSyncedStateRef = useRef("");
-  const imageUploadInputRef = useRef(null);
-  const videoUploadInputRef = useRef(null);
+
+  // ── Server sync hook ──
+  const { liveState, saveStatus, saveTone, publishLive } = useServerSync({ isPlayerMode, state, setState });
+
+  // ── Update helper ──
+  const updateState = useCallback((producer) => {
+    setState((currentState) => producer(cloneState(currentState)));
+  }, []);
+
+  // ── Media library hook ──
+  const {
+    mediaItems,
+    liveMediaItems,
+    previewSceneIndex,
+    setPreviewSceneIndex,
+    livePreviewSceneIndex,
+    setLivePreviewSceneIndex,
+    previewMode,
+    setPreviewMode,
+    previewState,
+    previewMediaItems,
+    handlePlaylistUpload,
+    removeMediaItem,
+    isUploading,
+    imageUploadInputRef,
+    videoUploadInputRef,
+  } = useMediaLibrary({ state, liveState, updateState });
 
   const playerUrl = useMemo(() => {
     const url = new URL(window.location.href);
@@ -388,16 +410,11 @@ export default function App() {
     return url.toString();
   }, []);
 
-  const mediaItems = useMemo(() => {
-    return normalizeMediaItems(state.settings.mediaItems || state.settings.galleryImages, { fallbackToDefaults: false });
-  }, [state.settings.galleryImages, state.settings.mediaItems]);
-
-  const liveMediaItems = useMemo(() => {
-    return normalizeMediaItems(liveState.settings.mediaItems || liveState.settings.galleryImages, { fallbackToDefaults: false });
-  }, [liveState.settings.galleryImages, liveState.settings.mediaItems]);
-
-  const previewState = previewMode === "live" ? liveState : state;
-  const previewMediaItems = previewMode === "live" ? liveMediaItems : mediaItems;
+  const obsUrl = useMemo(() => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("mode", "obs");
+    return url.toString();
+  }, []);
 
   useEffect(() => {
     document.body.classList.toggle("player-mode", isPlayerMode);
@@ -422,7 +439,7 @@ export default function App() {
     }
 
     setPreviewSceneIndex((currentIndex) => Math.min(currentIndex, mediaItems.length - 1));
-  }, [mediaItems.length]);
+  }, [mediaItems.length, setPreviewSceneIndex]);
 
   useEffect(() => {
     if (liveMediaItems.length === 0) {
@@ -431,111 +448,7 @@ export default function App() {
     }
 
     setLivePreviewSceneIndex((currentIndex) => Math.min(currentIndex, liveMediaItems.length - 1));
-  }, [liveMediaItems.length]);
-
-  useEffect(() => {
-    let isCancelled = false;
-
-    async function bootstrap() {
-      const serverState = await fetchServerConfig();
-      if (isCancelled) {
-        return;
-      }
-
-      if (serverState && Object.keys(serverState).length > 0) {
-        const mergedState = mergeState(serverState);
-        const serializedState = JSON.stringify(mergedState);
-        skipNextSyncRef.current = true;
-        lastSyncedStateRef.current = serializedState;
-        setState(mergedState);
-        setLiveState(mergedState);
-        window.localStorage.setItem(STORAGE_KEY, serializedState);
-        setSaveStatus("Live cargado");
-      }
-
-      isBootstrappedRef.current = true;
-    }
-
-    void bootstrap();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isBootstrappedRef.current || isPlayerMode) {
-      return;
-    }
-
-    const serializedState = JSON.stringify(state);
-
-    // El panel trabaja sobre un borrador local.
-    window.localStorage.setItem(STORAGE_KEY, serializedState);
-    if (skipNextSyncRef.current) {
-      skipNextSyncRef.current = false;
-      return undefined;
-    }
-
-    setSaveStatus(serializedState === lastSyncedStateRef.current ? "Live sincronizado" : "Borrador local");
-    return undefined;
-  }, [isPlayerMode, state]);
-
-  useEffect(() => {
-    const unsubscribe = subscribeToServerConfig((serverState) => {
-      if (!serverState || Object.keys(serverState).length === 0) {
-        return;
-      }
-
-      const mergedState = mergeState(serverState);
-      const applyState = (updater) => {
-        if (isPlayerMode) {
-          setState(updater);
-          return;
-        }
-
-        setLiveState(updater);
-      };
-
-      applyState((currentState) => {
-        if (JSON.stringify(currentState) === JSON.stringify(mergedState)) {
-          return currentState;
-        }
-
-        return mergedState;
-      });
-    });
-
-    pollTimerRef.current = window.setInterval(async () => {
-      const serverState = await fetchServerConfig();
-      if (!serverState || Object.keys(serverState).length === 0) {
-        return;
-      }
-
-      const mergedState = mergeState(serverState);
-      const applyState = (updater) => {
-        if (isPlayerMode) {
-          setState(updater);
-          return;
-        }
-
-        setLiveState(updater);
-      };
-
-      applyState((currentState) => {
-        if (JSON.stringify(currentState) === JSON.stringify(mergedState)) {
-          return currentState;
-        }
-
-        return mergedState;
-      });
-    }, PLAYER_POLL_INTERVAL_MS);
-
-    return () => {
-      unsubscribe();
-      window.clearInterval(pollTimerRef.current);
-    };
-  }, [isPlayerMode]);
+  }, [liveMediaItems.length, setLivePreviewSceneIndex]);
 
   useEffect(() => {
     function handleKeyDown(event) {
@@ -549,35 +462,6 @@ export default function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  function updateState(producer) {
-    setState((currentState) => producer(cloneState(currentState)));
-    setSaveStatus("Borrador local");
-  }
-
-  async function publishLive() {
-    const nextLiveState = cloneState(state);
-    nextLiveState.meta = {
-      ...(nextLiveState.meta || {}),
-      liveUpdatedAt: Date.now(),
-    };
-
-    setSaveStatus("Publicando live...");
-    const didSave = await pushStateToServer(nextLiveState);
-
-    if (!didSave) {
-      setSaveStatus("Error publicando live");
-      return;
-    }
-
-    const mergedState = mergeState(nextLiveState);
-    const serializedState = JSON.stringify(mergedState);
-    lastSyncedStateRef.current = serializedState;
-    skipNextSyncRef.current = true;
-    setState(mergedState);
-    setLiveState(mergedState);
-    setSaveStatus("Live sincronizado");
-  }
-
   function updateMenuItem(index, field, value) {
     updateState((nextState) => {
       nextState.menu.items[index][field] = value;
@@ -585,66 +469,18 @@ export default function App() {
     });
   }
 
-  function handleImageUpload(event) {
+  async function handleImageUpload(event) {
     const file = event.target.files?.[0];
-    if (!file) {
-      return;
-    }
+    if (!file) return;
 
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
+    const result = await uploadMediaFile(file);
+    if (result) {
       updateState((nextState) => {
-        nextState.hero.imageSrc = typeof reader.result === "string" ? reader.result : nextState.hero.imageSrc;
+        nextState.hero.imageSrc = result.url;
         return nextState;
       });
-    });
-    reader.readAsDataURL(file);
-    event.target.value = "";
-  }
-
-  function handlePlaylistUpload(event) {
-    const file = event.target.files?.[0];
-    if (!file) {
-      return;
     }
-
-    const itemType = file.type.startsWith("video/") ? "video" : "image";
-    const reader = new FileReader();
-    reader.addEventListener("load", () => {
-      if (typeof reader.result !== "string") {
-        return;
-      }
-
-      const nextItem = {
-        id: `media-${Date.now()}`,
-        type: itemType,
-        src: reader.result,
-        name: file.name,
-      };
-
-      updateState((nextState) => {
-        const nextMediaItems = [...normalizeMediaItems(nextState.settings.mediaItems, { fallbackToDefaults: false }), nextItem];
-        nextState.settings.mediaItems = nextMediaItems;
-        nextState.settings.galleryImages = nextMediaItems.filter((item) => item.type === "image").map((item) => item.src);
-        nextState.settings.showGallery = nextMediaItems.length > 0;
-        return nextState;
-      });
-
-      setPreviewSceneIndex(mediaItems.length);
-    });
-
-    reader.readAsDataURL(file);
     event.target.value = "";
-  }
-
-  function removeMediaItem(itemId) {
-    updateState((nextState) => {
-      const nextMediaItems = normalizeMediaItems(nextState.settings.mediaItems, { fallbackToDefaults: false }).filter((item) => item.id !== itemId);
-      nextState.settings.mediaItems = nextMediaItems;
-      nextState.settings.galleryImages = nextMediaItems.filter((item) => item.type === "image").map((item) => item.src);
-      nextState.settings.showGallery = nextMediaItems.length > 0;
-      return nextState;
-    });
   }
 
   function openEditor(editorKey) {
@@ -688,9 +524,9 @@ export default function App() {
         name: "Galeria de imagenes",
         type: "Galeria",
         enabled: state.settings.showGallery,
-        duration: `${state.settings.galleryImages.length} imagenes`,
+        duration: `${mediaItems.length} medios`,
         summary: "Rotacion simple de imagenes a pantalla completa.",
-        meta: "prueba1.png, prueba2.png",
+        meta: mediaItems.map((item) => item.name).join(", ") || "Sin medios",
       },
       {
         editorKey: "hero",
@@ -754,11 +590,6 @@ export default function App() {
 
   const activeScenes = scenes.filter((scene) => scene.enabled).length;
   const activeMediaItems = state.settings.showGallery ? mediaItems.length : 0;
-  const saveTone = saveStatus.includes("Sincronizado")
-    ? "success"
-    : saveStatus.includes("Guardando")
-      ? "warning"
-      : "neutral";
 
   function renderEditorContent() {
     if (selectedEditor === "hero") {
@@ -870,20 +701,20 @@ export default function App() {
             />
           </Field>
 
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+          <div className="app-surface rounded-2xl border border-slate-200 bg-slate-50 p-4">
             <p className="text-sm font-medium text-slate-800">Imagen principal</p>
             <p className="mt-1 text-xs leading-5 text-slate-500">
               Puedes pegar una ruta local accesible por el navegador o cargar una imagen temporal desde tu PC.
             </p>
             <div className="mt-4 flex flex-wrap items-center gap-3">
               <input
-                className="text-sm text-slate-600 file:mr-4 file:rounded-xl file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:font-medium file:text-slate-800"
+                className="app-file-input text-sm text-slate-600 file:mr-4 file:rounded-xl file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:font-medium file:text-slate-800"
                 type="file"
                 accept="image/*"
                 onChange={handleImageUpload}
               />
               <button
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="app-button-secondary rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
                 type="button"
                 onClick={() =>
                   updateState((next) => {
@@ -985,7 +816,7 @@ export default function App() {
             />
           </Field>
 
-          <div className="flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <div className="app-surface flex items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
             <div>
               <p className="text-sm font-medium text-slate-800">Productos del menu</p>
               <p className="mt-1 text-xs leading-5 text-slate-500">
@@ -993,7 +824,7 @@ export default function App() {
               </p>
             </div>
             <button
-              className="rounded-xl bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
+              className="app-button-primary rounded-xl bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
               type="button"
               onClick={() =>
                 updateState((next) => {
@@ -1008,14 +839,14 @@ export default function App() {
 
           <div className="grid gap-4">
             {state.menu.items.map((item, index) => (
-              <article key={`${item.title}-${index}`} className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+              <article key={`${item.title}-${index}`} className="app-surface rounded-2xl border border-slate-200 bg-slate-50 p-4">
                 <div className="mb-4 flex items-center justify-between gap-4">
                   <div>
                     <p className="text-sm font-semibold text-slate-900">Producto {index + 1}</p>
                     <p className="text-xs text-slate-500">Visible dentro de la escena de menu.</p>
                   </div>
                   <button
-                    className="rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-rose-700 transition hover:bg-rose-50"
+                    className="app-button-danger rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-semibold uppercase tracking-[0.14em] text-rose-700 transition hover:bg-rose-50"
                     type="button"
                     onClick={() =>
                       updateState((next) => {
@@ -1124,287 +955,270 @@ export default function App() {
     return <PlayerView state={state} isPlayerMode syncWithClock liveStartAt={state.meta?.liveUpdatedAt || 0} />;
   }
 
+  if (isObsMode) {
+    return <ObsView />;
+  }
+
+  if (isMiniOutputMode) {
+    return <MiniObsOutput />;
+  }
+
   return (
     <>
-      <div className="app-shell min-h-screen bg-slate-100 font-['Inter'] text-sm tracking-tight text-slate-900">
-        <aside className="app-sidebar fixed left-0 top-0 z-40 flex h-screen w-72 flex-col border-r border-slate-200 bg-white px-5 py-6">
-          <div className="px-3 pb-6">
-            <h1 className="text-xl font-semibold tracking-tight text-slate-950">Signage CMS</h1>
-            <p className="mt-1 text-sm text-slate-500">Panel de administracion local</p>
-          </div>
+      <div className="app-shell min-h-screen bg-[#f7f7f5] font-['Inter'] text-sm text-[#18181b]">
+        <header className="border-b border-[#deded8] bg-[#f7f7f5]/95 px-4 py-4 backdrop-blur md:px-8">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3">
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight">Signage CMS</h1>
+              <p className="mt-1 text-xs text-[#71717a]">Panel local MVP</p>
+            </div>
 
-          <nav className="grid gap-2">
-            <NavItem icon="dashboard" label="Resumen" />
-            <NavItem icon="media_output" label="Contenido" active />
-            <NavItem icon="tv" label="Reproductores" />
-            <NavItem icon="location_on" label="Ubicaciones" />
-          </nav>
-
-          <div className="app-card mt-8 rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <p className="text-sm font-medium text-slate-900">Estado de guardado</p>
-            <div className="mt-3 flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusBadge tone={saveTone}>{saveStatus}</StatusBadge>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-slate-500">
-              Los cambios se guardan automaticamente en esta PC y luego se sincronizan con el servidor local.
-            </p>
-          </div>
-
-          <div className="mt-auto border-t border-slate-200 pt-5">
-            <button className="app-theme-toggle flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-slate-600 transition hover:bg-slate-100 hover:text-slate-950" type="button">
-              <MaterialIcon>settings</MaterialIcon>
-              <span className="font-medium">Ajustes</span>
-            </button>
-
-            <button
-              className="app-theme-toggle mt-2 flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-slate-600 transition hover:bg-slate-100 hover:text-slate-950"
-              type="button"
-              onClick={() => setTheme((currentTheme) => (currentTheme === "dark" ? "light" : "dark"))}
-            >
-              <MaterialIcon>{theme === "dark" ? "light_mode" : "dark_mode"}</MaterialIcon>
-              <span className="font-medium">{theme === "dark" ? "Tema claro" : "Tema oscuro"}</span>
-            </button>
-
-            <div className="mt-4 flex items-center gap-3 px-3 py-2">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-xs font-bold text-slate-700">
-                MN
-              </div>
-              <div className="overflow-hidden">
-                <p className="truncate text-sm font-semibold text-slate-900">Martin Nauca</p>
-                <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">Administrador</p>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        <header className="app-header sticky top-0 z-30 ml-72 border-b border-slate-200 bg-white/95 px-8 py-4 backdrop-blur">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="relative w-full max-w-xl">
-              <MaterialIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">search</MaterialIcon>
-              <input
-                className="app-input w-full rounded-xl border border-slate-300 bg-slate-50 py-3 pl-10 pr-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-slate-900 focus:ring-4 focus:ring-slate-200"
-                placeholder="Buscar medios por nombre o tipo"
-                type="text"
-                value={searchTerm}
-                onChange={(event) => setSearchTerm(event.target.value)}
-              />
-            </div>
-
-            <div className="flex items-center gap-3">
               <button
-                className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex items-center gap-2 rounded-md border border-[#d4d4d0] bg-white px-3 py-2 text-sm font-medium text-[#3f3f46] transition hover:border-[#a1a1aa]"
                 type="button"
                 onClick={() => window.open(playerUrl, "_blank", "noopener")}
               >
-                Abrir player
+                <MaterialIcon className="text-base">open_in_new</MaterialIcon>
+                Player
               </button>
               <button
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-emerald-500"
+                className="inline-flex items-center gap-2 rounded-md border border-[#d4d4d0] bg-white px-3 py-2 text-sm font-medium text-[#3f3f46] transition hover:border-[#a1a1aa]"
+                type="button"
+                onClick={() => window.open(obsUrl, "_blank", "noopener")}
+              >
+                <MaterialIcon className="text-base">monitoring</MaterialIcon>
+                Mini OBS
+              </button>
+              <button
+                className="inline-flex items-center gap-2 rounded-md bg-[#18181b] px-3 py-2 text-sm font-medium text-white transition hover:bg-black"
                 type="button"
                 onClick={() => void publishLive()}
               >
                 <MaterialIcon className="text-base">live_tv</MaterialIcon>
-                Live
+                Publicar
               </button>
             </div>
           </div>
         </header>
 
-        <main className="ml-72 p-8">
-          <div className="mx-auto flex max-w-[1400px] flex-col gap-6">
-            <section className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Gestion de contenido</p>
-                <h2 className="mt-2 text-3xl font-semibold tracking-tight text-slate-950">Contenido del player</h2>
-                <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-500">
-                  Gestiona una playlist simple de imagenes y videos sin mezclar escenas que no estas usando.
-                </p>
+        <main className="mx-auto grid max-w-[1440px] gap-5 px-4 py-5 md:px-8 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <section className="min-w-0">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex rounded-md border border-[#d4d4d0] bg-white p-1">
+                <button
+                  className={`rounded px-3 py-1.5 text-sm font-medium transition ${
+                    previewMode === "live" ? "bg-[#18181b] text-white" : "text-[#52525b] hover:text-[#18181b]"
+                  }`}
+                  type="button"
+                  onClick={() => setPreviewMode("live")}
+                >
+                  Live
+                </button>
+                <button
+                  className={`rounded px-3 py-1.5 text-sm font-medium transition ${
+                    previewMode === "explore" ? "bg-[#18181b] text-white" : "text-[#52525b] hover:text-[#18181b]"
+                  }`}
+                  type="button"
+                  onClick={() => setPreviewMode("explore")}
+                >
+                  Borrador
+                </button>
               </div>
-              <StatusBadge tone={saveTone}>{saveStatus}</StatusBadge>
-            </section>
 
-            <div className="grid gap-4 lg:grid-cols-3">
-              <StatsCard label="Medios" value={mediaItems.length} supporting="Imagenes y videos en la playlist activa." />
-              <StatsCard label="En reproduccion" value={activeMediaItems} supporting="Elementos visibles dentro del player actual." />
-              <StatsCard label="Rotacion" value={`${state.settings.rotationSeconds}s`} supporting="Tiempo por medio antes del cambio." />
+              <p className="text-xs text-[#71717a]">
+                {activeMediaItems} medios activos / {activeScenes} escenas activas
+              </p>
             </div>
 
-            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_380px]">
-              <div className="grid gap-6">
-                <SectionCard
-                  eyebrow="Previsualizacion"
-                  title="Player en vivo"
-                  description={previewMode === "live" ? "Espejo del contenido publicado en la TV." : "Explora el borrador antes de mandarlo a live."}
-                  actions={
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
-                          previewMode === "live"
-                            ? "bg-slate-950 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                        type="button"
-                        onClick={() => setPreviewMode("live")}
-                      >
-                        Vista en vivo
-                      </button>
-                      <button
-                        className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
-                          previewMode === "explore"
-                            ? "bg-slate-950 text-white"
-                            : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                        type="button"
-                        onClick={() => setPreviewMode("explore")}
-                      >
-                        Explorar medios
-                      </button>
-                    </div>
-                  }
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">URL del player</p>
-                      <p className="mt-1 break-all text-sm leading-6 text-slate-700">{playerUrl}</p>
-                    </div>
-                    <button
-                      className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-                      type="button"
-                      onClick={() => window.open(playerUrl, "_blank", "noopener")}
-                    >
-                      Abrir player
-                    </button>
-                  </div>
+            <div className="overflow-hidden rounded-lg border border-[#d4d4d0] bg-black">
+              <PlayerView
+                state={previewState}
+                autoRotate={previewMode === "live"}
+                sceneIndex={previewMode === "explore" ? previewSceneIndex : null}
+                onSceneChange={previewMode === "live" ? setLivePreviewSceneIndex : setPreviewSceneIndex}
+                syncWithClock={previewMode === "live"}
+                liveStartAt={previewState.meta?.liveUpdatedAt || 0}
+              />
+            </div>
 
-                  <div className="rounded-[2rem] border border-slate-200 bg-slate-50 p-4">
-                    <PlayerView
-                      state={previewState}
-                      autoRotate={previewMode === "live"}
-                      sceneIndex={previewMode === "explore" ? previewSceneIndex : null}
-                      onSceneChange={previewMode === "live" ? setLivePreviewSceneIndex : setPreviewSceneIndex}
-                      syncWithClock={previewMode === "live"}
-                      liveStartAt={previewState.meta?.liveUpdatedAt || 0}
-                    />
-                  </div>
+            {previewMediaItems.length > 0 ? (
+              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+                {previewMediaItems.map((item, index) => (
+                  <button
+                    key={item.id}
+                    className={`shrink-0 rounded-md border px-3 py-2 text-left text-xs transition ${
+                      index === (previewMode === "live" ? livePreviewSceneIndex : previewSceneIndex)
+                        ? "border-[#18181b] bg-[#18181b] text-white"
+                        : "border-[#d4d4d0] bg-white text-[#52525b] hover:border-[#a1a1aa]"
+                    }`}
+                    type="button"
+                    onClick={() => {
+                      if (previewMode === "explore") {
+                        setPreviewSceneIndex(index);
+                      }
+                    }}
+                  >
+                    <span className="block max-w-40 truncate font-medium">{item.name}</span>
+                    <span className="mt-1 block uppercase tracking-wide opacity-70">{item.type}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </section>
 
-                  <div className="flex flex-wrap gap-3">
-                    {previewMediaItems.length > 0 ? (
-                      previewMediaItems.map((item, index) => (
-                        <button
-                          key={item.id}
-                          className={`rounded-xl border px-4 py-2.5 text-sm font-medium transition ${
-                            index === (previewMode === "live" ? livePreviewSceneIndex : previewSceneIndex)
-                              ? "border-slate-950 bg-slate-950 text-white"
-                              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                          }`}
-                          type="button"
-                          onClick={() => {
-                            if (previewMode === "explore") {
-                              setPreviewSceneIndex(index);
-                            }
-                          }}
-                        >
-                          {item.name}
-                        </button>
-                      ))
-                    ) : (
-                      <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-3 text-sm text-slate-500">
-                        Agrega una imagen o video para ver la previsualizacion.
-                      </div>
-                    )}
-                  </div>
-                </SectionCard>
+          <aside className="grid content-start gap-5">
+            <section className="rounded-lg border border-[#d4d4d0] bg-white p-4">
+              <div className="mb-4 flex items-center justify-between gap-3">
+                <h2 className="font-semibold">Medios</h2>
+                <span className="text-xs text-[#71717a]">{mediaItems.length}</span>
               </div>
 
-              <div className="grid gap-6">
-                <SectionCard
-                  eyebrow="Playlist"
-                  title="Medios cargados"
-                  description="Este es tu borrador. Lo que edites aqui no sale a la TV hasta pulsar Live."
-                  actions={
-                    <div className="flex flex-wrap gap-2">
-                      <button
-                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-                        type="button"
-                        onClick={() => imageUploadInputRef.current?.click()}
-                      >
-                        <MaterialIcon className="text-base">image</MaterialIcon>
-                        Subir imagen
-                      </button>
-                      <button
-                        className="inline-flex items-center gap-2 rounded-xl bg-slate-950 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
-                        type="button"
-                        onClick={() => videoUploadInputRef.current?.click()}
-                      >
-                        <MaterialIcon className="text-base">smart_display</MaterialIcon>
-                        Subir video
-                      </button>
-                    </div>
-                  }
+              <div className="mb-3 flex gap-2">
+                <button
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-md border border-[#d4d4d0] bg-white px-3 py-2 text-sm font-medium text-[#3f3f46] transition hover:border-[#a1a1aa]"
+                  type="button"
+                  onClick={() => imageUploadInputRef.current?.click()}
+                  disabled={isUploading}
                 >
-                  <input ref={imageUploadInputRef} className="hidden" type="file" accept="image/*" onChange={handlePlaylistUpload} />
-                  <input ref={videoUploadInputRef} className="hidden" type="file" accept="video/*" onChange={handlePlaylistUpload} />
+                  <MaterialIcon className="text-base">image</MaterialIcon>
+                  Imagen
+                </button>
+                <button
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-md border border-[#18181b] bg-[#18181b] px-3 py-2 text-sm font-medium text-white transition hover:bg-black"
+                  type="button"
+                  onClick={() => videoUploadInputRef.current?.click()}
+                  disabled={isUploading}
+                >
+                  <MaterialIcon className="text-base">movie</MaterialIcon>
+                  Video
+                </button>
+              </div>
 
-                  {filteredMediaItems.length > 0 ? (
-                    <div className="grid gap-3">
-                      {filteredMediaItems.map((item, index) => {
-                        const actualIndex = mediaItems.findIndex((mediaItem) => mediaItem.id === item.id);
+              <input ref={imageUploadInputRef} className="hidden" type="file" accept="image/*" onChange={handlePlaylistUpload} />
+              <input ref={videoUploadInputRef} className="hidden" type="file" accept="video/*" onChange={handlePlaylistUpload} />
 
-                        return (
-                        <MediaLibraryItem
-                          key={item.id}
-                          item={item}
-                          index={index}
-                          active={actualIndex === previewSceneIndex}
-                          onPreview={() => setPreviewSceneIndex(actualIndex)}
-                          onRemove={() => removeMediaItem(item.id)}
-                        />
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-10 text-center">
-                      <p className="text-base font-medium text-slate-900">No hay medios para mostrar</p>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        Sube una imagen o un video y apareceran aqui de inmediato.
-                      </p>
-                    </div>
-                  )}
-                </SectionCard>
+              <div className="relative mb-3">
+                <MaterialIcon className="absolute left-3 top-1/2 -translate-y-1/2 text-[#a1a1aa]">search</MaterialIcon>
+                <input
+                  className="w-full rounded-md border border-[#d4d4d0] bg-[#fbfbfa] py-2 pl-10 pr-3 text-sm outline-none transition placeholder:text-[#a1a1aa] focus:border-[#18181b]"
+                  placeholder="Buscar"
+                  type="text"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
+                />
+              </div>
 
-                <SectionCard eyebrow="Ajustes" title="Reproduccion" description="Configuracion del borrador que publicaras a live.">
-                  <Field label="Segundos por medio" hint="Minimo 5, maximo 60">
-                    <input
-                      className={textInputClasses()}
-                      type="number"
-                      min="5"
-                      max="60"
-                      value={state.settings.rotationSeconds}
-                      onChange={(event) =>
-                        updateState((next) => {
-                          next.settings.rotationSeconds = sanitizeRotationSeconds(event.target.value);
-                          return next;
-                        })
-                      }
-                    />
-                  </Field>
+              <div className="grid max-h-[360px] gap-2 overflow-y-auto pr-1">
+                {filteredMediaItems.length > 0 ? (
+                  filteredMediaItems.map((item, index) => {
+                    const actualIndex = mediaItems.findIndex((mediaItem) => mediaItem.id === item.id);
+                    const isActive = actualIndex === previewSceneIndex;
 
-                  <ToggleField
-                    label="Activar playlist"
-                    description="Muestra la secuencia de imagenes y videos cargados en la TV."
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-md border p-3 ${isActive ? "border-[#18181b]" : "border-[#e4e4e0]"}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <button
+                            className="min-w-0 text-left"
+                            type="button"
+                            onClick={() => {
+                              setPreviewMode("explore");
+                              setPreviewSceneIndex(actualIndex);
+                            }}
+                          >
+                            <span className="block truncate text-sm font-medium">{item.name}</span>
+                            <span className="mt-1 block text-xs uppercase tracking-wide text-[#71717a]">
+                              {item.type === "video" ? "Video" : "Imagen"} {index + 1}
+                            </span>
+                          </button>
+                          <button
+                            className="rounded border border-[#ef4444]/30 px-2 py-1 text-xs font-medium text-[#b91c1c] transition hover:bg-[#fef2f2]"
+                            type="button"
+                            onClick={() => removeMediaItem(item.id)}
+                          >
+                            Quitar
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-md border border-dashed border-[#d4d4d0] px-4 py-8 text-center text-sm text-[#71717a]">
+                    Sin medios
+                  </div>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-lg border border-[#d4d4d0] bg-white p-4">
+              <h2 className="mb-4 font-semibold">Reproduccion</h2>
+              <div className="grid gap-4">
+                <Field label="Segundos por medio" hint="5 a 60">
+                  <input
+                    className="w-full rounded-md border border-[#d4d4d0] bg-[#fbfbfa] px-3 py-2 text-sm outline-none transition focus:border-[#18181b]"
+                    type="number"
+                    min="5"
+                    max="60"
+                    value={state.settings.rotationSeconds}
+                    onChange={(event) =>
+                      updateState((next) => {
+                        next.settings.rotationSeconds = sanitizeRotationSeconds(event.target.value);
+                        return next;
+                      })
+                    }
+                  />
+                </Field>
+
+                <label className="flex items-center justify-between gap-4 rounded-md border border-[#e4e4e0] px-3 py-2">
+                  <span className="text-sm font-medium">Playlist</span>
+                  <input
+                    className="h-4 w-4 accent-[#18181b]"
+                    type="checkbox"
                     checked={state.settings.showGallery}
                     onChange={() => toggleScene("gallery")}
                   />
-                </SectionCard>
+                </label>
               </div>
-            </div>
-          </div>
+            </section>
+
+            <section className="rounded-lg border border-[#d4d4d0] bg-white p-4">
+              <h2 className="mb-4 font-semibold">Escenas opcionales</h2>
+              <div className="grid gap-2">
+                {scenes.filter((scene) => scene.editorKey !== "gallery").map((scene) => (
+                  <div key={scene.editorKey} className="flex items-center justify-between gap-3 rounded-md border border-[#e4e4e0] p-3">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{scene.name}</p>
+                      <p className="text-xs text-[#71717a]">{scene.type}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button
+                        className={`rounded px-2 py-1 text-xs font-medium ${
+                          scene.enabled ? "bg-[#18181b] text-white" : "border border-[#d4d4d0] text-[#52525b]"
+                        }`}
+                        type="button"
+                        onClick={() => toggleScene(scene.editorKey)}
+                      >
+                        {scene.enabled ? "Activa" : "Pausada"}
+                      </button>
+                      <button
+                        className="rounded border border-[#d4d4d0] px-2 py-1 text-xs font-medium text-[#52525b] transition hover:border-[#a1a1aa]"
+                        type="button"
+                        onClick={() => openEditor(scene.editorKey)}
+                      >
+                        Editar
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </aside>
         </main>
       </div>
-
-      {isCreationModalOpen ? (
-        <CreationModal onClose={() => setIsCreationModalOpen(false)} onPick={handleCreationChoice} />
-      ) : null}
 
       {isEditorOpen ? (
         <Drawer

@@ -132,3 +132,93 @@ body.theme-dark .app-toggle {
   border-color: #1e293b !important;
   background: #0f172a !important;
 }
+
+body.theme-dark .app-shell .bg-white,
+body.theme-dark .app-shell .bg-slate-50,
+body.theme-dark .app-card.bg-slate-50,
+body.theme-dark .app-surface,
+body.theme-dark .app-option-card,
+body.theme-dark .app-preview-surface {
+  background: #0f172a !important;
+}
+
+body.theme-dark .app-shell .bg-white\/95 {
+  background: rgba(15, 23, 42, 0.95) !important;
+}
+
+body.theme-dark .app-shell .border-slate-200,
+body.theme-dark .app-shell .border-slate-300,
+body.theme-dark .app-surface,
+body.theme-dark .app-option-card,
+body.theme-dark .app-preview-surface,
+body.theme-dark .app-icon-button,
+body.theme-dark .app-button-secondary {
+  border-color: #334155 !important;
+}
+
+body.theme-dark .app-shell .text-slate-950,
+body.theme-dark .app-shell .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-shell .text-slate-800,
+body.theme-dark .app-shell .text-slate-700 {
+  color: #e2e8f0 !important;
+}
+
+body.theme-dark .app-shell .text-slate-600,
+body.theme-dark .app-shell .text-slate-500,
+body.theme-dark .app-shell .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+body.theme-dark .app-button-secondary {
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+
+body.theme-dark .app-button-secondary:hover,
+body.theme-dark .app-icon-button:hover,
+body.theme-dark .app-option-card:hover {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-button-primary {
+  background: #e2e8f0 !important;
+  color: #020617 !important;
+}
+
+body.theme-dark .app-button-primary:hover {
+  background: #f8fafc !important;
+}
+
+body.theme-dark .app-button-danger {
+  background: rgba(127, 29, 29, 0.2) !important;
+  border-color: rgba(251, 113, 133, 0.4) !important;
+  color: #fda4af !important;
+}
+
+body.theme-dark .app-button-danger:hover {
+  background: rgba(190, 24, 93, 0.2) !important;
+}
+
+body.theme-dark .app-button-live {
+  background: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #fff !important;
+}
+
+body.theme-dark .app-button-live:hover {
+  background: #ef4444 !important;
+}
+
+body.theme-dark .app-preview-surface {
+  padding: 1rem;
+}
+
+body.theme-dark .app-file-input::file-selector-button {
+  border-color: #334155 !important;
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+}

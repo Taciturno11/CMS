@@ -4,12 +4,16 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "vite --host",
+    "obs": "vite --host 0.0.0.0 --port 5176 --strictPort --open /?mode=obs",
     "build": "vite build",
     "preview": "vite preview --host",
     "server": "node server.js",
     "start:signage": "npm run build && node server.js"
   },
   "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1",
+    "multer": "^2.1.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
