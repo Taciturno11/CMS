@@ -1,0 +1,29 @@
+import { Router } from "express";
+import type { DatabaseService } from "../database/database.service";
+import { ConfigRepository } from "../modules/config/config.repository";
+import { ConfigService } from "../modules/config/config.service";
+import { createConfigRouter } from "../modules/config/config.routes";
+import { createDeviceAdminRouter } from "../modules/devices/device.admin.routes";
+import { createHealthRouter } from "../modules/health/health.routes";
+import { MediaService } from "../modules/media/media.service";
+import { createMediaRouter } from "../modules/media/media.routes";
+import { serverEnv } from "../config/env";
+
+export type ApiRouterContext = {
+  configService: ConfigService;
+};
+
+export function createApiRouter(databaseService: DatabaseService): ApiRouterContext & { apiRouter: Router } {
+  const apiRouter = Router();
+
+  const configRepository = new ConfigRepository(serverEnv.configFile);
+  const configService = new ConfigService(configRepository);
+  const mediaService = new MediaService(serverEnv.uploadsDir);
+
+  apiRouter.use("/health", createHealthRouter(databaseService));
+  apiRouter.use("/devices", createDeviceAdminRouter(databaseService));
+  apiRouter.use("/config", createConfigRouter(configService));
+  apiRouter.use("/media", createMediaRouter(mediaService));
+
+  return { apiRouter, configService };
+}
