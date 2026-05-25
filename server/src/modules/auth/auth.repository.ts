@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseConnection } from "../../database/database.types";
-import type { AuthRole, PublicUser, UserRecord } from "./auth.types";
+import type { AuthRole, OtpChallengeRecord, OtpPurpose, PublicUser, UserRecord } from "./auth.types";
 
 type ClientRecord = {
   id: string;
@@ -27,6 +27,16 @@ type UpsertClientInput = {
   status?: string;
 };
 
+type CreateOtpChallengeInput = {
+  userId: string;
+  email: string;
+  purpose: OtpPurpose;
+  codeHash: string;
+  expiresAt: Date;
+  ipAddress: string | null;
+  userAgent: string | null;
+};
+
 export class AuthRepository {
   constructor(private readonly db: DatabaseConnection) {}
 
@@ -40,6 +50,10 @@ export class AuthRepository {
     return this.db<UserRecord>("users")
       .where({ id, is_active: true })
       .first();
+  }
+
+  async findUserById(id: string) {
+    return this.db<UserRecord>("users").where({ id }).first();
   }
 
   async findClientByName(name: string) {
@@ -81,6 +95,100 @@ export class AuthRepository {
       last_login_at: now,
       updated_at: now,
     });
+  }
+
+  async updateTwoFactorSettings(
+    userId: string,
+    input: {
+      enabled: boolean;
+      method: "email" | null;
+      enabledAt: Date | null;
+    },
+  ) {
+    const now = new Date();
+    await this.db("users").where({ id: userId }).update({
+      two_factor_enabled: input.enabled,
+      two_factor_method: input.method,
+      two_factor_enabled_at: input.enabledAt,
+      updated_at: now,
+    });
+
+    return this.findActiveUserById(userId);
+  }
+
+  async createOtpChallenge(input: CreateOtpChallengeInput) {
+    const now = new Date();
+    const record = {
+      id: randomUUID(),
+      user_id: input.userId,
+      email: input.email,
+      purpose: input.purpose,
+      code_hash: input.codeHash,
+      expires_at: input.expiresAt,
+      consumed_at: null,
+      attempts_count: 0,
+      resend_count: 0,
+      last_sent_at: now,
+      ip_address: input.ipAddress,
+      user_agent: input.userAgent,
+      created_at: now,
+      updated_at: now,
+    };
+
+    await this.db("auth_otp_challenges").insert(record);
+    return this.findOtpChallengeById(record.id);
+  }
+
+  async findOtpChallengeById(id: string) {
+    return this.db<OtpChallengeRecord>("auth_otp_challenges")
+      .where({ id })
+      .first();
+  }
+
+  async incrementOtpAttempts(challengeId: string) {
+    const now = new Date();
+    await this.db("auth_otp_challenges")
+      .where({ id: challengeId })
+      .increment("attempts_count", 1)
+      .update({ updated_at: now });
+
+    return this.findOtpChallengeById(challengeId);
+  }
+
+  async markOtpChallengeConsumed(challengeId: string) {
+    const now = new Date();
+    await this.db("auth_otp_challenges").where({ id: challengeId }).update({
+      consumed_at: now,
+      updated_at: now,
+    });
+
+    return this.findOtpChallengeById(challengeId);
+  }
+
+  async refreshOtpChallenge(
+    challengeId: string,
+    input: {
+      codeHash: string;
+      expiresAt: Date;
+      userAgent: string | null;
+      ipAddress: string | null;
+    },
+  ) {
+    const now = new Date();
+    await this.db("auth_otp_challenges")
+      .where({ id: challengeId })
+      .increment("resend_count", 1)
+      .update({
+        code_hash: input.codeHash,
+        expires_at: input.expiresAt,
+        last_sent_at: now,
+        user_agent: input.userAgent,
+        ip_address: input.ipAddress,
+        attempts_count: 0,
+        updated_at: now,
+      });
+
+    return this.findOtpChallengeById(challengeId);
   }
 
   async createUser(input: CreateUserInput) {
@@ -129,6 +237,8 @@ export class AuthRepository {
       email: user.email,
       role: user.role,
       clientId: user.client_id,
+      twoFactorEnabled: "two_factor_enabled" in user ? Boolean((user as UserRecord).two_factor_enabled) : false,
+      twoFactorMethod: "two_factor_method" in user ? ((user as UserRecord).two_factor_method ?? null) : null,
     };
   }
 }

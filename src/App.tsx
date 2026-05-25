@@ -24,12 +24,25 @@ const ClientScreensPage = lazy(() => import("./pages/client/ScreensPage"));
 const ClientContentPage = lazy(() => import("./pages/client/ContentPage"));
 const ClientSchedulingPage = lazy(() => import("./pages/client/SchedulingPage"));
 const ClientSupportPage = lazy(() => import("./pages/client/SupportPage"));
+const ClientSettingsPage = lazy(() => import("./pages/client/SettingsPage"));
 const PlayerPage = lazy(() => import("./pages/PlayerPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 
 export default function App() {
   const mode = getCurrentMode();
-  const { authRole, isAuthenticated, isLoading, login, logout, user } = useAuthSession();
+  const {
+    authRole,
+    isAuthenticated,
+    isLoading,
+    login,
+    verifyLoginOtp,
+    resendLoginOtp,
+    requestEnableTwoFactor,
+    confirmEnableTwoFactor,
+    disableTwoFactor,
+    logout,
+    user,
+  } = useAuthSession();
 
   if (mode === "player") {
     return (
@@ -44,7 +57,7 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return <LoginPage onLogin={login} />;
+    return <LoginPage onLogin={login} onVerifyOtp={verifyLoginOtp} onResendOtp={resendLoginOtp} />;
   }
 
   return (
@@ -64,6 +77,21 @@ export default function App() {
               <Route path="content" element={<ClientContentPage />} />
               <Route path="scheduling" element={<ClientSchedulingPage />} />
               <Route path="support" element={<ClientSupportPage />} />
+              <Route
+                path="settings"
+                element={
+                  user ? (
+                    <ClientSettingsPage
+                      user={user}
+                      onRequestEnable={requestEnableTwoFactor}
+                      onConfirmEnable={confirmEnableTwoFactor}
+                      onDisable={disableTwoFactor}
+                    />
+                  ) : (
+                    <Navigate replace to="/" />
+                  )
+                }
+              />
             </Route>
           ) : (
             <Route path="/admin" element={<AdminLayout onLogout={logout} />}>
@@ -79,7 +107,21 @@ export default function App() {
               <Route path="content" element={<ContentPage />} />
               <Route path="scheduling" element={<SchedulingPage />} />
               <Route path="incidents" element={<IncidentsPage />} />
-              <Route path="settings" element={<SettingsPage />} />
+              <Route
+                path="settings"
+                element={
+                  user ? (
+                    <SettingsPage
+                      user={user}
+                      onRequestEnable={requestEnableTwoFactor}
+                      onConfirmEnable={confirmEnableTwoFactor}
+                      onDisable={disableTwoFactor}
+                    />
+                  ) : (
+                    <Navigate replace to="/" />
+                  )
+                }
+              />
             </Route>
           )}
 

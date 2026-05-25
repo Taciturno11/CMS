@@ -26,14 +26,20 @@ export const serverEnv = {
   auth: {
     jwtSecret: process.env.JWT_SECRET ?? "",
     jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "8h",
-    initialAdminEmail: process.env.INITIAL_ADMIN_EMAIL ?? "",
-    initialAdminPassword: process.env.INITIAL_ADMIN_PASSWORD ?? "",
-    initialAdminName: process.env.INITIAL_ADMIN_NAME ?? "Administrador Unitek",
-    developmentClientName: process.env.DEV_CLIENT_NAME ?? "",
-    developmentClientTaxId: process.env.DEV_CLIENT_TAX_ID ?? "",
-    developmentClientUserEmail: process.env.DEV_CLIENT_USER_EMAIL ?? "",
-    developmentClientUserPassword: process.env.DEV_CLIENT_USER_PASSWORD ?? "",
-    developmentClientUserName: process.env.DEV_CLIENT_USER_NAME ?? "Usuario Cliente",
+    otpTtlMinutes: Number(process.env.AUTH_OTP_TTL_MINUTES ?? 10),
+    otpLength: Number(process.env.AUTH_OTP_LENGTH ?? 6),
+    otpMaxAttempts: Number(process.env.AUTH_OTP_MAX_ATTEMPTS ?? 5),
+    otpResendCooldownSeconds: Number(process.env.AUTH_OTP_RESEND_COOLDOWN_SECONDS ?? 60),
+    otpPepper: process.env.AUTH_OTP_PEPPER ?? "",
+  },
+  smtp: {
+    host: process.env.SMTP_HOST ?? "",
+    port: Number(process.env.SMTP_PORT ?? 465),
+    secure: process.env.SMTP_SECURE === "false" ? false : true,
+    user: process.env.SMTP_USER ?? "",
+    pass: process.env.SMTP_PASS ?? "",
+    fromEmail: process.env.SMTP_FROM_EMAIL ?? "",
+    fromName: process.env.SMTP_FROM_NAME ?? "Unitek Signage",
   },
 };
 

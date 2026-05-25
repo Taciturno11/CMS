@@ -82,10 +82,53 @@ export default function useAuthSession() {
 
   async function login(credentials: LoginInput) {
     const response = await authApi.login(credentials);
+    if ("token" in response) {
+      persistSession(response.token, response.user);
+      setToken(response.token);
+      setUser(response.user);
+      setStatus("authenticated");
+    }
+
+    return response;
+  }
+
+  async function verifyLoginOtp(challengeId: string, code: string) {
+    const response = await authApi.verifyLoginOtp({ challengeId, code });
     persistSession(response.token, response.user);
     setToken(response.token);
     setUser(response.user);
     setStatus("authenticated");
+    return response;
+  }
+
+  async function requestEnableTwoFactor() {
+    if (!token) {
+      throw new Error("No autorizado.");
+    }
+
+    return authApi.requestEnableTwoFactor(token);
+  }
+
+  async function confirmEnableTwoFactor(challengeId: string, code: string) {
+    if (!token) {
+      throw new Error("No autorizado.");
+    }
+
+    const response = await authApi.confirmEnableTwoFactor(token, { challengeId, code });
+    setUser(response.user);
+    persistSession(token, response.user);
+    return response;
+  }
+
+  async function disableTwoFactor(password: string) {
+    if (!token) {
+      throw new Error("No autorizado.");
+    }
+
+    const response = await authApi.disableTwoFactor(token, { password });
+    setUser(response.user);
+    persistSession(token, response.user);
+    return response;
   }
 
   function logout() {
@@ -113,6 +156,11 @@ export default function useAuthSession() {
     isAuthenticated: status === "authenticated" && Boolean(token) && Boolean(user),
     isLoading: status === "loading",
     login,
+    verifyLoginOtp,
+    resendLoginOtp: authApi.resendLoginOtp,
+    requestEnableTwoFactor,
+    confirmEnableTwoFactor,
+    disableTwoFactor,
     logout,
   };
 }

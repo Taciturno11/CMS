@@ -26,6 +26,9 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.string("role").notNullable();
       table.string("client_id");
       table.boolean("is_active").notNullable().defaultTo(true);
+      table.boolean("two_factor_enabled").notNullable().defaultTo(false);
+      table.string("two_factor_method");
+      table.timestamp("two_factor_enabled_at");
       table.timestamp("last_login_at");
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
@@ -86,6 +89,49 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
         table.timestamp("last_login_at");
       });
     }
+
+    const hasTwoFactorEnabled = await db.schema.hasColumn("users", "two_factor_enabled");
+    if (!hasTwoFactorEnabled) {
+      await db.schema.alterTable("users", (table) => {
+        table.boolean("two_factor_enabled").notNullable().defaultTo(false);
+      });
+    }
+
+    const hasTwoFactorMethod = await db.schema.hasColumn("users", "two_factor_method");
+    if (!hasTwoFactorMethod) {
+      await db.schema.alterTable("users", (table) => {
+        table.string("two_factor_method");
+      });
+    }
+
+    const hasTwoFactorEnabledAt = await db.schema.hasColumn("users", "two_factor_enabled_at");
+    if (!hasTwoFactorEnabledAt) {
+      await db.schema.alterTable("users", (table) => {
+        table.timestamp("two_factor_enabled_at");
+      });
+    }
+  }
+
+  const hasAuthOtpChallenges = await db.schema.hasTable("auth_otp_challenges");
+
+  if (!hasAuthOtpChallenges) {
+    await db.schema.createTable("auth_otp_challenges", (table) => {
+      table.string("id").primary();
+      table.string("user_id").notNullable();
+      table.string("email").notNullable();
+      table.string("purpose").notNullable();
+      table.string("code_hash").notNullable();
+      table.timestamp("expires_at").notNullable();
+      table.timestamp("consumed_at");
+      table.integer("attempts_count").notNullable().defaultTo(0);
+      table.integer("resend_count").notNullable().defaultTo(0);
+      table.timestamp("last_sent_at");
+      table.string("ip_address");
+      table.string("user_agent");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("user_id").references("users.id").onDelete("CASCADE");
+    });
   }
 
   const hasLocations = await db.schema.hasTable("locations");

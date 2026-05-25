@@ -107,10 +107,9 @@ http://localhost:8080/player
 
 ```text
 npm run seed:initial-admin
-npm run seed:dev-client-user
 ```
 
-Las credenciales de desarrollo se leen desde `server/.env`. No se hardcodean en el frontend ni en el codigo fuente.
+`INITIAL_ADMIN_*` se usa solo para bootstrap con `npm run seed:initial-admin`. El backend puede arrancar sin esas variables una vez creado el primer admin.
 
 ## Estructura
 

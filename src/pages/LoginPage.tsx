@@ -1,10 +1,13 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import type { LoginResponse, LoginSuccessResponse, TwoFactorChallengeResponse } from "../api/auth.api";
 
 const coverImage = "/digitalSignage.jpg";
 const unitekLogo = "/unitek_logo.png";
 
 type LoginPageProps = {
-  onLogin: (credentials: { email: string; password: string }) => Promise<void>;
+  onLogin: (credentials: { email: string; password: string }) => Promise<LoginResponse>;
+  onVerifyOtp: (challengeId: string, code: string) => Promise<LoginSuccessResponse>;
+  onResendOtp: (challengeId: string) => Promise<TwoFactorChallengeResponse>;
 };
 
 function EnvelopeIcon({ className = "" }) {
@@ -56,11 +59,16 @@ function CurvedDivider() {
   );
 }
 
-export default function LoginPage({ onLogin }: LoginPageProps) {
+export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPageProps) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [otpCode, setOtpCode] = useState("");
+  const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [resendCountdown, setResendCountdown] = useState(0);
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const isOtpStep = Boolean(challengeId);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -74,10 +82,17 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     setIsSubmitting(true);
 
     try {
-      await onLogin({
+      const response = await onLogin({
         email: email.trim(),
         password,
       });
+
+      if ("requiresTwoFactor" in response) {
+        setChallengeId(response.challengeId);
+        setOtpCode("");
+        setResendCountdown(response.resendAvailableInSeconds);
+        return;
+      }
     } catch (loginError) {
       const fallbackMessage = "No se pudo iniciar sesion. Revisa tus credenciales e intenta nuevamente.";
       const apiMessage =
@@ -89,6 +104,74 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       setIsSubmitting(false);
     }
   }
+
+  async function handleVerifyOtp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    if (!challengeId || !otpCode.trim()) {
+      setError("Ingresa el codigo de verificacion.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      await onVerifyOtp(challengeId, otpCode.trim());
+    } catch (otpError) {
+      const fallbackMessage = "No se pudo verificar el codigo. Intenta nuevamente.";
+      const apiMessage =
+        otpError instanceof Error && otpError.message
+          ? otpError.message
+          : fallbackMessage;
+      setError(apiMessage || fallbackMessage);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleResendOtp() {
+    if (!challengeId || resendCountdown > 0) {
+      return;
+    }
+
+    setError("");
+    setIsSubmitting(true);
+
+    try {
+      const response = await onResendOtp(challengeId);
+      setChallengeId(response.challengeId);
+      setResendCountdown(response.resendAvailableInSeconds);
+    } catch (resendError) {
+      const fallbackMessage = "No se pudo reenviar el codigo.";
+      const apiMessage =
+        resendError instanceof Error && resendError.message
+          ? resendError.message
+          : fallbackMessage;
+      setError(apiMessage || fallbackMessage);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  function goBackToLogin() {
+    setChallengeId(null);
+    setOtpCode("");
+    setError("");
+    setResendCountdown(0);
+  }
+
+  useEffect(() => {
+    if (!resendCountdown) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setResendCountdown((current) => Math.max(0, current - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timeout);
+  }, [resendCountdown]);
 
   return (
     <main className="h-screen overflow-hidden bg-white text-slate-900">
@@ -146,56 +229,85 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
               className="mx-auto mb-10 h-auto w-[300px] max-w-[86%] translate-x-4 object-contain sm:w-[360px] lg:translate-x-0"
             />
 
-            <form className="mt-12 space-y-7" onSubmit={handleSubmit}>
-              <div>
-                <label
-                  htmlFor="email"
-                  className="mb-3 block text-[0.95rem] font-semibold text-slate-800"
-                >
-                  Correo electronico
-                </label>
+            <form className="mt-12 space-y-7" onSubmit={isOtpStep ? handleVerifyOtp : handleSubmit}>
+              {isOtpStep ? (
+                <div className="space-y-4">
+                  <div className="rounded-[18px] border border-sky-100 bg-sky-50 px-4 py-4 text-sm text-sky-900">
+                    Enviamos un codigo de verificacion a <strong>{email}</strong>. Ingresalo para completar tu inicio de sesion.
+                  </div>
 
-                <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-5 text-slate-400">
-                    <EnvelopeIcon className="h-5 w-5" />
-                  </span>
+                  <div>
+                    <label
+                      htmlFor="otpCode"
+                      className="mb-3 block text-[0.95rem] font-semibold text-slate-800"
+                    >
+                      Codigo de verificacion
+                    </label>
 
-                  <input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    value={email}
-                    onChange={(event) => setEmail(event.target.value)}
-                    placeholder="admin@unitek.pe"
-                    className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white pl-14 pr-5 text-[1rem] text-slate-700 caret-blue-600 outline-none transition placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
-                  />
+                    <input
+                      id="otpCode"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      value={otpCode}
+                      onChange={(event) => setOtpCode(event.target.value)}
+                      placeholder="123456"
+                      className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white px-5 text-[1rem] tracking-[0.35em] text-slate-700 caret-blue-600 outline-none transition placeholder:tracking-normal placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
+                    />
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <>
+                  <div>
+                    <label
+                      htmlFor="email"
+                      className="mb-3 block text-[0.95rem] font-semibold text-slate-800"
+                    >
+                      Correo electronico
+                    </label>
 
-              <div>
-                <label
-                  htmlFor="password"
-                  className="mb-3 block text-[0.95rem] font-semibold text-slate-800"
-                >
-                  Contrasena
-                </label>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-5 text-slate-400">
+                        <EnvelopeIcon className="h-5 w-5" />
+                      </span>
 
-                <div className="relative">
-                  <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-5 text-slate-400">
-                    <LockClosedIcon className="h-5 w-5" />
-                  </span>
+                      <input
+                        id="email"
+                        type="email"
+                        autoComplete="email"
+                        value={email}
+                        onChange={(event) => setEmail(event.target.value)}
+                        placeholder="admin@unitek.pe"
+                        className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white pl-14 pr-5 text-[1rem] text-slate-700 caret-blue-600 outline-none transition placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
+                      />
+                    </div>
+                  </div>
 
-                  <input
-                    id="password"
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    placeholder="********"
-                    className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white pl-14 pr-5 text-[1rem] text-slate-700 caret-blue-600 outline-none transition placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
-                  />
-                </div>
-              </div>
+                  <div>
+                    <label
+                      htmlFor="password"
+                      className="mb-3 block text-[0.95rem] font-semibold text-slate-800"
+                    >
+                      Contrasena
+                    </label>
+
+                    <div className="relative">
+                      <span className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-5 text-slate-400">
+                        <LockClosedIcon className="h-5 w-5" />
+                      </span>
+
+                      <input
+                        id="password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(event) => setPassword(event.target.value)}
+                        placeholder="********"
+                        className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white pl-14 pr-5 text-[1rem] text-slate-700 caret-blue-600 outline-none transition placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
 
               {error ? (
                 <div className="rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
@@ -208,8 +320,28 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
                 disabled={isSubmitting}
                 className="mt-2 h-[56px] w-full rounded-[16px] bg-blue-600 text-[1.05rem] font-semibold text-white shadow-lg shadow-blue-700/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {isSubmitting ? "Ingresando..." : "Iniciar sesion"}
+                {isSubmitting ? "Procesando..." : isOtpStep ? "Verificar codigo" : "Iniciar sesion"}
               </button>
+
+              {isOtpStep ? (
+                <div className="flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
+                  <button
+                    type="button"
+                    className="font-semibold text-slate-500 transition hover:text-slate-700"
+                    onClick={goBackToLogin}
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmitting || resendCountdown > 0}
+                    className="font-semibold text-blue-600 transition hover:text-blue-700 disabled:cursor-not-allowed disabled:text-slate-400"
+                    onClick={handleResendOtp}
+                  >
+                    {resendCountdown > 0 ? `Reenviar en ${resendCountdown}s` : "Reenviar codigo"}
+                  </button>
+                </div>
+              ) : null}
             </form>
 
             <div className="mt-14 mr-15 text-center text-sm text-slate-400">

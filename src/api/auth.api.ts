@@ -7,6 +7,8 @@ export type AuthUser = {
   email: string;
   role: AuthUserRole;
   clientId: string | null;
+  twoFactorEnabled: boolean;
+  twoFactorMethod: "email" | null;
 };
 
 export type LoginRequest = {
@@ -14,9 +16,27 @@ export type LoginRequest = {
   password: string;
 };
 
-export type LoginResponse = {
+export type LoginSuccessResponse = {
   user: AuthUser;
   token: string;
+};
+
+export type TwoFactorChallengeResponse = {
+  requiresTwoFactor: true;
+  challengeId: string;
+  expiresInSeconds: number;
+  resendAvailableInSeconds: number;
+};
+
+export type LoginResponse = LoginSuccessResponse | TwoFactorChallengeResponse;
+
+export type VerifyOtpRequest = {
+  challengeId: string;
+  code: string;
+};
+
+export type DisableTwoFactorRequest = {
+  password: string;
 };
 
 export class AuthApiError extends Error {
@@ -88,4 +108,65 @@ export async function logout(token: string) {
   });
 
   return handleResponse<{ status: string }>(response);
+}
+
+export async function verifyLoginOtp(body: VerifyOtpRequest) {
+  const response = await fetch("/api/auth/login/verify-otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return handleResponse<LoginSuccessResponse>(response);
+}
+
+export async function resendLoginOtp(challengeId: string) {
+  const response = await fetch("/api/auth/login/resend-otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ challengeId }),
+  });
+
+  return handleResponse<TwoFactorChallengeResponse>(response);
+}
+
+export async function requestEnableTwoFactor(token: string) {
+  const response = await fetch("/api/auth/me/2fa/request-enable", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  return handleResponse<TwoFactorChallengeResponse>(response);
+}
+
+export async function confirmEnableTwoFactor(token: string, body: VerifyOtpRequest) {
+  const response = await fetch("/api/auth/me/2fa/confirm-enable", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return handleResponse<{ user: AuthUser }>(response);
+}
+
+export async function disableTwoFactor(token: string, body: DisableTwoFactorRequest) {
+  const response = await fetch("/api/auth/me/2fa/disable", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  return handleResponse<{ user: AuthUser }>(response);
 }

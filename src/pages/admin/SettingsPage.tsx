@@ -1,6 +1,13 @@
-import AdminSectionViews from "../../components/admin/AdminSectionViews";
-import useAdminTotals from "../../features/admin/useAdminTotals";
+import TwoFactorSettingsPanel from "../../components/settings/TwoFactorSettingsPanel";
+import type { AuthSessionUser } from "../../hooks/useAuthSession";
 
-export default function SettingsPage() {
-  return <AdminSectionViews adminTotals={useAdminTotals()} filteredMediaItems={[]} section="configuracion" />;
+type SettingsPageProps = {
+  user: AuthSessionUser;
+  onRequestEnable: () => Promise<{ challengeId: string; expiresInSeconds: number; resendAvailableInSeconds: number }>;
+  onConfirmEnable: (challengeId: string, code: string) => Promise<unknown>;
+  onDisable: (password: string) => Promise<unknown>;
+};
+
+export default function SettingsPage(props: SettingsPageProps) {
+  return <TwoFactorSettingsPanel {...props} />;
 }

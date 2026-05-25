@@ -5,4 +5,5 @@ export const CLIENT_SECTIONS = [
   { key: "content", path: "/client/content", icon: "perm_media", label: "Contenido" },
   { key: "scheduling", path: "/client/scheduling", icon: "calendar_month", label: "Programacion" },
   { key: "support", path: "/client/support", icon: "support_agent", label: "Soporte" },
+  { key: "settings", path: "/client/settings", icon: "shield_lock", label: "Seguridad" },
 ];
