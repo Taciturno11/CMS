@@ -1,6 +1,230 @@
-import AdminSectionViews from "../../components/admin/AdminSectionViews";
-import useAdminTotals from "../../features/admin/useAdminTotals";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
+import Button from "../../components/ui/Button";
+import Card from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
+import Table from "../../components/ui/Table";
+import { createClient, listClients, updateClient, type Client, type ClientStatus } from "../../features/clients/clientApi";
+
+type ClientFormState = {
+  name: string;
+  taxId: string;
+  status: ClientStatus;
+};
+
+const emptyForm: ClientFormState = {
+  name: "",
+  taxId: "",
+  status: "active",
+};
+
+function friendlyError(error: unknown) {
+  return error instanceof Error && error.message ? error.message : "No se pudo completar la accion.";
+}
+
+function statusTone(status: ClientStatus) {
+  return status === "active" ? "success" : "neutral";
+}
 
 export default function ClientsPage() {
-  return <AdminSectionViews adminTotals={useAdminTotals()} filteredMediaItems={[]} section="clientes" />;
+  const [clients, setClients] = useState<Client[]>([]);
+  const [form, setForm] = useState<ClientFormState>(emptyForm);
+  const [editingClient, setEditingClient] = useState<Client | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [feedback, setFeedback] = useState("");
+
+  const totals = useMemo(() => {
+    const active = clients.filter((client) => client.status === "active").length;
+    return { total: clients.length, active, inactive: clients.length - active };
+  }, [clients]);
+
+  async function refreshClients() {
+    setIsLoading(true);
+    setError("");
+
+    try {
+      setClients(await listClients());
+    } catch (nextError) {
+      setError(friendlyError(nextError));
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshClients();
+  }, []);
+
+  function openCreateForm() {
+    setForm(emptyForm);
+    setEditingClient(null);
+    setFeedback("");
+    setError("");
+    setIsFormOpen(true);
+  }
+
+  function openEditForm(client: Client) {
+    setForm({
+      name: client.name,
+      taxId: client.taxId ?? "",
+      status: client.status,
+    });
+    setEditingClient(client);
+    setFeedback("");
+    setError("");
+    setIsFormOpen(true);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!form.name.trim()) {
+      setError("Nombre es obligatorio.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+    setFeedback("");
+
+    try {
+      const payload = {
+        name: form.name.trim(),
+        taxId: form.taxId.trim() || null,
+        status: form.status,
+      };
+
+      if (editingClient) {
+        await updateClient(editingClient.id, payload);
+        setFeedback("Cliente actualizado.");
+      } else {
+        await createClient(payload);
+        setFeedback("Cliente creado.");
+      }
+
+      setIsFormOpen(false);
+      await refreshClients();
+    } catch (nextError) {
+      setError(friendlyError(nextError));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="grid gap-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Administracion</p>
+          <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950">Clientes</h2>
+          <p className="mt-1 text-sm text-slate-500">Cuentas comerciales reales registradas en PostgreSQL.</p>
+        </div>
+        <Button variant="primary" onClick={openCreateForm}>
+          <MaterialIcon className="text-base">add</MaterialIcon>
+          Nuevo cliente
+        </Button>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
+          <p className="mt-2 text-3xl font-semibold text-slate-950">{totals.total}</p>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
+          <p className="mt-2 text-3xl font-semibold text-emerald-700">{totals.active}</p>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Inactivos</p>
+          <p className="mt-2 text-3xl font-semibold text-slate-600">{totals.inactive}</p>
+        </Card>
+      </div>
+
+      {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
+      {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
+
+      {isFormOpen ? (
+        <Card>
+          <form className="grid gap-4" onSubmit={handleSubmit}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-semibold text-slate-950">{editingClient ? "Editar cliente" : "Crear cliente"}</h3>
+              <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
+                Cancelar
+              </Button>
+            </div>
+            <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_180px]">
+              <label className="grid gap-2">
+                <span className="text-sm font-medium text-slate-700">Nombre</span>
+                <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pollos Norte" />
+              </label>
+              <label className="grid gap-2">
+                <span className="text-sm font-medium text-slate-700">RUC / taxId</span>
+                <Input value={form.taxId} onChange={(event) => setForm((current) => ({ ...current, taxId: event.target.value }))} placeholder="20600000000" />
+              </label>
+              <label className="grid gap-2">
+                <span className="text-sm font-medium text-slate-700">Estado</span>
+                <select
+                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                  value={form.status}
+                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as ClientStatus }))}
+                >
+                  <option value="active">Activo</option>
+                  <option value="inactive">Inactivo</option>
+                </select>
+              </label>
+            </div>
+            <div className="flex justify-end">
+              <Button disabled={isSubmitting} type="submit" variant="primary">
+                {isSubmitting ? "Guardando..." : editingClient ? "Guardar cambios" : "Crear cliente"}
+              </Button>
+            </div>
+          </form>
+        </Card>
+      ) : null}
+
+      {isLoading ? (
+        <Card>
+          <p className="text-sm text-slate-500">Cargando clientes...</p>
+        </Card>
+      ) : clients.length === 0 ? (
+        <Card className="border-dashed text-center">
+          <MaterialIcon className="text-4xl text-slate-400">groups</MaterialIcon>
+          <p className="mt-2 font-semibold text-slate-950">Sin clientes</p>
+          <p className="mt-1 text-sm text-slate-500">Crea la primera cuenta comercial para asociar sedes y usuarios.</p>
+        </Card>
+      ) : (
+        <Table>
+          <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
+            <tr>
+              <th className="px-4 py-3">Cliente</th>
+              <th className="px-4 py-3">Tax ID</th>
+              <th className="px-4 py-3">Estado</th>
+              <th className="px-4 py-3">Actualizado</th>
+              <th className="px-4 py-3 text-right">Acciones</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 text-sm">
+            {clients.map((client) => (
+              <tr key={client.id}>
+                <td className="px-4 py-3 font-semibold text-slate-950">{client.name}</td>
+                <td className="px-4 py-3 text-slate-500">{client.taxId || "Sin dato"}</td>
+                <td className="px-4 py-3">
+                  <StatusBadge tone={statusTone(client.status)}>{client.status === "active" ? "Activo" : "Inactivo"}</StatusBadge>
+                </td>
+                <td className="px-4 py-3 text-slate-500">{new Date(client.updatedAt).toLocaleString("es-PE")}</td>
+                <td className="px-4 py-3 text-right">
+                  <Button onClick={() => openEditForm(client)}>
+                    <MaterialIcon className="text-base">edit</MaterialIcon>
+                    Editar
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+    </section>
+  );
 }

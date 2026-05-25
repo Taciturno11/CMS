@@ -7,8 +7,10 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
+import { listClients, type Client } from "../../features/clients/clientApi";
 import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
 import type { Device, DeviceDetail, DeviceState } from "../../features/devices/types";
+import { listLocations, type Location } from "../../features/locations/locationApi";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 
@@ -41,33 +43,6 @@ const statePriority: Record<DeviceState, number> = {
   identify_screens: 2,
   ready: 3,
 };
-
-const demoClients = [
-  {
-    id: "cliente-brasa-norte",
-    name: "Brasa Norte",
-    locations: [
-      { id: "sede-miraflores", name: "Miraflores" },
-      { id: "sede-san-isidro", name: "San Isidro" },
-    ],
-  },
-  {
-    id: "cliente-cafe-plaza",
-    name: "Cafe Plaza",
-    locations: [
-      { id: "sede-real-plaza", name: "Real Plaza" },
-      { id: "sede-primavera", name: "Primavera" },
-    ],
-  },
-  {
-    id: "cliente-sushi-avenida",
-    name: "Sushi Avenida",
-    locations: [
-      { id: "sede-jockey", name: "Jockey Plaza" },
-      { id: "sede-larcomar", name: "Larcomar" },
-    ],
-  },
-];
 
 function formatDate(value: string | null) {
   if (!value) return "Sin registro";
@@ -109,11 +84,13 @@ function AgentActionButton({
 export default function PlayersPage() {
   const navigate = useNavigate();
   const [devices, setDevices] = useState<Device[]>([]);
+  const [clients, setClients] = useState<Client[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const [selectedDevice, setSelectedDevice] = useState<DeviceDetail | null>(null);
   const [enrollmentCode, setEnrollmentCode] = useState("");
-  const [selectedClientId, setSelectedClientId] = useState(demoClients[0].id);
-  const [selectedLocationId, setSelectedLocationId] = useState(demoClients[0].locations[0].id);
+  const [selectedClientId, setSelectedClientId] = useState("");
+  const [selectedLocationId, setSelectedLocationId] = useState("");
   const [businessModel, setBusinessModel] = useState("menu_digital");
   const [mode, setMode] = useState("individual");
   const [agentName, setAgentName] = useState("");
@@ -123,6 +100,8 @@ export default function PlayersPage() {
   const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
   const [editingDeviceId, setEditingDeviceId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
+  const [isCatalogLoading, setIsCatalogLoading] = useState(true);
+  const [catalogError, setCatalogError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
   const totals = useMemo(() => {
@@ -166,7 +145,12 @@ export default function PlayersPage() {
       });
   }, [activeFilter, devices]);
 
-  const selectedClient = demoClients.find((client) => client.id === selectedClientId) || demoClients[0];
+  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
+  const locationById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
+  const selectedClientLocations = useMemo(() => locations.filter((location) => location.clientId === selectedClientId), [locations, selectedClientId]);
+  const clientOptions = useMemo(() => clients.map((client) => ({ value: client.id, label: client.name })), [clients]);
+  const locationOptions = useMemo(() => selectedClientLocations.map((location) => ({ value: location.id, label: location.name })), [selectedClientLocations]);
+  const catalogsReady = clients.length > 0 && selectedClientLocations.length > 0;
   const businessModelOptions = [
     { value: "menu_digital", label: "Menu digital" },
     { value: "tv_publicidad", label: "TV + publicidad" },
@@ -197,9 +181,32 @@ export default function PlayersPage() {
     setIsLoading(false);
   }
 
+  async function refreshCatalogs() {
+    setIsCatalogLoading(true);
+    setCatalogError("");
+    try {
+      const [nextClients, nextLocations] = await Promise.all([listClients(), listLocations()]);
+      setClients(nextClients);
+      setLocations(nextLocations);
+      setSelectedClientId((current) => current || nextClients[0]?.id || "");
+    } catch {
+      setCatalogError("No se pudieron cargar clientes y sedes reales.");
+    } finally {
+      setIsCatalogLoading(false);
+    }
+  }
+
   useEffect(() => {
     void refreshDevices();
+    void refreshCatalogs();
   }, []);
+
+  useEffect(() => {
+    setSelectedLocationId((current) => {
+      if (current && selectedClientLocations.some((location) => location.id === current)) return current;
+      return selectedClientLocations[0]?.id || "";
+    });
+  }, [selectedClientLocations]);
 
   async function selectDevice(deviceId: string) {
     setSelectedDeviceId(deviceId);
@@ -207,6 +214,10 @@ export default function PlayersPage() {
   }
 
   function openLinkDialog(device?: Device) {
+    if (!clients.length) {
+      setStatusMessage("Primero crea un cliente real.");
+      return;
+    }
     if (device?.enrollment_code) {
       setEnrollmentCode(device.enrollment_code);
     }
@@ -214,15 +225,17 @@ export default function PlayersPage() {
   }
 
   function openEditDialog(device: Device) {
-    const fallbackClient = demoClients[0];
-    const nextClient = demoClients.find((client) => client.id === device.client_id) || fallbackClient;
-    const nextLocation = nextClient.locations.find((location) => location.id === device.location_id) || nextClient.locations[0];
+    const fallbackClientId = clients[0]?.id || "";
+    const nextClientId = device.client_id && clientById.has(device.client_id) ? device.client_id : fallbackClientId;
+    const nextClientLocations = locations.filter((location) => location.clientId === nextClientId);
+    const nextLocationId =
+      device.location_id && nextClientLocations.some((location) => location.id === device.location_id) ? device.location_id : nextClientLocations[0]?.id || "";
     const nextBusinessModel = device.business_model === "tv_publicidad" ? "tv_publicidad" : "menu_digital";
     const nextMode = nextBusinessModel === "tv_publicidad" ? "tv_live" : device.mode === "videowall" ? "videowall" : "individual";
 
     setEditingDeviceId(device.device_id);
-    setSelectedClientId(nextClient.id);
-    setSelectedLocationId(nextLocation.id);
+    setSelectedClientId(nextClientId);
+    setSelectedLocationId(nextLocationId);
     setBusinessModel(nextBusinessModel);
     setMode(nextMode);
     setIsEditDialogOpen(true);
@@ -232,6 +245,10 @@ export default function PlayersPage() {
     const code = enrollmentCode.trim();
     if (!code) {
       setStatusMessage("Ingresa un enrollment code.");
+      return;
+    }
+    if (!selectedClientId || !selectedLocationId) {
+      setStatusMessage("Selecciona un cliente y una sede reales.");
       return;
     }
 
@@ -255,8 +272,12 @@ export default function PlayersPage() {
     await refreshDevices(activated.device_id);
   }
 
-async function handleUpdateDetails() {
+  async function handleUpdateDetails() {
     if (!editingDeviceId) return;
+    if (!selectedClientId || !selectedLocationId) {
+      setStatusMessage("Selecciona un cliente y una sede reales.");
+      return;
+    }
 
     const updated = await updateDeviceDetails(editingDeviceId, {
       client_id: selectedClientId,
@@ -334,6 +355,7 @@ async function handleUpdateDetails() {
       </div>
 
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
+      {catalogError ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p> : null}
 
       {isLinkDialogOpen ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
@@ -364,11 +386,11 @@ async function handleUpdateDetails() {
                   <span className="text-xs font-semibold text-slate-600">Cliente</span>
                   <Select
                     value={selectedClientId}
-                    options={demoClients.map((client) => ({ value: client.id, label: client.name }))}
+                    options={clientOptions}
+                    placeholder={isCatalogLoading ? "Cargando clientes..." : "Seleccionar cliente"}
                     onChange={(value) => {
-                      const nextClient = demoClients.find((client) => client.id === value) || demoClients[0];
-                      setSelectedClientId(nextClient.id);
-                      setSelectedLocationId(nextClient.locations[0].id);
+                      setSelectedClientId(value);
+                      setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
                     }}
                   />
                 </label>
@@ -377,11 +399,17 @@ async function handleUpdateDetails() {
                   <span className="text-xs font-semibold text-slate-600">Sede</span>
                   <Select
                     value={selectedLocationId}
-                    options={selectedClient.locations.map((location) => ({ value: location.id, label: location.name }))}
+                    options={locationOptions}
+                    placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
                     onChange={setSelectedLocationId}
                   />
                 </label>
               </div>
+
+              {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales. Crea un cliente antes de vincular agentes.</p> : null}
+              {clients.length > 0 && selectedClientLocations.length === 0 && !isCatalogLoading ? (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Cliente sin sedes. Crea una sede antes de vincular agentes.</p>
+              ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1.5">
@@ -410,7 +438,7 @@ async function handleUpdateDetails() {
 
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
               <Button onClick={() => setIsLinkDialogOpen(false)}>Cancelar</Button>
-              <Button variant="primary" onClick={handleActivate}>
+              <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={handleActivate}>
                 Vincular
               </Button>
             </div>
@@ -442,11 +470,11 @@ async function handleUpdateDetails() {
                   <span className="text-xs font-semibold text-slate-600">Cliente</span>
                   <Select
                     value={selectedClientId}
-                    options={demoClients.map((client) => ({ value: client.id, label: client.name }))}
+                    options={clientOptions}
+                    placeholder={isCatalogLoading ? "Cargando clientes..." : "Seleccionar cliente"}
                     onChange={(value) => {
-                      const nextClient = demoClients.find((client) => client.id === value) || demoClients[0];
-                      setSelectedClientId(nextClient.id);
-                      setSelectedLocationId(nextClient.locations[0].id);
+                      setSelectedClientId(value);
+                      setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
                     }}
                   />
                 </label>
@@ -455,11 +483,17 @@ async function handleUpdateDetails() {
                   <span className="text-xs font-semibold text-slate-600">Sede</span>
                   <Select
                     value={selectedLocationId}
-                    options={selectedClient.locations.map((location) => ({ value: location.id, label: location.name }))}
+                    options={locationOptions}
+                    placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
                     onChange={setSelectedLocationId}
                   />
                 </label>
               </div>
+
+              {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales disponibles.</p> : null}
+              {clients.length > 0 && selectedClientLocations.length === 0 && !isCatalogLoading ? (
+                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Cliente sin sedes disponibles.</p>
+              ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="grid gap-1.5">
@@ -487,7 +521,7 @@ async function handleUpdateDetails() {
 
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
               <Button onClick={() => setIsEditDialogOpen(false)}>Cancelar</Button>
-              <Button variant="primary" onClick={handleUpdateDetails}>
+              <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={handleUpdateDetails}>
                 Guardar cambios
               </Button>
             </div>
@@ -535,7 +569,7 @@ async function handleUpdateDetails() {
               <MaterialIcon className="text-base">refresh</MaterialIcon>
               Actualizar
             </Button>
-            <Button variant="primary" onClick={() => openLinkDialog()}>
+            <Button variant="primary" disabled={isCatalogLoading || !clients.length} onClick={() => openLinkDialog()}>
               <MaterialIcon className="text-base">link</MaterialIcon>
               Vincular agente
             </Button>
@@ -582,6 +616,8 @@ async function handleUpdateDetails() {
                 const isSelected = selectedDeviceId === device.device_id;
                 const detailScreens = isSelected ? selectedDevice?.screens || [] : [];
                 const online = isOnline(device.last_seen_at);
+                const clientName = device.client_id ? clientById.get(device.client_id)?.name || "Cliente no encontrado" : "Sin cliente asignado";
+                const locationName = device.location_id ? locationById.get(device.location_id)?.name || "Sede no encontrada" : "Sin sede asignada";
 
                 return (
                   <article
@@ -623,7 +659,7 @@ async function handleUpdateDetails() {
                           </div>
                           <div className="min-w-0">
                             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Cliente</p>
-                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{device.client_id || "Sin asignar"}</p>
+                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{clientName}</p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
@@ -632,7 +668,7 @@ async function handleUpdateDetails() {
                           </div>
                           <div className="min-w-0">
                             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Sede</p>
-                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{device.location_id || "Sin asignar"}</p>
+                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{locationName}</p>
                           </div>
                         </div>
                       </div>
