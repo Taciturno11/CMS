@@ -3,6 +3,7 @@ import fsSync from "node:fs";
 import { serverEnv } from "./config/env";
 import { createApp } from "./app";
 import { DatabaseService } from "./database/database.service";
+import { warmupSmtpTransporter } from "./modules/auth/auth.mailer";
 import { ensureJsonFile } from "./shared/files";
 import { getLocalIPs } from "./shared/network";
 
@@ -20,6 +21,11 @@ export async function startServer() {
 
   const { app, configService } = createApp(databaseService);
   await configService.load();
+
+  void warmupSmtpTransporter().catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : "Error desconocido";
+    console.warn(`SMTP warmup no completado: ${message}`);
+  });
 
   app.listen(serverEnv.port, serverEnv.host, () => {
     console.log("");

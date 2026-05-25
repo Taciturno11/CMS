@@ -32,7 +32,7 @@ export default function AdminDashboardView({
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <ChartCard title="Disponibilidad semanal" description="Online/offline acumulado de pantallas demo.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <AreaChart data={adminMockData.uptimeTrend}>
               <defs>
                 <linearGradient id="onlineGradient" x1="0" y1="0" x2="0" y2="1">
@@ -51,7 +51,7 @@ export default function AdminDashboardView({
         </ChartCard>
 
         <ChartCard title="Reproducciones" description="Volumen demo de contenidos servidos.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <BarChart data={adminMockData.playbackTrend}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />

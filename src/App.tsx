@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import LoadingScreen from "./components/ui/LoadingScreen";
+import type { LoginResponse, LoginSuccessResponse } from "./api/auth.api";
 import useAuthSession from "./hooks/useAuthSession";
 import { getCurrentMode } from "./lib/appMode";
 import LoginPage from "./pages/LoginPage";
@@ -27,6 +28,11 @@ const ClientSupportPage = lazy(() => import("./pages/client/SupportPage"));
 const ClientSettingsPage = lazy(() => import("./pages/client/SettingsPage"));
 const PlayerPage = lazy(() => import("./pages/PlayerPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+
+function replaceToUserHome(user: LoginSuccessResponse["user"]) {
+  const nextPath = user.role === "usuario_cliente" ? "/client/dashboard" : "/admin/dashboard";
+  window.history.replaceState(null, "", nextPath);
+}
 
 export default function App() {
   const mode = getCurrentMode();
@@ -57,7 +63,22 @@ export default function App() {
   }
 
   if (!isAuthenticated) {
-    return <LoginPage onLogin={login} onVerifyOtp={verifyLoginOtp} onResendOtp={resendLoginOtp} />;
+    async function handleLogin(credentials: { email: string; password: string }): Promise<LoginResponse> {
+      const response = await login(credentials);
+      if ("token" in response) {
+        replaceToUserHome(response.user);
+      }
+
+      return response;
+    }
+
+    async function handleVerifyOtp(challengeId: string, code: string): Promise<LoginSuccessResponse> {
+      const response = await verifyLoginOtp(challengeId, code);
+      replaceToUserHome(response.user);
+      return response;
+    }
+
+    return <LoginPage onLogin={handleLogin} onVerifyOtp={handleVerifyOtp} onResendOtp={resendLoginOtp} />;
   }
 
   return (

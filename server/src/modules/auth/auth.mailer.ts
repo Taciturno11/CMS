@@ -1,7 +1,10 @@
-import nodemailer from "nodemailer";
+import nodemailer, { type Transporter } from "nodemailer";
+import type SMTPPool from "nodemailer/lib/smtp-pool";
 import { serverEnv } from "../../config/env";
 import { buildOtpEmailContent } from "./auth.templates";
 import type { OtpPurpose } from "./auth.types";
+
+let smtpTransporter: Transporter<SMTPPool.SentMessageInfo, SMTPPool.Options> | null = null;
 
 function smtpConfigError(message: string) {
   const error = new Error(message) as Error & { status: number };
@@ -18,7 +21,18 @@ function validateSmtpConfig() {
 function createTransporter() {
   validateSmtpConfig();
 
-  return nodemailer.createTransport({
+  if (smtpTransporter) {
+    return smtpTransporter;
+  }
+
+  const options: SMTPPool.Options = {
+    pool: true,
+    maxConnections: 1,
+    maxMessages: 100,
+    dnsTimeout: 3_000,
+    connectionTimeout: 8_000,
+    greetingTimeout: 8_000,
+    socketTimeout: 30_000,
     host: serverEnv.smtp.host,
     port: serverEnv.smtp.port,
     secure: serverEnv.smtp.secure,
@@ -26,7 +40,11 @@ function createTransporter() {
       user: serverEnv.smtp.user,
       pass: serverEnv.smtp.pass,
     },
-  });
+  };
+
+  smtpTransporter = nodemailer.createTransport(options);
+
+  return smtpTransporter;
 }
 
 export async function sendOtpEmail({
@@ -52,4 +70,9 @@ export async function sendOtpEmail({
     text: content.text,
     html: content.html,
   });
+}
+
+export async function warmupSmtpTransporter() {
+  const transporter = createTransporter();
+  await transporter.verify();
 }

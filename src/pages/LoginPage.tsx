@@ -1,8 +1,9 @@
 import { type FormEvent, useEffect, useState } from "react";
 import type { LoginResponse, LoginSuccessResponse, TwoFactorChallengeResponse } from "../api/auth.api";
 
-const coverImage = "/digitalSignage.jpg";
+const coverImage = "/digitalSignage.avif";
 const unitekLogo = "/unitek_logo.png";
+const minTwoFactorLoadingMs = 5000;
 
 type LoginPageProps = {
   onLogin: (credentials: { email: string; password: string }) => Promise<LoginResponse>;
@@ -27,6 +28,21 @@ function LockClosedIcon({ className = "" }) {
       <path d="M12 13.25v1.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
     </svg>
   );
+}
+
+function LoadingSpinner({ className = "" }) {
+  return (
+    <span
+      className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/35 border-t-white ${className}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+function wait(ms: number) {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
 }
 
 function CurvedDivider() {
@@ -64,15 +80,47 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
   const [password, setPassword] = useState("");
   const [otpCode, setOtpCode] = useState("");
   const [challengeId, setChallengeId] = useState<string | null>(null);
+  const [showOtpStep, setShowOtpStep] = useState(false);
   const [resendCountdown, setResendCountdown] = useState(0);
+  const [otpExpiresIn, setOtpExpiresIn] = useState(0);
   const [error, setError] = useState("");
+  const [info, setInfo] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isOtpFocused, setIsOtpFocused] = useState(false);
 
-  const isOtpStep = Boolean(challengeId);
+  const isOtpStep = showOtpStep || Boolean(challengeId);
+  const isWaitingForOtpChallenge = isOtpStep && !challengeId;
+  const normalizedOtpCode = otpCode.replace(/\D/g, "").slice(0, 6);
+  const canSubmitOtp = Boolean(challengeId) && normalizedOtpCode.length === 6 && !isSubmitting;
+  const otpDigits = Array.from({ length: 6 }, (_, index) => normalizedOtpCode[index] ?? "");
+
+  function getFriendlyError(errorValue: unknown, fallbackMessage: string) {
+    const rawMessage = errorValue instanceof Error ? errorValue.message : "";
+    const message = rawMessage.toLowerCase();
+
+    if (message.includes("credenciales")) {
+      return "Credenciales invalidas. Revisa tu correo y contrasena.";
+    }
+
+    if (message.includes("codigo") || message.includes("otp") || message.includes("verificacion")) {
+      return "Codigo incorrecto o vencido. Revisa el correo e intenta nuevamente.";
+    }
+
+    if (message.includes("esperar") || message.includes("reenviar")) {
+      return "Espera unos segundos antes de reenviar el codigo.";
+    }
+
+    if (message.includes("failed to fetch") || message.includes("network")) {
+      return "No pudimos conectar con el servidor. Verifica tu conexion.";
+    }
+
+    return fallbackMessage;
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setInfo("");
 
     if (!email.trim() || !password.trim()) {
       setError("Ingresa tu correo y contrasena para continuar.");
@@ -80,6 +128,11 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
     }
 
     setIsSubmitting(true);
+    const startedAt = Date.now();
+    const showOtpTimer = window.setTimeout(() => {
+      setShowOtpStep(true);
+      setInfo("Estamos preparando tu codigo. Si aun no llega, espera unos segundos.");
+    }, minTwoFactorLoadingMs);
 
     try {
       const response = await onLogin({
@@ -88,18 +141,27 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
       });
 
       if ("requiresTwoFactor" in response) {
+        window.clearTimeout(showOtpTimer);
+        const remainingLoadingMs = Math.max(0, minTwoFactorLoadingMs - (Date.now() - startedAt));
+        if (remainingLoadingMs > 0) {
+          await wait(remainingLoadingMs);
+        }
+
+        setShowOtpStep(true);
         setChallengeId(response.challengeId);
         setOtpCode("");
         setResendCountdown(response.resendAvailableInSeconds);
+        setOtpExpiresIn(response.expiresInSeconds);
+        setInfo("Te enviamos un codigo a tu correo.");
         return;
       }
+
+      window.clearTimeout(showOtpTimer);
     } catch (loginError) {
+      window.clearTimeout(showOtpTimer);
+      setShowOtpStep(false);
       const fallbackMessage = "No se pudo iniciar sesion. Revisa tus credenciales e intenta nuevamente.";
-      const apiMessage =
-        loginError instanceof Error && loginError.message
-          ? loginError.message
-          : fallbackMessage;
-      setError(apiMessage || fallbackMessage);
+      setError(getFriendlyError(loginError, fallbackMessage));
     } finally {
       setIsSubmitting(false);
     }
@@ -108,23 +170,20 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
   async function handleVerifyOtp(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setInfo("");
 
-    if (!challengeId || !otpCode.trim()) {
-      setError("Ingresa el codigo de verificacion.");
+    if (!challengeId || normalizedOtpCode.length !== 6) {
+      setError("Ingresa el codigo de 6 digitos.");
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      await onVerifyOtp(challengeId, otpCode.trim());
+      await onVerifyOtp(challengeId, normalizedOtpCode);
     } catch (otpError) {
       const fallbackMessage = "No se pudo verificar el codigo. Intenta nuevamente.";
-      const apiMessage =
-        otpError instanceof Error && otpError.message
-          ? otpError.message
-          : fallbackMessage;
-      setError(apiMessage || fallbackMessage);
+      setError(getFriendlyError(otpError, fallbackMessage));
     } finally {
       setIsSubmitting(false);
     }
@@ -136,19 +195,19 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
     }
 
     setError("");
+    setInfo("");
     setIsSubmitting(true);
 
     try {
       const response = await onResendOtp(challengeId);
       setChallengeId(response.challengeId);
       setResendCountdown(response.resendAvailableInSeconds);
+      setOtpExpiresIn(response.expiresInSeconds);
+      setOtpCode("");
+      setInfo("Enviamos un nuevo codigo a tu correo.");
     } catch (resendError) {
       const fallbackMessage = "No se pudo reenviar el codigo.";
-      const apiMessage =
-        resendError instanceof Error && resendError.message
-          ? resendError.message
-          : fallbackMessage;
-      setError(apiMessage || fallbackMessage);
+      setError(getFriendlyError(resendError, fallbackMessage));
     } finally {
       setIsSubmitting(false);
     }
@@ -156,9 +215,12 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
 
   function goBackToLogin() {
     setChallengeId(null);
+    setShowOtpStep(false);
     setOtpCode("");
     setError("");
+    setInfo("");
     setResendCountdown(0);
+    setOtpExpiresIn(0);
   }
 
   useEffect(() => {
@@ -172,6 +234,18 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
 
     return () => window.clearTimeout(timeout);
   }, [resendCountdown]);
+
+  useEffect(() => {
+    if (!otpExpiresIn) {
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => {
+      setOtpExpiresIn((current) => Math.max(0, current - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timeout);
+  }, [otpExpiresIn]);
 
   return (
     <main className="h-screen overflow-hidden bg-white text-slate-900">
@@ -232,8 +306,12 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
             <form className="mt-12 space-y-7" onSubmit={isOtpStep ? handleVerifyOtp : handleSubmit}>
               {isOtpStep ? (
                 <div className="space-y-4">
+                  <div>
+                    <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Verificacion en dos pasos</p>
+                    <h2 className="mt-2 text-2xl font-semibold tracking-tight text-slate-950">Ingresa tu codigo</h2>
+                  </div>
                   <div className="rounded-[18px] border border-sky-100 bg-sky-50 px-4 py-4 text-sm text-sky-900">
-                    Enviamos un codigo de verificacion a <strong>{email}</strong>. Ingresalo para completar tu inicio de sesion.
+                    Te enviamos un codigo a <strong>{email}</strong>. No guardaremos sesion hasta verificarlo.
                   </div>
 
                   <div>
@@ -244,15 +322,41 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
                       Codigo de verificacion
                     </label>
 
-                    <input
-                      id="otpCode"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      value={otpCode}
-                      onChange={(event) => setOtpCode(event.target.value)}
-                      placeholder="123456"
-                      className="login-text-input h-[58px] w-full cursor-text rounded-[18px] border border-slate-200 bg-white px-5 text-[1rem] tracking-[0.35em] text-slate-700 caret-blue-600 outline-none transition placeholder:tracking-normal placeholder:text-slate-400 selection:bg-blue-100 selection:text-blue-950 focus:border-sky-500 focus:ring-4 focus:ring-sky-500/10"
-                    />
+                    <div
+                      className={`relative grid grid-cols-6 gap-2 rounded-[18px] bg-white p-1.5 transition ${
+                        isOtpFocused ? "ring-4 ring-sky-500/10" : ""
+                      }`}
+                      onClick={() => document.getElementById("otpCode")?.focus()}
+                    >
+                      <input
+                        id="otpCode"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        maxLength={6}
+                        value={normalizedOtpCode}
+                        onChange={(event) => setOtpCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                        onFocus={() => setIsOtpFocused(true)}
+                        onBlur={() => setIsOtpFocused(false)}
+                        className="absolute inset-0 z-10 h-full w-full cursor-text opacity-0"
+                        aria-label="Codigo de verificacion de 6 digitos"
+                      />
+                      {otpDigits.map((digit, index) => {
+                        const isActive = isOtpFocused && normalizedOtpCode.length === index;
+                        return (
+                          <span
+                            key={index}
+                            className={`grid h-[58px] place-items-center border-b-2 text-2xl font-semibold text-slate-900 transition ${
+                              isActive ? "border-blue-600 bg-blue-50/60" : "border-slate-300 bg-slate-50"
+                            }`}
+                          >
+                            {digit || (isActive ? <span className="h-7 w-[2px] animate-pulse rounded-full bg-blue-600" /> : null)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">
+                      {otpExpiresIn > 0 ? `Expira aproximadamente en ${Math.ceil(otpExpiresIn / 60)} min.` : "Si expiro, solicita un codigo nuevo."}
+                    </p>
                   </div>
                 </div>
               ) : (
@@ -314,13 +418,27 @@ export default function LoginPage({ onLogin, onVerifyOtp, onResendOtp }: LoginPa
                   {error}
                 </div>
               ) : null}
+              {info ? (
+                <div className="rounded-[14px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+                  {info}
+                </div>
+              ) : null}
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="mt-2 h-[56px] w-full rounded-[16px] bg-blue-600 text-[1.05rem] font-semibold text-white shadow-lg shadow-blue-700/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+                disabled={isSubmitting || (isOtpStep && !canSubmitOtp)}
+                className="mt-2 flex h-[56px] w-full items-center justify-center gap-3 rounded-[16px] bg-blue-600 text-[1.05rem] font-semibold text-white shadow-lg shadow-blue-700/15 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
               >
-                {isSubmitting ? "Procesando..." : isOtpStep ? "Verificar codigo" : "Iniciar sesion"}
+                {isSubmitting ? <LoadingSpinner /> : null}
+                {isSubmitting
+                  ? isWaitingForOtpChallenge
+                    ? "Preparando codigo..."
+                    : isOtpStep
+                      ? "Verificando..."
+                      : "Validando y enviando codigo..."
+                  : isOtpStep
+                    ? "Verificar codigo"
+                    : "Iniciar sesion"}
               </button>
 
               {isOtpStep ? (

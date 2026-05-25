@@ -69,7 +69,7 @@ export default function AdminSectionViews({
           </div>
         </div>
         <ChartCard title="Pantallas por sede" description="Distribucion demo por local.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <BarChart data={adminMockData.locations}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
@@ -87,7 +87,7 @@ export default function AdminSectionViews({
     return (
       <section className="col-span-full grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <ChartCard title="Pantallas por cliente" description="Volumen instalado por cuenta.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <BarChart data={adminMockData.screensByClient}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
@@ -163,7 +163,7 @@ export default function AdminSectionViews({
     return (
       <section className="col-span-full grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <ChartCard title="Campanas activas" description="Campanas publicadas por dia.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <AreaChart data={adminMockData.playbackTrend}>
               <defs>
                 <linearGradient id="campaignsGradient" x1="0" y1="0" x2="0" y2="1">
@@ -203,7 +203,7 @@ export default function AdminSectionViews({
           </div>
         </div>
         <ChartCard title="Tipo de incidencias" description="Mix demo de tickets abiertos.">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <PieChart>
               <Pie data={adminMockData.issueMix} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={4}>
                 {adminMockData.issueMix.map((entry, index) => (
