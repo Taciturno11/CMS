@@ -10,6 +10,7 @@ import { createHealthRouter } from "../modules/health/health.routes";
 import { createLocationRouter } from "../modules/locations/location.routes";
 import { MediaService } from "../modules/media/media.service";
 import { createMediaRouter } from "../modules/media/media.routes";
+import { createScreenRouter } from "../modules/screens/screen.routes";
 import { createUserRouter } from "../modules/users/user.routes";
 import { serverEnv } from "../config/env";
 
@@ -30,6 +31,7 @@ export function createApiRouter(databaseService: DatabaseService): ApiRouterCont
   apiRouter.use("/locations", createLocationRouter(databaseService));
   apiRouter.use("/users", createUserRouter(databaseService));
   apiRouter.use("/devices", createDeviceAdminRouter(databaseService));
+  apiRouter.use("/screens", createScreenRouter(databaseService));
   apiRouter.use("/config", createConfigRouter(configService));
   apiRouter.use("/media", createMediaRouter(mediaService));
 

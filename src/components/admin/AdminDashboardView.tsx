@@ -1,65 +1,85 @@
-import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { adminMockData } from "../../data/mock/adminMockData";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useNavigate } from "react-router-dom";
+import type { AdminDashboardData, DashboardChartItem } from "../../features/admin/useAdminDashboardData";
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "./adminShared";
 
-export default function AdminDashboardView({
-  adminTotals,
-  scenes,
-  activeScenes,
-  activeMediaItems,
-  onCreateContent,
-  onOpenEditor,
-  onToggleScene,
-}) {
+type AdminDashboardViewProps = {
+  data: AdminDashboardData;
+  error: string;
+  isLoading: boolean;
+  onRefresh: () => void;
+};
+
+function EmptyChart({ message }: { message: string }) {
+  return (
+    <div className="grid h-full place-items-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-center">
+      <div>
+        <MaterialIcon className="text-3xl text-slate-400">insights</MaterialIcon>
+        <p className="mt-2 text-sm font-semibold text-slate-700">{message}</p>
+      </div>
+    </div>
+  );
+}
+
+function hasChartData(items: DashboardChartItem[]) {
+  return items.some((item) => item.value > 0);
+}
+
+export default function AdminDashboardView({ data, error, isLoading, onRefresh }: AdminDashboardViewProps) {
+  const navigate = useNavigate();
+  const { totals } = data;
+
   return (
     <section className="grid min-w-0 content-start gap-6">
+      {error ? (
+        <div className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">
+          {error}
+          <button className="ml-3 underline" type="button" onClick={onRefresh}>
+            Reintentar
+          </button>
+        </div>
+      ) : null}
+
+      {isLoading ? <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-500 shadow-sm">Cargando dashboard...</p> : null}
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <StatsCard label="Clientes activos" value={adminTotals.clients} supporting="Cuentas operativas demo" icon="groups" tone="blue" />
-        <StatsCard label="Sedes" value={adminTotals.locations} supporting="Locales administrados" icon="storefront" tone="sky" />
-        <StatsCard label="Pantallas online" value={adminTotals.onlineScreens} supporting={`${adminTotals.onlinePercent}% de disponibilidad`} icon="connected_tv" tone="emerald" />
-        <StatsCard label="Alertas" value={adminMockData.alerts.length} supporting={`${adminTotals.offlineScreens} pantallas offline`} icon="warning" tone="amber" />
+        <StatsCard label="Clientes activos" value={totals.activeClients} supporting="Cuentas operativas" icon="groups" tone="blue" />
+        <StatsCard label="Sedes activas" value={totals.activeLocations} supporting="Locales administrados" icon="storefront" tone="sky" />
+        <StatsCard label="Agentes online" value={totals.onlineAgents} supporting={`${totals.onlinePercent}% de disponibilidad`} icon="deployed_code" tone="emerald" />
+        <StatsCard label="Alertas" value={totals.alerts} supporting={`${totals.offlineAgents} agentes offline`} icon="warning" tone="amber" />
       </div>
 
       <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <ChartCard title="Disponibilidad semanal" description="Online/offline acumulado de pantallas demo.">
-          <ResponsiveContainer width="100%" height="100%" debounce={180}>
-            <AreaChart data={adminMockData.uptimeTrend}>
-              <defs>
-                <linearGradient id="onlineGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
-                  <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-              <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} />
-              <Tooltip />
-              <Area type="monotone" dataKey="online" stroke="#2563eb" fill="url(#onlineGradient)" strokeWidth={3} />
-              <Area type="monotone" dataKey="offline" stroke="#ef4444" fill="#fee2e2" strokeWidth={2} />
-            </AreaChart>
-          </ResponsiveContainer>
+        <ChartCard title="Agentes por estado" description="Distribucion real segun estado operativo actual.">
+          {hasChartData(data.agentStateData) ? (
+            <ResponsiveContainer width="100%" height="100%" debounce={180}>
+              <BarChart data={data.agentStateData}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
+                <Tooltip />
+                <Bar dataKey="value" fill="#2563eb" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyChart message="Aun no hay agentes registrados." />
+          )}
         </ChartCard>
 
-        <ChartCard title="Reproducciones" description="Volumen demo de contenidos servidos.">
-          <ResponsiveContainer width="100%" height="100%" debounce={180}>
-            <BarChart data={adminMockData.playbackTrend}>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-              <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} />
-              <Tooltip />
-              <Bar dataKey="plays" fill="#38bdf8" radius={[8, 8, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+        <ChartCard title="Entidades operativas" description="Resumen real de clientes, sedes, usuarios, agentes y media.">
+          {hasChartData(data.entityData) ? (
+            <ResponsiveContainer width="100%" height="100%" debounce={180}>
+              <BarChart data={data.entityData}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
+                <Tooltip />
+                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyChart message="Aun no hay datos operativos." />
+          )}
         </ChartCard>
       </section>
 
@@ -70,7 +90,7 @@ export default function AdminDashboardView({
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Clientes</p>
               <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Estado general por cuenta</h2>
             </div>
-            <button className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700" type="button">
+            <button className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700" type="button" onClick={() => navigate("/admin/clients")}>
               <MaterialIcon className="text-base">add</MaterialIcon>
               Nuevo cliente
             </button>
@@ -81,33 +101,43 @@ export default function AdminDashboardView({
               <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
                 <tr>
                   <th className="px-5 py-3 font-semibold">Cliente</th>
-                  <th className="px-5 py-3 font-semibold">Plan</th>
+                  <th className="px-5 py-3 font-semibold">Estado</th>
                   <th className="px-5 py-3 font-semibold">Sedes</th>
-                  <th className="px-5 py-3 font-semibold">Pantallas</th>
+                  <th className="px-5 py-3 font-semibold">Agentes</th>
                   <th className="px-5 py-3 font-semibold">Online</th>
-                  <th className="px-5 py-3 font-semibold">Ultima publicacion</th>
+                  <th className="px-5 py-3 font-semibold">Ultima actividad</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {adminMockData.clients.map((client) => (
-                  <tr key={client.id} className="hover:bg-sky-50/50">
-                    <td className="px-5 py-4">
-                      <p className="font-semibold text-slate-950">{client.name}</p>
-                      <p className="mt-1 text-xs text-slate-500">{client.city}</p>
+                {data.clientRows.length ? (
+                  data.clientRows.map((client) => (
+                    <tr key={client.id} className="hover:bg-sky-50/50">
+                      <td className="px-5 py-4">
+                        <p className="font-semibold text-slate-950">{client.name}</p>
+                        <p className="mt-1 text-xs text-slate-500">{client.id}</p>
+                      </td>
+                      <td className="px-5 py-4">
+                        <StatusBadge tone={client.status === "active" ? "success" : "neutral"}>{client.status === "active" ? "Activo" : "Inactivo"}</StatusBadge>
+                      </td>
+                      <td className="px-5 py-4 text-sm font-medium text-slate-900">{client.locations}</td>
+                      <td className="px-5 py-4 text-sm text-slate-600">{client.agents}</td>
+                      <td className="px-5 py-4">
+                        <div className="flex items-center gap-2">
+                          <span className={`h-2 w-2 rounded-full ${client.onlineAgents > 0 ? "bg-emerald-500" : "bg-slate-300"}`} />
+                          <span className="text-sm font-medium text-slate-900">{client.onlineAgents}</span>
+                          {client.offlineAgents > 0 ? <span className="text-xs text-red-600">/{client.offlineAgents} offline</span> : null}
+                        </div>
+                      </td>
+                      <td className="px-5 py-4 text-sm text-slate-500">{client.lastActivity}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td className="px-5 py-8 text-center text-sm text-slate-500" colSpan={6}>
+                      Aun no hay clientes registrados.
                     </td>
-                    <td className="px-5 py-4 text-sm text-slate-600">{client.plan}</td>
-                    <td className="px-5 py-4 text-sm font-medium text-slate-900">{client.locations}</td>
-                    <td className="px-5 py-4 text-sm text-slate-600">{client.screens}</td>
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-2">
-                        <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                        <span className="text-sm font-medium text-slate-900">{client.onlineScreens}</span>
-                        {client.offlineScreens > 0 ? <span className="text-xs text-red-600">/{client.offlineScreens} offline</span> : null}
-                      </div>
-                    </td>
-                    <td className="px-5 py-4 text-sm text-slate-500">{client.lastPublish}</td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
           </div>
@@ -117,24 +147,29 @@ export default function AdminDashboardView({
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Salud operativa</p>
-              <h2 className="mt-1 text-lg font-semibold text-slate-950">{adminTotals.onlinePercent}% online</h2>
+              <h2 className="mt-1 text-lg font-semibold text-slate-950">{totals.onlinePercent}% online</h2>
             </div>
             <div className="grid h-11 w-11 place-items-center rounded-lg bg-sky-50 text-blue-600 ring-1 ring-sky-100">
               <MaterialIcon>monitor_heart</MaterialIcon>
             </div>
           </div>
           <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${adminTotals.onlinePercent}%` }} />
+            <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${totals.onlinePercent}%` }} />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
             <div className="rounded-md bg-emerald-50 p-3">
               <p className="text-xs text-emerald-700">Online</p>
-              <p className="mt-1 text-xl font-semibold text-emerald-900">{adminTotals.onlineScreens}</p>
+              <p className="mt-1 text-xl font-semibold text-emerald-900">{totals.onlineAgents}</p>
             </div>
             <div className="rounded-md bg-red-50 p-3">
               <p className="text-xs text-red-700">Offline</p>
-              <p className="mt-1 text-xl font-semibold text-red-900">{adminTotals.offlineScreens}</p>
+              <p className="mt-1 text-xl font-semibold text-red-900">{totals.offlineAgents}</p>
             </div>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs font-semibold text-slate-600">
+            <span className="rounded-md bg-amber-50 px-2 py-2 text-amber-700">{totals.provisioningAgents} pendientes</span>
+            <span className="rounded-md bg-sky-50 px-2 py-2 text-sky-700">{totals.identifyScreensAgents} detectando</span>
+            <span className="rounded-md bg-emerald-50 px-2 py-2 text-emerald-700">{totals.readyAgents} listos</span>
           </div>
         </div>
       </section>
@@ -142,43 +177,31 @@ export default function AdminDashboardView({
       <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-950">Contenido demo local</h2>
+            <h2 className="text-base font-semibold text-slate-950">Contenido multimedia</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Herramientas actuales para probar player mientras crece modulo por cliente. {activeMediaItems} medios / {activeScenes} escenas activas.
+              Archivos disponibles para el player. {totals.mediaFiles} archivos / {totals.totalAgents} agentes registrados.
             </p>
           </div>
-          <button className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-200 hover:text-blue-700" type="button" onClick={onCreateContent}>
-            <MaterialIcon className="text-base">add</MaterialIcon>
-            Nuevo contenido
+          <button className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:border-blue-200 hover:text-blue-700" type="button" onClick={() => navigate("/admin/content")}>
+            <MaterialIcon className="text-base">perm_media</MaterialIcon>
+            Ver contenido
           </button>
         </div>
 
         <div className="grid gap-3 xl:grid-cols-2">
-          {scenes.map((scene) => (
-            <div key={scene.editorKey} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex min-w-0 items-start gap-3">
+          {data.mediaTypeData.map((item) => (
+            <div key={item.name} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
                   <div className="grid h-10 w-10 shrink-0 place-items-center rounded-md bg-white text-blue-600 ring-1 ring-slate-200">
-                    <MaterialIcon>{scene.icon}</MaterialIcon>
+                    <MaterialIcon>{item.name === "Videos" ? "movie" : "image"}</MaterialIcon>
                   </div>
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold text-slate-950">{scene.name}</p>
-                    <p className="mt-1 text-xs uppercase tracking-[0.14em] text-slate-400">{scene.type}</p>
-                    <p className="mt-2 line-clamp-2 text-sm leading-5 text-slate-500">{scene.summary}</p>
+                  <div>
+                    <p className="font-semibold text-slate-950">{item.name}</p>
+                    <p className="mt-1 text-sm text-slate-500">Archivos reales en biblioteca</p>
                   </div>
                 </div>
-                <StatusBadge tone={scene.enabled ? "success" : "neutral"}>{scene.enabled ? "Activa" : "Pausada"}</StatusBadge>
-              </div>
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs text-slate-500">{scene.duration}</span>
-                <div className="flex gap-2">
-                  <button className="rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-blue-200 hover:text-blue-700" type="button" onClick={() => onToggleScene(scene.editorKey)}>
-                    {scene.enabled ? "Pausar" : "Activar"}
-                  </button>
-                  <button className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-blue-700" type="button" onClick={() => onOpenEditor(scene.editorKey)}>
-                    Editar
-                  </button>
-                </div>
+                <span className="text-2xl font-semibold text-slate-950">{item.value}</span>
               </div>
             </div>
           ))}

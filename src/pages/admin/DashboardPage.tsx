@@ -1,22 +1,14 @@
 import AdminDashboardView from "../../components/admin/AdminDashboardView";
 import DashboardSidePanel from "../../components/admin/DashboardSidePanel";
-import useAdminTotals from "../../features/admin/useAdminTotals";
+import useAdminDashboardData from "../../features/admin/useAdminDashboardData";
 
 export default function DashboardPage() {
-  const adminTotals = useAdminTotals();
+  const { data, error, isLoading, refresh } = useAdminDashboardData();
 
   return (
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_420px]">
-      <AdminDashboardView
-        activeMediaItems={0}
-        activeScenes={0}
-        adminTotals={adminTotals}
-        onCreateContent={() => {}}
-        onOpenEditor={() => {}}
-        onToggleScene={() => {}}
-        scenes={[]}
-      />
-      <DashboardSidePanel />
+      <AdminDashboardView data={data} error={error} isLoading={isLoading} onRefresh={refresh} />
+      <DashboardSidePanel activity={data.activity} alerts={data.alerts} />
     </div>
   );
 }
