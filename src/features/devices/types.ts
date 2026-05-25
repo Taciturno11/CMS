@@ -1,0 +1,76 @@
+export type DeviceState = "provisioning" | "identify_screens" | "ready";
+
+export type DeviceScreen = {
+  id: string;
+  device_id: string;
+  output_name: string;
+  resolution: string;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  rotation: number;
+  is_confirmed: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeviceContentAssignment = {
+  id: string;
+  device_id: string;
+  target_key: string;
+  content_type: "image" | "video";
+  content_url: string;
+  content_name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TvOverlayPosition = "bottom" | "top" | "left" | "right" | "L";
+export type TvOverlayVisibilityMode = "permanent" | "timed";
+
+export type DeviceTvConfig = {
+  id: string;
+  device_id: string;
+  input_source: string;
+  input_width: number;
+  input_height: number;
+  input_framerate: number;
+  overlay_enabled: boolean;
+  overlay_position: TvOverlayPosition;
+  overlay_size_percent: number;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  visibility_mode: TvOverlayVisibilityMode;
+  visible_seconds: number;
+  hidden_seconds: number;
+  transition_seconds: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Device = {
+  id: string;
+  device_id: string;
+  enrollment_code: string;
+  state: DeviceState;
+  business_model: string;
+  mode: string;
+  client_id: string | null;
+  location_id: string | null;
+  player_id: string | null;
+  agent_version: string | null;
+  os_info: string | null;
+  local_ip: string | null;
+  last_seen_at: string | null;
+  registered_at: string;
+  activated_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeviceDetail = Device & {
+  screens: DeviceScreen[];
+  content_assignments: DeviceContentAssignment[];
+  tv_config?: DeviceTvConfig | null;
+};

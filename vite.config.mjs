@@ -7,7 +7,7 @@ export default defineConfig({
   server: {
     host: true,
     port: 5174,
-    allowedHosts: ["d487-38-25-17-230.ngrok-free.app"],
+    allowedHosts: true,
     watch: {
       ignored: ["**/runtime_data/**"],
     },

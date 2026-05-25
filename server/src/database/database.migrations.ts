@@ -1,20 +1,6 @@
 import type { DatabaseConnection } from "./database.types";
 
 export async function runDatabaseMigrations(db: DatabaseConnection) {
-  const hasUsers = await db.schema.hasTable("users");
-
-  if (!hasUsers) {
-    await db.schema.createTable("users", (table) => {
-      table.string("id").primary();
-      table.string("username").notNullable().unique();
-      table.string("password_hash").notNullable();
-      table.string("role").notNullable();
-      table.boolean("is_active").notNullable().defaultTo(true);
-      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
-      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
-    });
-  }
-
   const hasClients = await db.schema.hasTable("clients");
 
   if (!hasClients) {
@@ -26,6 +12,80 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
     });
+  }
+
+  const hasUsers = await db.schema.hasTable("users");
+
+  if (!hasUsers) {
+    await db.schema.createTable("users", (table) => {
+      table.string("id").primary();
+      table.string("name").notNullable();
+      table.string("email").notNullable().unique();
+      table.string("username").unique();
+      table.string("password_hash").notNullable();
+      table.string("role").notNullable();
+      table.string("client_id");
+      table.boolean("is_active").notNullable().defaultTo(true);
+      table.timestamp("last_login_at");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("client_id").references("clients.id").onDelete("SET NULL");
+    });
+  } else {
+    const hasName = await db.schema.hasColumn("users", "name");
+    if (!hasName) {
+      await db.schema.alterTable("users", (table) => {
+        table.string("name").notNullable().defaultTo("Usuario");
+      });
+    }
+
+    const hasEmail = await db.schema.hasColumn("users", "email");
+    if (!hasEmail) {
+      await db.schema.alterTable("users", (table) => {
+        table.string("email");
+      });
+      await db("users").update({
+        email: db.ref("username"),
+      });
+      try {
+        await db.schema.alterTable("users", (table) => {
+          table.unique(["email"]);
+        });
+      } catch {
+        // Ignore if the index already exists or the engine cannot add it now.
+      }
+    }
+
+    const hasUsername = await db.schema.hasColumn("users", "username");
+    if (!hasUsername) {
+      await db.schema.alterTable("users", (table) => {
+        table.string("username");
+      });
+      await db("users").update({
+        username: db.ref("email"),
+      });
+      try {
+        await db.schema.alterTable("users", (table) => {
+          table.unique(["username"]);
+        });
+      } catch {
+        // Ignore if the index already exists or the engine cannot add it now.
+      }
+    }
+
+    const hasClientId = await db.schema.hasColumn("users", "client_id");
+    if (!hasClientId) {
+      await db.schema.alterTable("users", (table) => {
+        table.string("client_id");
+      });
+    }
+
+    const hasLastLoginAt = await db.schema.hasColumn("users", "last_login_at");
+    if (!hasLastLoginAt) {
+      await db.schema.alterTable("users", (table) => {
+        table.timestamp("last_login_at");
+      });
+    }
   }
 
   const hasLocations = await db.schema.hasTable("locations");
@@ -109,12 +169,20 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.integer("height").notNullable();
       table.integer("x").notNullable().defaultTo(0);
       table.integer("y").notNullable().defaultTo(0);
+      table.integer("rotation").notNullable().defaultTo(0);
       table.boolean("is_confirmed").notNullable().defaultTo(false);
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
       table.unique(["device_id", "output_name"]);
       table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
     });
+  } else {
+    const hasRotation = await db.schema.hasColumn("device_screens", "rotation");
+    if (!hasRotation) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.integer("rotation").notNullable().defaultTo(0);
+      });
+    }
   }
 
   const hasDeviceHeartbeats = await db.schema.hasTable("device_heartbeats");
@@ -144,6 +212,48 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.string("message").notNullable().defaultTo("");
       table.text("payload_json").notNullable();
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+    });
+  }
+
+  const hasDeviceContentAssignments = await db.schema.hasTable("device_content_assignments");
+
+  if (!hasDeviceContentAssignments) {
+    await db.schema.createTable("device_content_assignments", (table) => {
+      table.string("id").primary();
+      table.string("device_id").notNullable();
+      table.string("target_key").notNullable();
+      table.string("content_type").notNullable();
+      table.string("content_url").notNullable();
+      table.string("content_name").notNullable().defaultTo("");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.unique(["device_id", "target_key"]);
+      table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
+    });
+  }
+
+  const hasDeviceTvConfigs = await db.schema.hasTable("device_tv_configs");
+
+  if (!hasDeviceTvConfigs) {
+    await db.schema.createTable("device_tv_configs", (table) => {
+      table.string("id").primary();
+      table.string("device_id").notNullable().unique();
+      table.string("input_source").notNullable().defaultTo("hdmi_capture_1");
+      table.integer("input_width").notNullable().defaultTo(1280);
+      table.integer("input_height").notNullable().defaultTo(720);
+      table.integer("input_framerate").notNullable().defaultTo(30);
+      table.boolean("overlay_enabled").notNullable().defaultTo(false);
+      table.string("overlay_position").notNullable().defaultTo("bottom");
+      table.integer("overlay_size_percent").notNullable().defaultTo(25);
+      table.integer("overlay_left_percent").notNullable().defaultTo(20);
+      table.integer("overlay_bottom_percent").notNullable().defaultTo(25);
+      table.string("visibility_mode").notNullable().defaultTo("permanent");
+      table.integer("visible_seconds").notNullable().defaultTo(120);
+      table.integer("hidden_seconds").notNullable().defaultTo(30);
+      table.integer("transition_seconds").notNullable().defaultTo(1);
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
     });
   }
 }

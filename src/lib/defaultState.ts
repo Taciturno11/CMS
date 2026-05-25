@@ -87,7 +87,7 @@ export function cloneState(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
-function buildMediaName(src, fallbackName) {
+function buildMediaName(src, fallbackName = "") {
   if (fallbackName) {
     return fallbackName;
   }

@@ -43,7 +43,42 @@ export type DeviceScreenRecord = {
   height: number;
   x: number;
   y: number;
+  rotation: number;
   is_confirmed: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeviceContentAssignmentRecord = {
+  id: string;
+  device_id: string;
+  target_key: string;
+  content_type: "image" | "video";
+  content_url: string;
+  content_name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TvOverlayPosition = "bottom" | "top" | "left" | "right" | "L";
+export type TvOverlayVisibilityMode = "permanent" | "timed";
+
+export type DeviceTvConfigRecord = {
+  id: string;
+  device_id: string;
+  input_source: string;
+  input_width: number;
+  input_height: number;
+  input_framerate: number;
+  overlay_enabled: boolean;
+  overlay_position: TvOverlayPosition;
+  overlay_size_percent: number;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  visibility_mode: TvOverlayVisibilityMode;
+  visible_seconds: number;
+  hidden_seconds: number;
+  transition_seconds: number;
   created_at: string;
   updated_at: string;
 };

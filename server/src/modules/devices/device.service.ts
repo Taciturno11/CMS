@@ -1,5 +1,5 @@
 import type { DeviceRepository } from "./device.repository";
-import type { DeviceConfigPayload, DeviceScreenInput, DeviceState } from "./device.types";
+import type { DeviceConfigPayload, DeviceScreenInput, DeviceState, DeviceTvConfigRecord, TvOverlayPosition, TvOverlayVisibilityMode } from "./device.types";
 
 type CapabilitiesPayload = {
   device_id: string;
@@ -22,6 +22,38 @@ type ActivateDevicePayload = {
   businessModel?: string;
   mode?: string;
   name?: string;
+};
+
+type UpdateDeviceDetailsPayload = {
+  clientId?: string;
+  locationId?: string;
+  businessModel?: string;
+  mode?: string;
+};
+
+type ContentAssignmentPayload = {
+  assignments: Array<{
+    target_key: string;
+    content_type: "image" | "video";
+    content_url: string;
+    content_name: string;
+  }>;
+};
+
+type TvConfigPayload = {
+  input_source: string;
+  input_width: number;
+  input_height: number;
+  input_framerate: number;
+  overlay_enabled: boolean;
+  overlay_position: TvOverlayPosition;
+  overlay_size_percent: 20 | 25;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  visibility_mode: TvOverlayVisibilityMode;
+  visible_seconds: number;
+  hidden_seconds: number;
+  transition_seconds: number;
 };
 
 export class DeviceService {
@@ -62,22 +94,58 @@ export class DeviceService {
 
     if (device.state === "ready") {
       const screens = await this.deviceRepository.listDeviceScreens(device.device_id);
+      const assignments = await this.deviceRepository.listDeviceContentAssignments(device.device_id);
+      const assignmentByTarget = new Map(assignments.map((assignment) => [assignment.target_key, assignment]));
+      const toContent = (targetKey: string) => {
+        const assignment = assignmentByTarget.get(targetKey);
+        if (!assignment) return null;
+
+        return {
+          type: assignment.content_type,
+          source: assignment.content_name || this.getSourceFromUrl(assignment.content_url),
+        };
+      };
+
+      if (device.mode === "videowall") {
+        const orderedScreens = this.orderScreens(screens);
+        return {
+          state: "ready",
+          business_model: device.business_model,
+          mode: device.mode,
+          layout: {
+            wall: {
+              grid: this.buildWallGrid(orderedScreens),
+              order: orderedScreens.map((screen) => screen.output_name),
+              screens: orderedScreens.map((screen) => screen.output_name),
+            },
+            content: toContent("videowall"),
+          },
+        };
+      }
+
+      if (device.business_model === "tv_publicidad" || device.mode === "tv_live") {
+        const tvConfig = await this.deviceRepository.findDeviceTvConfig(device.device_id);
+        return {
+          state: "ready",
+          business_model: "tv_publicidad",
+          mode: "tv",
+          layout: {
+            type: "single",
+            input: this.buildTvInput(tvConfig),
+            overlay: this.buildTvOverlay(tvConfig, toContent("overlay")),
+          },
+        };
+      }
+
+      const orderedScreens = this.orderScreens(screens);
 
       return {
         state: "ready",
         business_model: device.business_model,
-        mode: device.mode,
-        config_version: 1,
+        mode: "menu",
         layout: {
-          screens: screens.map((screen) => ({
-            output: screen.output_name,
-            resolution: screen.resolution,
-            x: screen.x,
-            y: screen.y,
-            width: screen.width,
-            height: screen.height,
-          })),
-          assets: [],
+          order: orderedScreens.map((screen) => screen.output_name),
+          screens: this.buildAgentScreensObject(orderedScreens, (screen) => toContent(screen.output_name)),
         },
       };
     }
@@ -159,7 +227,22 @@ export class DeviceService {
       data: {
         ...device,
         screens: await this.deviceRepository.listDeviceScreens(device.device_id),
+        content_assignments: await this.deviceRepository.listDeviceContentAssignments(device.device_id),
+        tv_config: await this.deviceRepository.findDeviceTvConfig(device.device_id),
       },
+    };
+  }
+
+  async deleteDevice(deviceId: string) {
+    const device = await this.deviceRepository.deleteDevice(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    return {
+      status: "ok",
+      data: device,
     };
   }
 
@@ -195,6 +278,179 @@ export class DeviceService {
     return {
       status: "ok",
       data: device,
+    };
+  }
+
+  async updateDeviceDetails(deviceId: string, payload: unknown) {
+    const details = this.parseUpdateDeviceDetailsPayload(payload);
+    const device = await this.deviceRepository.updateDeviceDetails(deviceId, details);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    await this.deviceRepository.createEvent(deviceId, "device_details_update", "Detalle del device actualizado desde CMS.", payload);
+
+    return {
+      status: "ok",
+      data: device,
+    };
+  }
+
+  async updateDeviceScreen(deviceId: string, screenId: string, payload: unknown) {
+    const rotation = this.parseRotationPayload(payload);
+    const screen = await this.deviceRepository.updateDeviceScreenRotation(deviceId, screenId, rotation);
+
+    if (!screen) {
+      throw this.notFound("Pantalla no encontrada.");
+    }
+
+    await this.deviceRepository.createEvent(deviceId, "device_screen_update", "Rotacion de pantalla actualizada.", { screenId, rotation });
+
+    return {
+      status: "ok",
+      data: screen,
+    };
+  }
+
+  async updateDeviceScreensOrder(deviceId: string, payload: unknown) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const order = this.parseScreensOrderPayload(payload);
+    const existingOutputs = new Set(screens.map((screen) => screen.output_name));
+
+    if (order.length !== screens.length || order.some((outputName) => !existingOutputs.has(outputName))) {
+      throw this.badRequest("order debe incluir todas las pantallas del device.");
+    }
+
+    const updatedScreens = await this.deviceRepository.updateDeviceScreensOrder(deviceId, order);
+    await this.deviceRepository.createEvent(deviceId, "device_screens_order_update", "Orden de pantallas actualizado desde CMS.", { order });
+
+    return {
+      status: "ok",
+      data: updatedScreens,
+    };
+  }
+
+  async updateDeviceScreensLayout(deviceId: string, payload: unknown) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    const currentScreens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const layout = this.parseScreensLayoutPayload(payload);
+    const existingOutputs = new Set(currentScreens.map((screen) => screen.output_name));
+
+    if (layout.length !== currentScreens.length || layout.some((screen) => !existingOutputs.has(screen.output_name))) {
+      throw this.badRequest("screens debe incluir todas las pantallas del device.");
+    }
+
+    const updatedScreens = await this.deviceRepository.updateDeviceScreensLayout(
+      deviceId,
+      layout.map((screen) => ({
+        outputName: screen.output_name,
+        x: screen.x,
+        y: screen.y,
+      })),
+    );
+
+    await this.deviceRepository.createEvent(deviceId, "device_screens_layout_update", "Layout de pantallas actualizado desde CMS.", { screens: layout });
+
+    return {
+      status: "ok",
+      data: updatedScreens,
+    };
+  }
+
+  async updateDeviceContent(deviceId: string, payload: unknown) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (device.state !== "ready") {
+      throw this.badRequest("El device debe estar en ready para asignar contenido.");
+    }
+
+    const parsed = this.parseContentAssignmentsPayload(payload);
+    const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const validTargets = new Set<string>();
+
+    if (device.mode === "individual") {
+      for (const screen of screens) {
+        validTargets.add(screen.output_name);
+      }
+    } else if (device.mode === "videowall") {
+      validTargets.add("videowall");
+    } else if (device.business_model === "tv_publicidad" || device.mode === "tv_live") {
+      validTargets.add("overlay");
+    }
+
+    for (const assignment of parsed.assignments) {
+      if (!validTargets.has(assignment.target_key)) {
+        throw this.badRequest(`target_key no permitido para mode ${device.mode}.`);
+      }
+    }
+
+    const assignments = await this.deviceRepository.replaceDeviceContentAssignments(
+      deviceId,
+      parsed.assignments.map((assignment) => ({
+        targetKey: assignment.target_key,
+        contentType: assignment.content_type,
+        contentUrl: assignment.content_url,
+        contentName: assignment.content_name,
+      })),
+    );
+
+    await this.deviceRepository.createEvent(deviceId, "device_content_update", "Contenido del device actualizado.", payload);
+
+    return {
+      status: "ok",
+      data: assignments,
+    };
+  }
+
+  async updateDeviceTvConfig(deviceId: string, payload: unknown) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (device.business_model !== "tv_publicidad" && device.mode !== "tv_live") {
+      throw this.badRequest("El device debe ser tv_publicidad para configurar TV.");
+    }
+
+    const parsed = this.parseTvConfigPayload(payload);
+    const tvConfig = await this.deviceRepository.upsertDeviceTvConfig(deviceId, {
+      inputSource: parsed.input_source,
+      inputWidth: parsed.input_width,
+      inputHeight: parsed.input_height,
+      inputFramerate: parsed.input_framerate,
+      overlayEnabled: parsed.overlay_enabled,
+      overlayPosition: parsed.overlay_position,
+      overlaySizePercent: parsed.overlay_size_percent,
+      overlayLeftPercent: parsed.overlay_left_percent,
+      overlayBottomPercent: parsed.overlay_bottom_percent,
+      visibilityMode: parsed.visibility_mode,
+      visibleSeconds: parsed.visible_seconds,
+      hiddenSeconds: parsed.hidden_seconds,
+      transitionSeconds: parsed.transition_seconds,
+    });
+
+    await this.deviceRepository.createEvent(deviceId, "device_tv_config_update", "Configuracion TV + publicidad actualizada.", payload);
+
+    return {
+      status: "ok",
+      data: tvConfig,
     };
   }
 
@@ -375,9 +631,322 @@ export class DeviceService {
     };
   }
 
+  private parseUpdateDeviceDetailsPayload(payload: unknown): UpdateDeviceDetailsPayload {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const body = payload as {
+      client_id?: unknown;
+      location_id?: unknown;
+      business_model?: unknown;
+      mode?: unknown;
+    };
+
+    const businessModel = typeof body.business_model === "string" ? body.business_model.trim() : undefined;
+    const mode = typeof body.mode === "string" ? body.mode.trim() : undefined;
+
+    if (businessModel && !["menu_digital", "tv_publicidad"].includes(businessModel)) {
+      throw this.badRequest("business_model invalido.");
+    }
+
+    if (mode && !["individual", "videowall", "tv_live"].includes(mode)) {
+      throw this.badRequest("mode invalido.");
+    }
+
+    if (businessModel === "tv_publicidad" && mode && mode !== "tv_live") {
+      throw this.badRequest("tv_publicidad solo permite mode tv_live.");
+    }
+
+    if (businessModel === "menu_digital" && mode === "tv_live") {
+      throw this.badRequest("menu_digital no permite mode tv_live.");
+    }
+
+    return {
+      clientId: typeof body.client_id === "string" ? body.client_id.trim() : undefined,
+      locationId: typeof body.location_id === "string" ? body.location_id.trim() : undefined,
+      businessModel,
+      mode,
+    };
+  }
+
+  private parseContentAssignmentsPayload(payload: unknown): ContentAssignmentPayload {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const assignments = (payload as { assignments?: unknown }).assignments;
+
+    if (!Array.isArray(assignments)) {
+      throw this.badRequest("assignments debe ser array.");
+    }
+
+    return {
+      assignments: assignments.map((assignment) => this.parseContentAssignment(assignment)),
+    };
+  }
+
+  private parseContentAssignment(assignment: unknown): ContentAssignmentPayload["assignments"][number] {
+    if (!assignment || typeof assignment !== "object" || Array.isArray(assignment)) {
+      throw this.badRequest("Cada assignment debe ser objeto.");
+    }
+
+    const item = assignment as {
+      target_key?: unknown;
+      content_type?: unknown;
+      content_url?: unknown;
+      content_name?: unknown;
+    };
+
+    if (typeof item.target_key !== "string" || !item.target_key.trim()) {
+      throw this.badRequest("target_key debe ser string no vacio.");
+    }
+
+    if (item.content_type !== "image" && item.content_type !== "video") {
+      throw this.badRequest("content_type debe ser image o video.");
+    }
+
+    if (typeof item.content_url !== "string" || !item.content_url.trim()) {
+      throw this.badRequest("content_url debe ser string no vacio.");
+    }
+
+    return {
+      target_key: item.target_key.trim(),
+      content_type: item.content_type,
+      content_url: item.content_url.trim(),
+      content_name: typeof item.content_name === "string" ? item.content_name.trim() : "",
+    };
+  }
+
+  private parseTvConfigPayload(payload: unknown): TvConfigPayload {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const body = payload as Record<string, unknown>;
+    const overlayPosition = typeof body.overlay_position === "string" ? body.overlay_position : "bottom";
+    const visibilityMode = typeof body.visibility_mode === "string" ? body.visibility_mode : "permanent";
+
+    if (!["bottom", "top", "left", "right", "L"].includes(overlayPosition)) {
+      throw this.badRequest("overlay_position invalido.");
+    }
+
+    if (!["permanent", "timed"].includes(visibilityMode)) {
+      throw this.badRequest("visibility_mode invalido.");
+    }
+
+    const inputWidth = this.parsePositiveNumber(body.input_width, 1280);
+    const inputHeight = this.parsePositiveNumber(body.input_height, 720);
+    const inputFramerate = this.parsePositiveNumber(body.input_framerate, 30);
+    const overlaySizePercent = this.parseAllowedPercent(body.overlay_size_percent, 25);
+
+    return {
+      input_source: typeof body.input_source === "string" && body.input_source.trim() ? body.input_source.trim() : "hdmi_capture_1",
+      input_width: inputWidth,
+      input_height: inputHeight,
+      input_framerate: inputFramerate,
+      overlay_enabled: Boolean(body.overlay_enabled),
+      overlay_position: overlayPosition as TvOverlayPosition,
+      overlay_size_percent: overlaySizePercent,
+      overlay_left_percent: this.parsePositiveNumber(body.overlay_left_percent, 20),
+      overlay_bottom_percent: this.parsePositiveNumber(body.overlay_bottom_percent, 25),
+      visibility_mode: visibilityMode as TvOverlayVisibilityMode,
+      visible_seconds: this.parsePositiveNumber(body.visible_seconds, 120),
+      hidden_seconds: this.parsePositiveNumber(body.hidden_seconds, 30),
+      transition_seconds: this.parsePositiveNumber(body.transition_seconds, 1),
+    };
+  }
+
+  private parseRotationPayload(payload: unknown) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const rotation = (payload as { rotation?: unknown }).rotation;
+
+    if (typeof rotation !== "number" || ![0, 90, 180, 270].includes(rotation)) {
+      throw this.badRequest("rotation debe ser 0, 90, 180 o 270.");
+    }
+
+    return rotation;
+  }
+
+  private parseScreensOrderPayload(payload: unknown) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const order = (payload as { order?: unknown }).order;
+
+    if (!Array.isArray(order) || !order.every((item) => typeof item === "string" && item.trim())) {
+      throw this.badRequest("order debe ser array de strings.");
+    }
+
+    const normalizedOrder = order.map((item) => item.trim());
+    if (new Set(normalizedOrder).size !== normalizedOrder.length) {
+      throw this.badRequest("order no debe contener pantallas duplicadas.");
+    }
+
+    return normalizedOrder;
+  }
+
+  private parseScreensLayoutPayload(payload: unknown) {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const screens = (payload as { screens?: unknown }).screens;
+
+    if (!Array.isArray(screens)) {
+      throw this.badRequest("screens debe ser array.");
+    }
+
+    return screens.map((screen) => {
+      if (!screen || typeof screen !== "object" || Array.isArray(screen)) {
+        throw this.badRequest("Cada screen debe ser objeto.");
+      }
+
+      const item = screen as { output_name?: unknown; x?: unknown; y?: unknown };
+
+      if (typeof item.output_name !== "string" || !item.output_name.trim()) {
+        throw this.badRequest("screen.output_name debe ser string no vacio.");
+      }
+
+      if (typeof item.x !== "number" || typeof item.y !== "number") {
+        throw this.badRequest("screen.x y screen.y deben ser numeros.");
+      }
+
+      return {
+        output_name: item.output_name.trim(),
+        x: Math.round(item.x),
+        y: Math.round(item.y),
+      };
+    });
+  }
+
   private parseResolution(resolution: string) {
     const [width, height] = resolution.split("x").map(Number);
     return { width, height };
+  }
+
+  private orderScreens<T extends { output_name: string; x: number; y: number }>(screens: T[]) {
+    return [...screens].sort((first, second) => {
+      if (first.y !== second.y) return first.y - second.y;
+      if (first.x !== second.x) return first.x - second.x;
+      return first.output_name.localeCompare(second.output_name);
+    });
+  }
+
+  private buildAgentScreensObject<T extends { output_name: string; x: number; y: number; rotation?: number }>(
+    screens: T[],
+    getContent: (screen: T) => { type: string; source: string } | null,
+  ) {
+    return screens.reduce<Record<string, { rotation: number; position: string | null; relative_to: string | null; content: { type: string; source: string } | null }>>(
+      (result, screen, index) => {
+        const previousScreen = screens[index - 1];
+        const relativePosition = previousScreen ? this.getRelativePosition(previousScreen, screen) : null;
+
+        result[screen.output_name] = {
+          rotation: typeof screen.rotation === "number" ? screen.rotation : 0,
+          position: relativePosition,
+          relative_to: previousScreen?.output_name ?? null,
+          content: getContent(screen),
+        };
+
+        return result;
+      },
+      {},
+    );
+  }
+
+  private getRelativePosition(previous: { x: number; y: number }, current: { x: number; y: number }) {
+    const deltaX = current.x - previous.x;
+    const deltaY = current.y - previous.y;
+
+    if (Math.abs(deltaX) >= Math.abs(deltaY)) {
+      return deltaX >= 0 ? "right" : "left";
+    }
+
+    return deltaY >= 0 ? "below" : "top";
+  }
+
+  private buildWallGrid(screens: Array<{ x: number; y: number }>) {
+    const uniqueX = new Set(screens.map((screen) => screen.x));
+    const uniqueY = new Set(screens.map((screen) => screen.y));
+
+    return {
+      cols: Math.max(uniqueX.size, 1),
+      rows: Math.max(uniqueY.size, 1),
+    };
+  }
+
+  private buildTvInput(config?: DeviceTvConfigRecord) {
+    return {
+      source: config?.input_source || "hdmi_capture_1",
+      width: config?.input_width || 1280,
+      height: config?.input_height || 720,
+      framerate: config?.input_framerate || 30,
+    };
+  }
+
+  private buildTvOverlay(config: DeviceTvConfigRecord | undefined, content: { type: string; source: string } | null) {
+    if (!config?.overlay_enabled || !content) {
+      return {
+        enabled: false,
+      };
+    }
+
+    return {
+      enabled: true,
+      position: config.overlay_position,
+      content,
+      size: this.buildTvOverlaySize(config),
+      visibility:
+        config.visibility_mode === "timed"
+          ? {
+              mode: "timed",
+              visible_seconds: config.visible_seconds,
+              hidden_seconds: config.hidden_seconds,
+              transition_seconds: config.transition_seconds,
+            }
+          : {
+              mode: "permanent",
+            },
+    };
+  }
+
+  private buildTvOverlaySize(config: DeviceTvConfigRecord) {
+    if (config.overlay_position === "top" || config.overlay_position === "bottom") {
+      return {
+        height_percent: config.overlay_size_percent,
+      };
+    }
+
+    if (config.overlay_position === "left" || config.overlay_position === "right") {
+      return {
+        width_percent: config.overlay_size_percent,
+      };
+    }
+
+    return {
+      left_percent: config.overlay_left_percent,
+      bottom_percent: config.overlay_bottom_percent,
+    };
+  }
+
+  private parsePositiveNumber(value: unknown, fallback: number) {
+    const numericValue = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(numericValue) && numericValue > 0 ? numericValue : fallback;
+  }
+
+  private parseAllowedPercent(value: unknown, fallback: 20 | 25): 20 | 25 {
+    const numericValue = this.parsePositiveNumber(value, fallback);
+    return numericValue === 20 || numericValue === 25 ? numericValue : fallback;
+  }
+
+  private getSourceFromUrl(url: string) {
+    const cleanUrl = url.split("?")[0];
+    return cleanUrl.split("/").filter(Boolean).pop() || cleanUrl;
   }
 
   private generateEnrollmentCode() {

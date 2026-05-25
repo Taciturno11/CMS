@@ -45,7 +45,7 @@ function SceneVideo({ src, poster, shouldLoop, onDurationChange, onEnded }) {
   );
 }
 
-function MediaScene({ item, shouldLoop = false, onDurationChange, onEnded, ...props }) {
+function MediaScene({ item, shouldLoop = false, onDurationChange = null, onEnded = null, ...props }) {
   if (item.type === "video") {
     return (
       <article

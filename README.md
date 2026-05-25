@@ -1,170 +1,217 @@
-# Panel local de digital signage con React
+# CMS Digital Signage
 
-Ahora el frontend usa:
+CMS web para carteleria digital de Unitek. Permite administrar clientes, sedes, pantallas, players y contenido multimedia. Tambien incluye una vista player para mostrar contenido en pantallas.
 
-- `React`
-- `Vite`
-- `Tailwind CSS`
-- `Node.js` minimo en `server.js` para API local y entrega del build
+## Estado Actual
 
-El proyecto mantiene dos modos:
+El proyecto esta en etapa MVP local.
 
-- `panel`: administracion desde la PC
-- `player`: reproduccion fullscreen para la TV
+Incluye:
 
-## Estructura
+- Frontend React + Vite + TypeScript.
+- SPA con rutas para admin, cliente y player.
+- Login real con JWT.
+- Dashboard admin.
+- Portal cliente.
+- Workspace visual de pantallas por sede.
+- Backend Express + TypeScript.
+- Arquitectura backend MVC modular.
+- Configuracion separada por entorno:
+  - frontend en `.env`
+  - backend en `server/.env`
+- PostgreSQL con Knex.
+- Upload/list/delete de media.
+- Configuracion live con SSE.
 
-```text
-CMS/
-|-- index.html
-|-- package.json
-|-- vite.config.mjs
-|-- server.js
-|-- start_signage_server.ps1
-|-- README.md
-|-- src/
-|   |-- App.jsx
-|   |-- main.jsx
-|   |-- index.css
-|   |-- components/
-|   |   `-- PlayerView.jsx
-|   `-- lib/
-|       |-- configApi.js
-|       `-- defaultState.js
-|-- public/
-|   `-- assets/
-|       |-- promo-hero.svg
-|       `-- media/
-|           `-- README.txt
-|-- topologias_digital_signage_proyecto.txt
-`-- runtime_data/
-    `-- signage-config.json
+No incluye aun:
+
+- CRUD completo conectado a base de datos.
+- Permisos reales por cliente.
+- 2FA por correo.
+- Produccion validada.
+
+## Stack
+
+- React
+- Vite
+- TypeScript
+- Tailwind CSS
+- React Router DOM
+- Recharts
+- Node.js
+- Express
+- Knex
+- PostgreSQL
+
+## Instalacion
+
+```bash
+npm install
 ```
 
-## Que incluye ahora el panel web
+Crear el `.env` del frontend y el `.env` del backend si no existen.
 
-- formulario de configuracion general
-- control de segundos por escena
-- activar o desactivar escenas
-- edicion de hero principal
-- carga de imagen local desde la PC
-- edicion completa del menu
-- agregar y eliminar items del menu
-- configuracion de escena de video
-- exportar configuracion a JSON
-- importar configuracion desde JSON
-- restablecer demo
-- vista previa en vivo del player
-- sincronizacion basica entre panel y player a traves del servidor local
-
-## Modos de uso
-
-### Panel de administracion
-
-Abre la raiz normal:
-
-```text
-http://TU-IP:8080/
+```bash
+cp .env.example .env
+cp server/.env.example server/.env
 ```
 
-### Player para la TV
-
-Abre esta URL:
-
-```text
-http://TU-IP:8080/?mode=player
-```
-
-Ese modo oculta el panel y muestra solo la pantalla signage fullscreen.
-
-## Como ejecutar en Windows para uso real en la red local
+En Windows PowerShell:
 
 ```powershell
-.\start_signage_server.ps1
+Copy-Item .env.example .env
+Copy-Item server/.env.example server/.env
 ```
 
-Ese script:
+## Ejecutar en Desarrollo
 
-1. compila el frontend con `vite build`
-2. sirve `dist/` con Node.js en `0.0.0.0:8080`
-3. mantiene la API local de configuracion
+Frontend:
 
-## Desarrollo del frontend
-
-Para trabajar en React con recarga en caliente:
-
-Terminal 1:
-
-```powershell
-npm run server
-```
-
-Terminal 2:
-
-```powershell
+```bash
 npm run dev
 ```
 
-Vite quedara disponible normalmente en:
+Backend:
+
+```bash
+npm run dev:server
+```
+
+URLs:
 
 ```text
 http://localhost:5173
+http://localhost:8080/api/health/db
 ```
 
-La ruta `/api` se redirige al servidor Node local.
+## Ejecutar Compilado
 
-## Flujo recomendado de prueba
+```bash
+npm run build:all
+npm run server
+```
 
-1. Abre el panel en tu PC.
-2. Edita textos, imagen, menu y video.
-3. Verifica la vista previa en vivo.
-4. En la TV abre `http://TU-IP:8080/?mode=player`.
-5. Comprueba rotacion, reloj, imagen y video.
-
-## Importante sobre guardado y sincronizacion
-
-El panel guarda la configuracion compartida en:
+App:
 
 ```text
-runtime_data/signage-config.json
+http://localhost:8080
 ```
 
-Eso permite que:
-
-- edites desde la PC
-- la TV lea el mismo contenido desde `?mode=player`
-- el player haga refresco periodico de configuracion
-
-## Video
-
-Para un uso simple, deja el video en:
+Player:
 
 ```text
-assets/media/promo-loop.mp4
+http://localhost:8080/player
 ```
 
-Tambien puedes escribir otra ruta o URL accesible desde la red.
-
-## Limitaciones actuales
-
-- no hay login
-- no hay multiusuario
-- no hay base de datos real
-- no hay subida de video al servidor
-- no hay scheduler por fechas ni playlists avanzadas
-
-## Siguiente evolucion natural
-
-Si este panel te sirve, el siguiente paso serio seria:
+## Seeds de Desarrollo
 
 ```text
-Panel web -> API/backend -> player web o Android Box -> TV
+npm run seed:initial-admin
+npm run seed:dev-client-user
 ```
 
-Con eso ya puedes tener:
+Las credenciales de desarrollo se leen desde `server/.env`. No se hardcodean en el frontend ni en el codigo fuente.
 
-- contenido compartido entre dispositivos
-- panel administrativo real
-- playlists por pantalla
-- programacion por horarios
-- monitoreo de players
+## Estructura
+
+Frontend:
+
+```text
+src/
+  App.tsx
+  pages/
+  layouts/
+  components/
+  features/
+  hooks/
+  lib/
+  data/mock/
+  types/
+```
+
+Backend:
+
+```text
+server/src/
+  index.ts
+  server.ts
+  app.ts
+  config/
+  database/
+  routes/
+  modules/
+  shared/
+```
+
+Modulo backend:
+
+```text
+modules/<feature>
+  <feature>.routes.ts
+  <feature>.controller.ts
+  <feature>.service.ts
+  <feature>.repository.ts
+  <feature>.types.ts
+```
+
+Arquitectura backend:
+
+```text
+Feature-based Modular MVC
+MVC modular organizado por feature/dominio
+```
+
+Nota: la carpeta `server/src/modules` agrupa features/dominios. Cada modulo contiene sus propios routes, controller, service, repository y types.
+
+Flujo:
+
+```text
+request -> routes -> controller -> service -> repository -> database/file
+```
+
+## Base de Datos
+
+Local default del backend:
+
+```env
+DATABASE_CLIENT=sqlite
+DATABASE_URL=./runtime_data/cms.sqlite
+```
+
+Tambien esta preparado para:
+
+- PostgreSQL
+- MySQL
+
+El cambio se hace desde `server/.env`.
+
+## Scripts
+
+```bash
+npm run dev
+npm run dev:server
+npm run typecheck
+npm run typecheck:client
+npm run typecheck:server
+npm run build
+npm run build:server
+npm run build:all
+npm run server
+```
+
+## Documentacion
+
+- `docs/project-overview.md`
+- `docs/backend-architecture.md`
+- `docs/device-integration.md`
+- `docs/device-enrollment-state-machine.md`
+- `docs/cms-player-backend-design.md`
+- `docs/device-phase-1-implementation.md`
+- `docs/digital-signage-system-design.md`
+- `docs/pending-work.md`
+- `docs/ADR/`
+- `AGENTS.md`
+
+## Regla de Deploy
+
+Todo se trabaja local primero. Se despliega al servidor solo cuando el usuario lo aprueba explicitamente.

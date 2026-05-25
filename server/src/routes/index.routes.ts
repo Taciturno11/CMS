@@ -1,5 +1,6 @@
 import { Router } from "express";
 import type { DatabaseService } from "../database/database.service";
+import { createAuthRouter } from "../modules/auth/auth.routes";
 import { ConfigRepository } from "../modules/config/config.repository";
 import { ConfigService } from "../modules/config/config.service";
 import { createConfigRouter } from "../modules/config/config.routes";
@@ -21,6 +22,7 @@ export function createApiRouter(databaseService: DatabaseService): ApiRouterCont
   const mediaService = new MediaService(serverEnv.uploadsDir);
 
   apiRouter.use("/health", createHealthRouter(databaseService));
+  apiRouter.use("/auth", createAuthRouter(databaseService));
   apiRouter.use("/devices", createDeviceAdminRouter(databaseService));
   apiRouter.use("/config", createConfigRouter(configService));
   apiRouter.use("/media", createMediaRouter(mediaService));

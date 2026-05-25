@@ -1,6 +1,7 @@
 import { Router } from "express";
 import type { DatabaseService } from "../../database/database.service";
 import { asyncHandler } from "../../shared/async-handler";
+import { requireAuth, requireRole } from "../../shared/auth/auth.middleware";
 import { DeviceController } from "./device.controller";
 import { DeviceRepository } from "./device.repository";
 import { DeviceService } from "./device.service";
@@ -11,10 +12,18 @@ export function createDeviceAdminRouter(databaseService: DatabaseService) {
   const deviceService = new DeviceService(deviceRepository);
   const deviceController = new DeviceController(deviceService);
 
+  router.use(requireAuth, requireRole("admin_unitek"));
   router.get("/", asyncHandler(deviceController.listDevices));
   router.post("/activate", asyncHandler(deviceController.activateDevice));
   router.get("/:deviceId", asyncHandler(deviceController.getDevice));
+  router.delete("/:deviceId", asyncHandler(deviceController.deleteDevice));
+  router.patch("/:deviceId/details", asyncHandler(deviceController.updateDeviceDetails));
+  router.put("/:deviceId/screens/layout", asyncHandler(deviceController.updateDeviceScreensLayout));
+  router.put("/:deviceId/screens/order", asyncHandler(deviceController.updateDeviceScreensOrder));
+  router.patch("/:deviceId/screens/:screenId", asyncHandler(deviceController.updateDeviceScreen));
   router.patch("/:deviceId/state", asyncHandler(deviceController.updateDeviceState));
+  router.put("/:deviceId/content", asyncHandler(deviceController.updateDeviceContent));
+  router.put("/:deviceId/tv-config", asyncHandler(deviceController.updateDeviceTvConfig));
 
   return router;
 }

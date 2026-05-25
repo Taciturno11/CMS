@@ -1,3 +1,5 @@
+import { buildAuthHeaders } from "./authSessionStorage";
+
 const CONFIG_API_URL = "/api/config";
 const CONFIG_STREAM_URL = "/api/config/stream";
 const MEDIA_UPLOAD_URL = "/api/media/upload";
@@ -26,6 +28,7 @@ export async function pushStateToServer(state) {
     const response = await fetch(CONFIG_API_URL, {
       method: "POST",
       headers: {
+        ...buildAuthHeaders(),
         "Content-Type": "application/json",
       },
       body: JSON.stringify(state),
@@ -69,6 +72,7 @@ export async function uploadMediaFile(file) {
 
     const response = await fetch(MEDIA_UPLOAD_URL, {
       method: "POST",
+      headers: buildAuthHeaders(),
       body: formData,
     });
 
@@ -86,6 +90,7 @@ export async function deleteMediaFile(filename) {
   try {
     const response = await fetch(`${MEDIA_API_URL}/${encodeURIComponent(filename)}`, {
       method: "DELETE",
+      headers: buildAuthHeaders(),
     });
 
     return response.ok;

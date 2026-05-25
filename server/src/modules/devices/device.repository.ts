@@ -3,9 +3,13 @@ import type { DatabaseConnection } from "../../database/database.types";
 import type {
   DeviceConfigPayload,
   DeviceConfigRequestRecord,
+  DeviceContentAssignmentRecord,
   DeviceRecord,
   DeviceScreenRecord,
   DeviceState,
+  DeviceTvConfigRecord,
+  TvOverlayPosition,
+  TvOverlayVisibilityMode,
 } from "./device.types";
 
 type DeviceRegistrationInput = {
@@ -19,6 +23,12 @@ type DeviceScreenUpsertInput = {
   resolution: string;
   width: number;
   height: number;
+  x: number;
+  y: number;
+};
+
+type DeviceScreenLayoutInput = {
+  outputName: string;
   x: number;
   y: number;
 };
@@ -40,6 +50,36 @@ type DeviceActivationInput = {
   businessModel?: string;
   mode?: string;
   name?: string;
+};
+
+type DeviceContentAssignmentInput = {
+  targetKey: string;
+  contentType: "image" | "video";
+  contentUrl: string;
+  contentName: string;
+};
+
+type DeviceDetailsUpdateInput = {
+  clientId?: string;
+  locationId?: string;
+  businessModel?: string;
+  mode?: string;
+};
+
+type DeviceTvConfigInput = {
+  inputSource: string;
+  inputWidth: number;
+  inputHeight: number;
+  inputFramerate: number;
+  overlayEnabled: boolean;
+  overlayPosition: TvOverlayPosition;
+  overlaySizePercent: number;
+  overlayLeftPercent: number;
+  overlayBottomPercent: number;
+  visibilityMode: TvOverlayVisibilityMode;
+  visibleSeconds: number;
+  hiddenSeconds: number;
+  transitionSeconds: number;
 };
 
 export class DeviceRepository {
@@ -85,10 +125,66 @@ export class DeviceRepository {
     return this.db<DeviceRecord>("devices").orderBy("created_at", "desc");
   }
 
+  async deleteDevice(deviceId: string) {
+    const existing = await this.findDeviceByDeviceId(deviceId);
+
+    if (!existing) {
+      return null;
+    }
+
+    await this.db.transaction(async (trx) => {
+      await trx("device_content_assignments").where({ device_id: deviceId }).del();
+      await trx("device_tv_configs").where({ device_id: deviceId }).del();
+      await trx("device_heartbeats").where({ device_id: deviceId }).del();
+      await trx("device_screens").where({ device_id: deviceId }).del();
+      await trx("device_events").where({ device_id: deviceId }).del();
+      await trx("device_config_requests").where({ device_id: deviceId }).del();
+      await trx("devices").where({ device_id: deviceId }).del();
+    });
+
+    return existing;
+  }
+
   async updateDeviceState(deviceId: string, state: DeviceState) {
-    await this.db("devices").where({ device_id: deviceId }).update({
-      state,
-      updated_at: new Date(),
+    const now = new Date();
+
+    await this.db.transaction(async (trx) => {
+      await trx("devices").where({ device_id: deviceId }).update({
+        state,
+        updated_at: now,
+      });
+
+      if (state === "identify_screens") {
+        await trx("device_content_assignments").where({ device_id: deviceId }).del();
+        await trx("device_screens").where({ device_id: deviceId }).del();
+      }
+    });
+
+    return this.findDeviceByDeviceId(deviceId);
+  }
+
+  async updateDeviceDetails(deviceId: string, input: DeviceDetailsUpdateInput) {
+    const device = await this.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      return null;
+    }
+
+    const now = new Date();
+    const nextMode = input.mode ?? device.mode;
+
+    await this.db.transaction(async (trx) => {
+      await trx("devices").where({ device_id: deviceId }).update({
+        client_id: input.clientId ?? device.client_id,
+        location_id: input.locationId ?? device.location_id,
+        business_model: input.businessModel ?? device.business_model,
+        mode: nextMode,
+        updated_at: now,
+      });
+
+      if (nextMode !== device.mode) {
+        await trx("device_content_assignments").where({ device_id: deviceId }).del();
+      }
     });
 
     return this.findDeviceByDeviceId(deviceId);
@@ -158,6 +254,138 @@ export class DeviceRepository {
 
   async listDeviceScreens(deviceId: string) {
     return this.db<DeviceScreenRecord>("device_screens").where({ device_id: deviceId }).orderBy("output_name", "asc");
+  }
+
+  async updateDeviceScreenRotation(deviceId: string, screenId: string, rotation: number) {
+    await this.db("device_screens").where({ id: screenId, device_id: deviceId }).update({
+      rotation,
+      updated_at: new Date(),
+    });
+
+    return this.db<DeviceScreenRecord>("device_screens").where({ id: screenId, device_id: deviceId }).first();
+  }
+
+  async updateDeviceScreensOrder(deviceId: string, outputOrder: string[]) {
+    const screens = await this.listDeviceScreens(deviceId);
+    const screenByOutput = new Map(screens.map((screen) => [screen.output_name, screen]));
+    const now = new Date();
+    let currentX = 0;
+
+    await this.db.transaction(async (trx) => {
+      for (const outputName of outputOrder) {
+        const screen = screenByOutput.get(outputName);
+        if (!screen) continue;
+
+        await trx("device_screens").where({ id: screen.id, device_id: deviceId }).update({
+          x: currentX,
+          y: 0,
+          updated_at: now,
+        });
+
+        currentX += screen.width;
+      }
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        updated_at: now,
+      });
+    });
+
+    return this.listDeviceScreens(deviceId);
+  }
+
+  async updateDeviceScreensLayout(deviceId: string, screens: DeviceScreenLayoutInput[]) {
+    const now = new Date();
+
+    await this.db.transaction(async (trx) => {
+      for (const screen of screens) {
+        await trx("device_screens").where({ device_id: deviceId, output_name: screen.outputName }).update({
+          x: screen.x,
+          y: screen.y,
+          updated_at: now,
+        });
+      }
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        updated_at: now,
+      });
+    });
+
+    return this.listDeviceScreens(deviceId);
+  }
+
+  async listDeviceContentAssignments(deviceId: string) {
+    return this.db<DeviceContentAssignmentRecord>("device_content_assignments").where({ device_id: deviceId }).orderBy("target_key", "asc");
+  }
+
+  async replaceDeviceContentAssignments(deviceId: string, assignments: DeviceContentAssignmentInput[]) {
+    const now = new Date();
+
+    await this.db.transaction(async (trx) => {
+      await trx("device_content_assignments").where({ device_id: deviceId }).del();
+
+      if (assignments.length) {
+        await trx("device_content_assignments").insert(
+          assignments.map((assignment) => ({
+            id: randomUUID(),
+            device_id: deviceId,
+            target_key: assignment.targetKey,
+            content_type: assignment.contentType,
+            content_url: assignment.contentUrl,
+            content_name: assignment.contentName,
+            created_at: now,
+            updated_at: now,
+          })),
+        );
+      }
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        updated_at: now,
+      });
+    });
+
+    return this.listDeviceContentAssignments(deviceId);
+  }
+
+  async findDeviceTvConfig(deviceId: string) {
+    return this.db<DeviceTvConfigRecord>("device_tv_configs").where({ device_id: deviceId }).first();
+  }
+
+  async upsertDeviceTvConfig(deviceId: string, input: DeviceTvConfigInput) {
+    const now = new Date();
+    const existing = await this.findDeviceTvConfig(deviceId);
+    const record = {
+      input_source: input.inputSource,
+      input_width: input.inputWidth,
+      input_height: input.inputHeight,
+      input_framerate: input.inputFramerate,
+      overlay_enabled: input.overlayEnabled,
+      overlay_position: input.overlayPosition,
+      overlay_size_percent: input.overlaySizePercent,
+      overlay_left_percent: input.overlayLeftPercent,
+      overlay_bottom_percent: input.overlayBottomPercent,
+      visibility_mode: input.visibilityMode,
+      visible_seconds: input.visibleSeconds,
+      hidden_seconds: input.hiddenSeconds,
+      transition_seconds: input.transitionSeconds,
+      updated_at: now,
+    };
+
+    if (existing) {
+      await this.db("device_tv_configs").where({ device_id: deviceId }).update(record);
+    } else {
+      await this.db("device_tv_configs").insert({
+        id: randomUUID(),
+        device_id: deviceId,
+        ...record,
+        created_at: now,
+      });
+    }
+
+    await this.db("devices").where({ device_id: deviceId }).update({
+      updated_at: now,
+    });
+
+    return this.findDeviceTvConfig(deviceId);
   }
 
   async createHeartbeat(input: DeviceHeartbeatInput) {

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simulador de agente</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="app">
+      <aside class="creation-panel">
+        <section class="agent-card">
+          <button id="openAgentFormBtn" class="btn primary full">Crear nuevo agente</button>
+
+          <form id="agentForm" class="agent-form hidden">
+            <label>
+              CMS URL
+              <input id="cmsUrl" value="http://localhost:8080" />
+            </label>
+            <label>
+              Device ID
+              <input id="deviceId" />
+            </label>
+            <label>
+              Codigo de enrolamiento
+              <input id="enrollmentCode" />
+            </label>
+
+            <div class="form-actions">
+              <button id="generateBtn" class="btn secondary" type="button">Generar datos</button>
+              <button id="registerBtn" class="btn primary" type="button">Registrar agente</button>
+              <button id="activateBtn" class="btn secondary" type="button">Vincular demo</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="agent-card">
+          <span class="section-label">Pantallas</span>
+          <button id="addScreenBtn" class="btn secondary full">Agregar pantalla</button>
+        </section>
+      </aside>
+
+      <section class="main-panel">
+        <section class="agent-summary">
+          <img class="computer-icon" src="/computadora.webp" alt="" />
+          <div>
+            <span class="section-label">Agente simulado</span>
+            <p id="agentSummary">Aun no registraste el agente.</p>
+          </div>
+        </section>
+
+        <section class="screens-card">
+          <div class="row-between">
+            <span class="section-label">Pantallas</span>
+            <button id="sendScreensBtn" class="btn primary">Enviar pantallas</button>
+          </div>
+          <p id="emptyScreens" class="empty-state">Todavia no agregaste pantallas.</p>
+          <div id="screensList" class="screens-list"></div>
+        </section>
+
+        <section class="inspect-card">
+          <div class="row-between">
+            <span class="section-label">Request / Response</span>
+            <div class="inline-actions">
+              <button id="getConfigBtn" class="btn secondary">Consultar config</button>
+              <button id="clearBtn" class="btn secondary">Limpiar</button>
+            </div>
+          </div>
+
+          <div class="inspect-grid">
+            <pre id="requestOutput" class="output">Sin request todavia.</pre>
+            <pre id="responseOutput" class="output">Sin response todavia.</pre>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

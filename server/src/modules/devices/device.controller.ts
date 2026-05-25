@@ -30,12 +30,40 @@ export class DeviceController {
     res.json(await this.deviceService.getDevice(String(req.params.deviceId)));
   };
 
+  deleteDevice = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.deleteDevice(String(req.params.deviceId)));
+  };
+
   activateDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.activateDevice(req.body));
   };
 
   updateDeviceState = async (req: Request, res: Response) => {
     res.json(await this.deviceService.updateDeviceState(String(req.params.deviceId), req.body?.state as DeviceState));
+  };
+
+  updateDeviceDetails = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceDetails(String(req.params.deviceId), req.body));
+  };
+
+  updateDeviceScreen = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceScreen(String(req.params.deviceId), String(req.params.screenId), req.body));
+  };
+
+  updateDeviceScreensOrder = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceScreensOrder(String(req.params.deviceId), req.body));
+  };
+
+  updateDeviceScreensLayout = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceScreensLayout(String(req.params.deviceId), req.body));
+  };
+
+  updateDeviceContent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceContent(String(req.params.deviceId), req.body));
+  };
+
+  updateDeviceTvConfig = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateDeviceTvConfig(String(req.params.deviceId), req.body));
   };
 
   receiveConfig = async (req: Request, res: Response) => {

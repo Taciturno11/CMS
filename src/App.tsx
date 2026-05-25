@@ -1,0 +1,91 @@
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import LoadingScreen from "./components/ui/LoadingScreen";
+import useAuthSession from "./hooks/useAuthSession";
+import { getCurrentMode } from "./lib/appMode";
+import LoginPage from "./pages/LoginPage";
+
+const AdminLayout = lazy(() => import("./layouts/admin/AdminLayout"));
+const ClientLayout = lazy(() => import("./layouts/client/ClientLayout"));
+const DashboardPage = lazy(() => import("./pages/admin/DashboardPage"));
+const UsersPage = lazy(() => import("./pages/admin/UsersPage"));
+const ClientsPage = lazy(() => import("./pages/admin/ClientsPage"));
+const LocationsPage = lazy(() => import("./pages/admin/LocationsPage"));
+const ScreensPage = lazy(() => import("./pages/admin/ScreensPage"));
+const DeviceContentPage = lazy(() => import("./pages/admin/DeviceContentPage"));
+const PlayersPage = lazy(() => import("./pages/admin/PlayersPage"));
+const ContentPage = lazy(() => import("./pages/admin/ContentPage"));
+const SchedulingPage = lazy(() => import("./pages/admin/SchedulingPage"));
+const IncidentsPage = lazy(() => import("./pages/admin/IncidentsPage"));
+const SettingsPage = lazy(() => import("./pages/admin/SettingsPage"));
+const ClientDashboardPage = lazy(() => import("./pages/client/DashboardPage"));
+const ClientLocationsPage = lazy(() => import("./pages/client/LocationsPage"));
+const ClientScreensPage = lazy(() => import("./pages/client/ScreensPage"));
+const ClientContentPage = lazy(() => import("./pages/client/ContentPage"));
+const ClientSchedulingPage = lazy(() => import("./pages/client/SchedulingPage"));
+const ClientSupportPage = lazy(() => import("./pages/client/SupportPage"));
+const PlayerPage = lazy(() => import("./pages/PlayerPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+
+export default function App() {
+  const mode = getCurrentMode();
+  const { authRole, isAuthenticated, isLoading, login, logout, user } = useAuthSession();
+
+  if (mode === "player") {
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <PlayerPage />
+      </Suspense>
+    );
+  }
+
+  if (isLoading) {
+    return <LoadingScreen />;
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage onLogin={login} />;
+  }
+
+  return (
+    <BrowserRouter>
+      <Suspense fallback={<LoadingScreen />}>
+        <Routes>
+          <Route path="/login" element={<Navigate replace to="/" />} />
+          <Route path="/player" element={<PlayerPage />} />
+
+          {authRole === "client" ? (
+            <Route path="/client" element={<ClientLayout onLogout={logout} />}>
+              <Route index element={<Navigate replace to="/client/dashboard" />} />
+              <Route path="dashboard" element={<ClientDashboardPage />} />
+              <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />
+              <Route path="locations" element={<ClientLocationsPage />} />
+              <Route path="screens" element={<ClientScreensPage />} />
+              <Route path="content" element={<ClientContentPage />} />
+              <Route path="scheduling" element={<ClientSchedulingPage />} />
+              <Route path="support" element={<ClientSupportPage />} />
+            </Route>
+          ) : (
+            <Route path="/admin" element={<AdminLayout onLogout={logout} />}>
+              <Route index element={<Navigate replace to="/admin/dashboard" />} />
+              <Route path="dashboard" element={<DashboardPage />} />
+              <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />
+              <Route path="users" element={<UsersPage />} />
+              <Route path="clients" element={<ClientsPage />} />
+              <Route path="locations" element={<LocationsPage />} />
+              <Route path="screens" element={<ScreensPage />} />
+              <Route path="screens/device/:deviceId" element={<DeviceContentPage />} />
+              <Route path="players" element={<PlayersPage />} />
+              <Route path="content" element={<ContentPage />} />
+              <Route path="scheduling" element={<SchedulingPage />} />
+              <Route path="incidents" element={<IncidentsPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+            </Route>
+          )}
+
+          <Route path="*" element={<Navigate replace to={authRole === "client" ? "/client" : "/admin/dashboard"} />} />
+        </Routes>
+      </Suspense>
+    </BrowserRouter>
+  );
+}
