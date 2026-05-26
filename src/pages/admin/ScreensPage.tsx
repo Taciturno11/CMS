@@ -4,6 +4,7 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
 import type { DeviceState } from "../../features/devices/types";
 import { listDetectedScreens, type DeviceScreensGroup } from "../../features/screens/screenApi";
@@ -46,6 +47,7 @@ export default function ScreensPage() {
   const [selectedClientId, setSelectedClientId] = useState("all");
   const [selectedLocationId, setSelectedLocationId] = useState("all");
   const [selectedState, setSelectedState] = useState<ScreenStateFilter>("all");
+  const [screenSearch, setScreenSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -90,13 +92,24 @@ export default function ScreensPage() {
   }, [locationOptions, selectedLocationId]);
 
   const filteredGroups = useMemo(() => {
+    const normalizedSearch = screenSearch.trim().toLowerCase();
     return groups.filter((group) => {
       if (selectedClientId !== "all" && group.clientId !== selectedClientId) return false;
       if (selectedLocationId !== "all" && group.locationId !== selectedLocationId) return false;
       if (selectedState !== "all" && group.deviceState !== selectedState) return false;
-      return true;
+      if (!normalizedSearch) return true;
+
+      return [
+        group.clientName,
+        group.locationName,
+        group.deviceName,
+        group.deviceId,
+        ...group.screens.flatMap((screen) => [screen.output, screen.resolution]),
+      ]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(normalizedSearch));
     });
-  }, [groups, selectedClientId, selectedLocationId, selectedState]);
+  }, [groups, screenSearch, selectedClientId, selectedLocationId, selectedState]);
 
   const totals = useMemo(() => {
     const ready = filteredGroups.filter((group) => group.deviceState === "ready").length;
@@ -135,7 +148,17 @@ export default function ScreensPage() {
       </div>
 
       <Card>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px_auto] xl:items-end">
+        <div className="mb-4">
+          <h2 className="text-lg font-semibold tracking-tight text-slate-950">Pantallas detectadas por agentes</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Estas pantallas corresponden a salidas HDMI detectadas automáticamente por cada agente. Flujo: Cliente → Sede → Agente → HDMI.
+          </p>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_220px_auto] xl:items-end">
+          <label className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Buscar</span>
+            <Input placeholder="Cliente, sede, agente o HDMI" value={screenSearch} onChange={(event) => setScreenSearch(event.target.value)} />
+          </label>
           <label className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Cliente</span>
             <Select
@@ -176,7 +199,7 @@ export default function ScreensPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Pantallas detectadas</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Relación cliente, sede, agente y HDMI</h2>
+              <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Relación Cliente → Sede → Agente → HDMI</h2>
             </div>
           </div>
 
@@ -234,6 +257,7 @@ export default function ScreensPage() {
                         <button
                           className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
                           type="button"
+                          title={`Gestionar contenido de ${group.deviceName}`}
                           onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(group.deviceId)}`)}
                         >
                           <MaterialIcon className="text-base">tv</MaterialIcon>

@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
+import Input from "../../components/ui/Input";
+import Select from "../../components/ui/Select";
 import { deleteMedia, listMedia, uploadMedia } from "../../features/media/mediaApi";
 import type { MediaItem } from "../../features/media/types";
+
+type MediaTypeFilter = "all" | "image" | "video";
 
 function getFilenameFromUrl(url: string) {
   return decodeURIComponent(url.split("/").filter(Boolean).pop() || url);
@@ -22,12 +27,16 @@ function getUploadKind(file: File) {
 }
 
 export default function ContentPage() {
+  const navigate = useNavigate();
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
+  const [mediaSearch, setMediaSearch] = useState("");
+  const [mediaTypeFilter, setMediaTypeFilter] = useState<MediaTypeFilter>("all");
+  const [mediaToDelete, setMediaToDelete] = useState<MediaItem | null>(null);
 
   async function refresh() {
     setIsLoading(true);
@@ -52,6 +61,15 @@ export default function ContentPage() {
     return { total: mediaItems.length, images, videos, storage };
   }, [mediaItems]);
 
+  const filteredMediaItems = useMemo(() => {
+    const normalizedSearch = mediaSearch.trim().toLowerCase();
+    return mediaItems.filter((item) => {
+      if (mediaTypeFilter !== "all" && item.type !== mediaTypeFilter) return false;
+      if (!normalizedSearch) return true;
+      return [item.name, getFilenameFromUrl(item.url)].some((value) => value.toLowerCase().includes(normalizedSearch));
+    });
+  }, [mediaItems, mediaSearch, mediaTypeFilter]);
+
   async function handleUpload(file: File | undefined) {
     if (!file) return;
     setIsUploading(true);
@@ -74,8 +92,6 @@ export default function ContentPage() {
 
   async function handleDelete(item: MediaItem) {
     const filename = getFilenameFromUrl(item.url);
-    const confirmed = window.confirm(`Eliminar "${item.name}" de la biblioteca?`);
-    if (!confirmed) return;
 
     setStatusMessage("");
     setError("");
@@ -86,6 +102,7 @@ export default function ContentPage() {
     }
 
     setStatusMessage("Contenido eliminado.");
+    setMediaToDelete(null);
     await refresh();
   }
 
@@ -93,16 +110,66 @@ export default function ContentPage() {
     <section className="grid gap-5">
       <input ref={uploadInputRef} className="hidden" type="file" accept="image/*,video/*" onChange={(event) => void handleUpload(event.target.files?.[0])} />
 
+      {mediaToDelete ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
+          <div className="w-full max-w-[460px] rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-red-50 text-red-700">
+                <MaterialIcon className="text-xl">delete</MaterialIcon>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-950">Eliminar contenido</h3>
+                <p className="mt-1 text-sm leading-5 text-slate-500">
+                  Se eliminara <span className="font-semibold text-slate-800">{mediaToDelete.name}</span> de la biblioteca multimedia.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-4">
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+                Si este archivo está asignado a alguna pantalla, podría dejar de reproducirse hasta actualizar esa asignación.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <Button onClick={() => setMediaToDelete(null)}>Cancelar</Button>
+              <Button variant="danger" onClick={() => void handleDelete(mediaToDelete)}>
+                Eliminar archivo
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-slate-950">Contenido</h2>
-          <p className="mt-1 text-sm text-slate-500">Biblioteca multimedia real del CMS para imagenes y videos.</p>
+          <h2 className="text-xl font-semibold tracking-tight text-slate-950">Biblioteca multimedia</h2>
+          <p className="mt-1 text-sm text-slate-500">Sube imágenes o videos y asígnalos desde Pantallas &gt; Gestionar contenido.</p>
         </div>
-        <Button variant="primary" disabled={isUploading} onClick={() => uploadInputRef.current?.click()}>
-          <MaterialIcon className="text-base">upload</MaterialIcon>
-          {isUploading ? "Subiendo..." : "Subir contenido"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => navigate("/admin/screens")}>
+            <MaterialIcon className="text-base">connected_tv</MaterialIcon>
+            Ir a Pantallas
+          </Button>
+          <Button variant="primary" disabled={isUploading} onClick={() => uploadInputRef.current?.click()}>
+            <MaterialIcon className="text-base">upload</MaterialIcon>
+            {isUploading ? "Subiendo..." : "Subir contenido"}
+          </Button>
+        </div>
       </div>
+
+      <Card className="border-blue-100 bg-blue-50/60">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-blue-700">Uso del contenido</p>
+            <p className="mt-1 text-sm font-semibold text-slate-700">El contenido se asigna desde Pantallas &gt; Gestionar contenido, eligiendo el agente y sus salidas HDMI.</p>
+          </div>
+          <Button onClick={() => navigate("/admin/screens")}>
+            <MaterialIcon className="text-base">arrow_forward</MaterialIcon>
+            Gestionar por pantalla
+          </Button>
+        </div>
+      </Card>
 
       {statusMessage ? <p className="text-sm font-semibold text-slate-600">{statusMessage}</p> : null}
       {error ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p> : null}
@@ -116,12 +183,24 @@ export default function ContentPage() {
       </div>
 
       <Card className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Biblioteca</p>
-            <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Archivos multimedia</h2>
-          </div>
-          <Button onClick={() => void refresh()}>
+        <div className="grid gap-3 border-b border-slate-100 px-5 py-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+          <label className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Buscar archivo</span>
+            <Input placeholder="Nombre de archivo" value={mediaSearch} onChange={(event) => setMediaSearch(event.target.value)} />
+          </label>
+          <label className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Tipo</span>
+            <Select
+              value={mediaTypeFilter}
+              options={[
+                { value: "all", label: "Todos" },
+                { value: "image", label: "Imagenes" },
+                { value: "video", label: "Videos" },
+              ]}
+              onChange={(value) => setMediaTypeFilter(value as MediaTypeFilter)}
+            />
+          </label>
+          <Button className="justify-center" onClick={() => void refresh()}>
             <MaterialIcon className="text-base">refresh</MaterialIcon>
             Actualizar
           </Button>
@@ -136,9 +215,17 @@ export default function ContentPage() {
                 <p className="mt-1 text-sm text-slate-500">Sube una imagen o video para empezar la biblioteca.</p>
               </div>
             </div>
+          ) : !isLoading && filteredMediaItems.length === 0 ? (
+            <div className="grid min-h-56 place-items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center">
+              <div>
+                <MaterialIcon className="text-4xl text-slate-400">filter_alt_off</MaterialIcon>
+                <p className="mt-2 font-semibold text-slate-950">Sin resultados</p>
+                <p className="mt-1 text-sm text-slate-500">Cambia busqueda o filtro para ver otros archivos.</p>
+              </div>
+            </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {mediaItems.map((item) => (
+              {filteredMediaItems.map((item) => (
                 <article key={item.url} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
                   <div className="aspect-video overflow-hidden bg-slate-950">
                     {item.type === "image" ? (
@@ -177,7 +264,7 @@ export default function ContentPage() {
                     <button
                       className="inline-flex items-center justify-center gap-2 rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 transition hover:bg-red-50"
                       type="button"
-                      onClick={() => void handleDelete(item)}
+                      onClick={() => setMediaToDelete(item)}
                     >
                       <MaterialIcon className="text-base">delete</MaterialIcon>
                       Eliminar

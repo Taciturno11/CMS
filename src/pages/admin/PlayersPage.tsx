@@ -15,7 +15,7 @@ import { listLocations, type Location } from "../../features/locations/locationA
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 
 const stateLabels: Record<DeviceState, string> = {
-  provisioning: "Pendiente de vincular",
+  provisioning: "Pendiente de activación",
   identify_screens: "Detectando pantallas",
   ready: "Listo",
 };
@@ -95,6 +95,9 @@ export default function PlayersPage() {
   const [mode, setMode] = useState("individual");
   const [agentName, setAgentName] = useState("");
   const [activeFilter, setActiveFilter] = useState<AgentFilter>("all");
+  const [agentSearch, setAgentSearch] = useState("");
+  const [selectedFilterClientId, setSelectedFilterClientId] = useState("all");
+  const [selectedFilterLocationId, setSelectedFilterLocationId] = useState("all");
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
@@ -125,13 +128,28 @@ export default function PlayersPage() {
     [devices.length, totals.identifyScreens, totals.offline, totals.online, totals.provisioning, totals.ready],
   );
 
+  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
+  const locationById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
+
   const visibleDevices = useMemo(() => {
+    const normalizedSearch = agentSearch.trim().toLowerCase();
     return devices
       .filter((device) => {
         if (activeFilter === "all") return true;
         if (activeFilter === "online") return isOnline(device.last_seen_at);
         if (activeFilter === "offline") return !isOnline(device.last_seen_at);
         return device.state === activeFilter;
+      })
+      .filter((device) => {
+        if (selectedFilterClientId !== "all" && device.client_id !== selectedFilterClientId) return false;
+        if (selectedFilterLocationId !== "all" && device.location_id !== selectedFilterLocationId) return false;
+        if (!normalizedSearch) return true;
+
+        const clientName = device.client_id ? clientById.get(device.client_id)?.name || "" : "";
+        const locationName = device.location_id ? locationById.get(device.location_id)?.name || "" : "";
+        return [device.enrollment_code, device.device_id, device.player_id, clientName, locationName]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(normalizedSearch));
       })
       .sort((first, second) => {
         const priorityDiff = statePriority[first.state] - statePriority[second.state];
@@ -143,13 +161,16 @@ export default function PlayersPage() {
 
         return new Date(second.updated_at).getTime() - new Date(first.updated_at).getTime();
       });
-  }, [activeFilter, devices]);
+  }, [activeFilter, agentSearch, clientById, devices, locationById, selectedFilterClientId, selectedFilterLocationId]);
 
-  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
-  const locationById = useMemo(() => new Map(locations.map((location) => [location.id, location])), [locations]);
   const selectedClientLocations = useMemo(() => locations.filter((location) => location.clientId === selectedClientId), [locations, selectedClientId]);
   const clientOptions = useMemo(() => clients.map((client) => ({ value: client.id, label: client.name })), [clients]);
   const locationOptions = useMemo(() => selectedClientLocations.map((location) => ({ value: location.id, label: location.name })), [selectedClientLocations]);
+  const filterClientOptions = useMemo(() => [{ value: "all", label: "Todos los clientes" }, ...clientOptions], [clientOptions]);
+  const filterLocationOptions = useMemo(() => {
+    const scopedLocations = selectedFilterClientId === "all" ? locations : locations.filter((location) => location.clientId === selectedFilterClientId);
+    return [{ value: "all", label: "Todas las sedes" }, ...scopedLocations.map((location) => ({ value: location.id, label: location.name }))];
+  }, [locations, selectedFilterClientId]);
   const catalogsReady = clients.length > 0 && selectedClientLocations.length > 0;
   const businessModelOptions = [
     { value: "menu_digital", label: "Menu digital" },
@@ -207,6 +228,13 @@ export default function PlayersPage() {
       return selectedClientLocations[0]?.id || "";
     });
   }, [selectedClientLocations]);
+
+  useEffect(() => {
+    if (selectedFilterLocationId === "all") return;
+    if (!filterLocationOptions.some((option) => option.value === selectedFilterLocationId)) {
+      setSelectedFilterLocationId("all");
+    }
+  }, [filterLocationOptions, selectedFilterLocationId]);
 
   async function selectDevice(deviceId: string) {
     setSelectedDeviceId(deviceId);
@@ -353,6 +381,22 @@ export default function PlayersPage() {
           onClick={() => setActiveFilter("online")}
         />
       </div>
+
+      <Card className="border-blue-100 bg-blue-50/60">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-blue-700">Flujo operativo</p>
+            <h2 className="mt-1 text-lg font-bold text-slate-950">Cliente → Sede → Agente → Pantallas → Contenido</h2>
+            <p className="mt-1 max-w-4xl text-sm text-slate-600">
+              Un agente es el software instalado en el Android Box. Reporta pantallas HDMI, recibe contenido asignado y mantiene actualizado su heartbeat.
+            </p>
+          </div>
+          <Button onClick={() => navigate("/admin/screens")}>
+            <MaterialIcon className="text-base">connected_tv</MaterialIcon>
+            Ver pantallas detectadas
+          </Button>
+        </div>
+      </Card>
 
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
       {catalogError ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p> : null}
@@ -539,13 +583,16 @@ export default function PlayersPage() {
               <div>
                 <h3 className="font-semibold text-slate-950">Eliminar agente</h3>
                 <p className="mt-1 text-sm leading-5 text-slate-500">
-                  Se eliminara <span className="font-semibold text-slate-800">{deviceToDelete.enrollment_code || "Sin codigo"}</span> junto con sus pantallas y configuracion local.
+                  Se eliminara <span className="font-semibold text-slate-800">{deviceToDelete.enrollment_code || "Sin codigo"}</span> junto con sus pantallas detectadas, contenido asignado, heartbeats, eventos y configuracion local.
                 </p>
               </div>
             </div>
 
             <div className="px-5 py-4">
               <p className="break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{deviceToDelete.device_id}</p>
+              <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs font-semibold leading-5 text-red-700">
+                Accion destructiva. Si solo quieres dejar de usar este agente, mas adelante conviene implementar archivado en vez de borrado fisico.
+              </p>
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
@@ -562,7 +609,9 @@ export default function PlayersPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4">
           <div>
             <h3 className="font-semibold text-slate-950">Agentes registrados</h3>
-            <p className="mt-1 text-sm text-slate-500">Devices creados por llamadas a /device/register.</p>
+            <p className="mt-1 max-w-3xl text-sm text-slate-500">
+              Un agente es el software instalado en el Android Box que reporta pantallas y reproduce contenido.
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <Button onClick={() => refreshDevices()}>
@@ -577,6 +626,28 @@ export default function PlayersPage() {
         </div>
 
         <div className="p-4">
+          <div className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-3">
+            <label className="grid gap-1.5">
+              <span className="text-xs font-semibold text-slate-600">Buscar</span>
+              <Input placeholder="Nombre, codigo, cliente o sede" value={agentSearch} onChange={(event) => setAgentSearch(event.target.value)} />
+            </label>
+            <label className="grid gap-1.5">
+              <span className="text-xs font-semibold text-slate-600">Cliente</span>
+              <Select
+                value={selectedFilterClientId}
+                options={filterClientOptions}
+                onChange={(value) => {
+                  setSelectedFilterClientId(value);
+                  setSelectedFilterLocationId("all");
+                }}
+              />
+            </label>
+            <label className="grid gap-1.5">
+              <span className="text-xs font-semibold text-slate-600">Sede</span>
+              <Select value={selectedFilterLocationId} options={filterLocationOptions} onChange={setSelectedFilterLocationId} />
+            </label>
+          </div>
+
           <div className="mb-4 flex flex-wrap gap-2">
             {filterOptions.map((option) => {
               const isActive = activeFilter === option.id;
@@ -652,7 +723,11 @@ export default function PlayersPage() {
                     </div>
 
                     {device.state !== "provisioning" ? (
-                      <div className="grid grid-cols-2 gap-2.5">
+                      <div className="grid gap-2.5">
+                        <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-extrabold uppercase tracking-[0.12em] text-blue-700">
+                          Cliente → Sede → Agente
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
                         <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
                           <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
                             <Building2 className="h-3.5 w-3.5" />
@@ -670,6 +745,7 @@ export default function PlayersPage() {
                             <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Sede</p>
                             <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{locationName}</p>
                           </div>
+                        </div>
                         </div>
                       </div>
                     ) : null}
@@ -718,19 +794,27 @@ export default function PlayersPage() {
                             </AgentActionButton>
                           ) : null}
                           {device.state === "identify_screens" ? (
-                            <AgentActionButton
-                              variant="primary"
-                              icon={CheckCircle2}
-                              onClick={() => {
-                                setSelectedDeviceId(device.device_id);
-                                void updateDeviceState(device.device_id, "ready").then((updated) => updated && refreshDevices(updated.device_id));
-                              }}
-                            >
-                              Confirmar pantallas
-                            </AgentActionButton>
+                            <>
+                              <AgentActionButton icon={Monitor} onClick={() => navigate("/admin/screens")}>
+                                Ver pantallas
+                              </AgentActionButton>
+                              <AgentActionButton
+                                variant="primary"
+                                icon={CheckCircle2}
+                                onClick={() => {
+                                  setSelectedDeviceId(device.device_id);
+                                  void updateDeviceState(device.device_id, "ready").then((updated) => updated && refreshDevices(updated.device_id));
+                                }}
+                              >
+                                Confirmar pantallas
+                              </AgentActionButton>
+                            </>
                           ) : null}
                           {device.state === "ready" ? (
                             <>
+                              <AgentActionButton icon={Monitor} onClick={() => navigate("/admin/screens")}>
+                                Ver pantallas
+                              </AgentActionButton>
                               <AgentActionButton variant="primary" icon={Tv} onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(device.device_id)}`)}>
                                 Gestionar contenido
                               </AgentActionButton>

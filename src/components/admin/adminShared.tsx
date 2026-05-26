@@ -1,12 +1,12 @@
 export const ADMIN_SECTIONS = [
   { key: "dashboard", path: "/admin/dashboard", icon: "dashboard", label: "Dashboard" },
-  { key: "usuarios", path: "/admin/users", icon: "manage_accounts", label: "Usuarios" },
   { key: "clientes", path: "/admin/clients", icon: "groups", label: "Clientes" },
   { key: "sedes", path: "/admin/locations", icon: "storefront", label: "Sedes" },
-  { key: "pantallas", path: "/admin/screens", icon: "connected_tv", label: "Pantallas" },
+  { key: "usuarios", path: "/admin/users", icon: "manage_accounts", label: "Usuarios" },
   { key: "players", path: "/admin/players", icon: "deployed_code", label: "Agentes" },
+  { key: "pantallas", path: "/admin/screens", icon: "connected_tv", label: "Pantallas" },
   { key: "contenido", path: "/admin/content", icon: "perm_media", label: "Contenido" },
-  { key: "configuracion", path: "/admin/settings", icon: "settings", label: "Configuracion" },
+  { key: "configuracion", path: "/admin/settings", icon: "settings", label: "Configuración" },
 ];
 
 export const CHART_COLORS = ["#2563eb", "#38bdf8", "#10b981", "#f59e0b", "#ef4444"];
