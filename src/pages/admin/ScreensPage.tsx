@@ -123,17 +123,6 @@ export default function ScreensPage() {
 
   return (
     <section className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-semibold tracking-tight text-slate-950">Pantallas</h2>
-          <p className="mt-1 text-sm text-slate-500">Pantallas HDMI detectadas por agentes instalados.</p>
-        </div>
-        <Button onClick={() => void refresh()}>
-          <MaterialIcon className="text-base">refresh</MaterialIcon>
-          Actualizar
-        </Button>
-      </div>
-
       {error ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p> : null}
       {isLoading ? <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm font-semibold text-slate-500 shadow-sm">Cargando pantallas detectadas...</p> : null}
 
@@ -146,7 +135,7 @@ export default function ScreensPage() {
       </div>
 
       <Card>
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px_auto] xl:items-end">
           <label className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Cliente</span>
             <Select
@@ -175,6 +164,10 @@ export default function ScreensPage() {
               onChange={(value) => setSelectedState(value as ScreenStateFilter)}
             />
           </label>
+          <Button className="justify-center" onClick={() => void refresh()}>
+            <MaterialIcon className="text-base">refresh</MaterialIcon>
+            Actualizar
+          </Button>
         </div>
       </Card>
 

@@ -82,7 +82,7 @@ export default function LocationsPage() {
   }, []);
 
   function openCreateForm() {
-    setForm({ ...emptyForm, clientId: clientFilter !== "all" ? clientFilter : clients[0]?.id ?? "" });
+    setForm(emptyForm);
     setEditingLocation(null);
     setFeedback("");
     setError("");
@@ -168,11 +168,12 @@ export default function LocationsPage() {
                 <span className="text-sm font-medium text-slate-700">Cliente</span>
                 <Select
                   disabled={Boolean(editingLocation)}
+                  searchable
                   value={form.clientId}
                   options={[
                     { label: "Seleccionar cliente", value: "" },
                     ...clients.map((client) => ({
-                      label: client.taxId ? `${client.name} - RUC: ${client.taxId}` : `${client.name} - Sin RUC`,
+                      label: client.name,
                       value: client.id,
                     })),
                   ]}
