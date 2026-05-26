@@ -10,12 +10,6 @@ import { listDetectedScreens, type DeviceScreensGroup } from "../../features/scr
 
 type ScreenStateFilter = "all" | DeviceState;
 
-const stateLabels: Record<DeviceState, string> = {
-  provisioning: "Pendiente",
-  identify_screens: "Detectando",
-  ready: "Listo",
-};
-
 const stateTones: Record<DeviceState, "neutral" | "success" | "warning" | "dark"> = {
   provisioning: "warning",
   identify_screens: "neutral",
@@ -28,6 +22,19 @@ function formatDate(value: string | null) {
     dateStyle: "short",
     timeStyle: "short",
   }).format(new Date(value));
+}
+
+function getScreenStateLabel(state: DeviceState, screenCount: number) {
+  if (state === "provisioning") return "Pendiente";
+  if (state === "identify_screens" && screenCount > 0) return "Pantallas detectadas";
+  if (state === "identify_screens") return "Detectando pantallas";
+  if (state === "ready" && screenCount === 0) return "Inconsistencia";
+  return "Listo";
+}
+
+function getScreenStateTone(state: DeviceState, screenCount: number) {
+  if (state === "ready" && screenCount === 0) return "warning";
+  return stateTones[state];
 }
 
 function EmptyTable({ children }: { children: string }) {
@@ -227,7 +234,7 @@ export default function ScreensPage() {
                         <p className="font-semibold text-slate-950">{group.deviceName}</p>
                       </td>
                       <td className="px-5 py-4">
-                        <StatusBadge tone={stateTones[group.deviceState]}>{stateLabels[group.deviceState]}</StatusBadge>
+                        <StatusBadge tone={getScreenStateTone(group.deviceState, group.screenCount)}>{getScreenStateLabel(group.deviceState, group.screenCount)}</StatusBadge>
                       </td>
                       <td className="px-5 py-4 text-sm font-semibold text-slate-900">{group.screenCount}</td>
                       <td className="px-5 py-4 text-sm text-slate-500">{formatDate(group.lastSeenAt)}</td>
@@ -241,19 +248,31 @@ export default function ScreensPage() {
                             ))}
                           </div>
                         ) : (
-                          <span className="text-sm text-slate-500">Sin pantallas detectadas</span>
+                          <span className="text-sm font-semibold text-amber-700">Esperando reporte HDMI</span>
                         )}
                       </td>
                       <td className="px-5 py-4">
-                        <button
-                          className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
-                          type="button"
-                          title={`Gestionar contenido de ${group.deviceName}`}
-                          onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(group.deviceId)}?from=screens`)}
-                        >
-                          <MaterialIcon className="text-base">tv</MaterialIcon>
-                          Gestionar contenido
-                        </button>
+                        {group.deviceState === "ready" && group.screenCount > 0 ? (
+                          <button
+                            className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+                            type="button"
+                            title={`Gestionar contenido de ${group.deviceName}`}
+                            onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(group.deviceId)}?from=screens`)}
+                          >
+                            <MaterialIcon className="text-base">tv</MaterialIcon>
+                            Gestionar contenido
+                          </button>
+                        ) : (
+                          <button
+                            className="inline-flex items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 transition hover:border-blue-200 hover:text-blue-700"
+                            type="button"
+                            title={`Revisar pantallas de ${group.deviceName}`}
+                            onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(group.deviceId)}`)}
+                          >
+                            <MaterialIcon className="text-base">settings_input_hdmi</MaterialIcon>
+                            Revisar pantallas
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))

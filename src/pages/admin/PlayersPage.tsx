@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, RotateCcw, Trash2 } from "lucide-react";
+import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, RotateCcw, Trash2, Tv } from "lucide-react";
 import { memo, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -16,12 +16,6 @@ import { listDetectedScreens } from "../../features/screens/screenApi";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 const AGENTS_REFRESH_INTERVAL_MS = 5000;
-
-const stateLabels: Record<DeviceState, string> = {
-  provisioning: "Pendiente",
-  identify_screens: "Detectando pantallas",
-  ready: "Listo",
-};
 
 const stateTones: Record<DeviceState, "neutral" | "sky" | "success" | "warning" | "dark"> = {
   provisioning: "warning",
@@ -52,6 +46,27 @@ function formatDate(value: string | null) {
 function isOnline(lastSeenAt: string | null) {
   if (!lastSeenAt) return false;
   return Date.now() - new Date(lastSeenAt).getTime() < 2 * 60 * 1000;
+}
+
+function getAgentStateLabel(device: Device, screenCount?: number) {
+  if (device.state === "provisioning") return "Pendiente";
+  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "Pantallas detectadas";
+  if (device.state === "identify_screens") return "Detectando pantallas";
+  if (device.state === "ready" && screenCount === 0) return "Inconsistencia";
+  return "Listo";
+}
+
+function getAgentStateMessage(device: Device, screenCount?: number, hasScreenCountError = false) {
+  if (hasScreenCountError) return "No se pudo verificar pantallas detectadas.";
+  if (device.state === "provisioning") return "Falta vincular este agente a un cliente y una sede.";
+  if (device.state === "identify_screens" && screenCount && screenCount > 0) {
+    return "Hay pantallas detectadas. Confirma el agente para habilitar contenido.";
+  }
+  if (device.state === "identify_screens") return "Esperando reporte HDMI del agente.";
+  if (device.state === "ready" && screenCount === 0) {
+    return "Inconsistencia: listo, pero sin pantallas detectadas.";
+  }
+  return "Listo para gestionar contenido.";
 }
 
 function deviceSignature(device: Device) {
@@ -88,12 +103,14 @@ function AgentActionButton({
   onClick,
   variant = "secondary",
   disabled = false,
+  title,
 }: {
   children: string;
   icon: LucideIcon;
   onClick: () => void;
   variant?: "primary" | "secondary";
   disabled?: boolean;
+  title?: string;
 }) {
   const styles =
     variant === "primary"
@@ -101,7 +118,7 @@ function AgentActionButton({
       : "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]";
 
   return (
-    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled}>
+    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled} title={title}>
       <Icon className="h-3.5 w-3.5" />
       {children}
     </button>
@@ -111,17 +128,26 @@ function AgentActionButton({
 type AgentCardProps = {
   device: Device;
   online: boolean;
-  screenCount: number;
+  screenCount?: number;
+  hasScreenCountError: boolean;
   clientName: string;
   locationName: string;
   onCopy: (value: string) => void;
   onLink: (device: Device) => void;
+  onEdit: (device: Device) => void;
   onConfirm: (deviceId: string) => void;
   onViewScreens: (deviceId: string) => void;
+  onManageContent: (deviceId: string) => void;
   onRefresh: () => void;
 };
 
-const AgentCard = memo(function AgentCard({ device, online, screenCount, clientName, locationName, onCopy, onLink, onConfirm, onViewScreens, onRefresh }: AgentCardProps) {
+const AgentCard = memo(function AgentCard({ device, online, screenCount, hasScreenCountError, clientName, locationName, onCopy, onLink, onEdit, onConfirm, onViewScreens, onManageContent, onRefresh }: AgentCardProps) {
+  const safeScreenCount = screenCount ?? 0;
+  const canConfirmScreens = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount > 0;
+  const canManageContent = device.state === "ready" && !hasScreenCountError && safeScreenCount > 0;
+  const stateLabel = getAgentStateLabel(device, screenCount);
+  const stateMessage = getAgentStateMessage(device, screenCount, hasScreenCountError);
+
   return (
     <article
       className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
@@ -144,8 +170,8 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, clientN
           </div>
         </div>
         <div className="grid shrink-0 justify-items-end gap-1 text-right">
-          <StatusBadge tone={stateTones[device.state]}>{stateLabels[device.state]}</StatusBadge>
-          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+          <StatusBadge tone={device.state === "ready" && safeScreenCount === 0 ? "warning" : stateTones[device.state]}>{stateLabel}</StatusBadge>
+          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500" title={online ? "Conectado recientemente" : "Sin conexion reciente"}>
             <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
             {online ? "Online" : "Offline"}
           </div>
@@ -166,8 +192,15 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, clientN
         </div>
       ) : null}
 
-      {device.state === "provisioning" ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">Sin vincular</p> : null}
-      {device.state === "identify_screens" && screenCount === 0 ? <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700">Faltan pantallas detectadas</p> : null}
+      <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="font-bold text-slate-600">Pantallas</span>
+          <span className="font-extrabold text-slate-900">{hasScreenCountError ? "Sin verificar" : safeScreenCount}</span>
+        </div>
+        <p className={`font-semibold leading-5 ${hasScreenCountError || (device.state === "ready" && safeScreenCount === 0) ? "text-amber-700" : device.state === "ready" ? "text-emerald-700" : "text-slate-500"}`}>
+          {stateMessage}
+        </p>
+      </div>
 
       <div className="mt-auto flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
@@ -179,15 +212,29 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, clientN
               <AgentActionButton icon={Copy} onClick={() => onCopy(device.enrollment_code || device.device_id)}>
                 Copiar codigo
               </AgentActionButton>
+              {device.client_id || device.location_id ? (
+                <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
+                  Editar vinculo
+                </AgentActionButton>
+              ) : null}
             </>
           ) : null}
           {device.state === "identify_screens" ? (
             <>
-              <AgentActionButton variant="primary" icon={CheckCircle2} onClick={() => onConfirm(device.device_id)} disabled={screenCount === 0}>
-                Confirmar
+              <AgentActionButton
+                variant="primary"
+                icon={CheckCircle2}
+                onClick={() => onConfirm(device.device_id)}
+                disabled={!canConfirmScreens}
+                title={!canConfirmScreens ? "No puedes confirmar este agente hasta que reporte al menos una pantalla." : undefined}
+              >
+                Confirmar pantallas
               </AgentActionButton>
               <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
-                Ver pantallas
+                Revisar pantallas
+              </AgentActionButton>
+              <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
+                Editar vinculo
               </AgentActionButton>
               <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
                 Actualizar
@@ -196,8 +243,16 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, clientN
           ) : null}
           {device.state === "ready" ? (
             <>
+              {canManageContent ? (
+                <AgentActionButton variant="primary" icon={Tv} onClick={() => onManageContent(device.device_id)}>
+                  Gestionar contenido
+                </AgentActionButton>
+              ) : null}
               <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
                 Ver pantallas
+              </AgentActionButton>
+              <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
+                Editar vinculo
               </AgentActionButton>
               <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
                 Actualizar
@@ -211,7 +266,14 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, clientN
 }, areAgentCardPropsEqual);
 
 function areAgentCardPropsEqual(previous: AgentCardProps, next: AgentCardProps) {
-  return previous.online === next.online && previous.screenCount === next.screenCount && previous.clientName === next.clientName && previous.locationName === next.locationName && deviceSignature(previous.device) === deviceSignature(next.device);
+  return (
+    previous.online === next.online &&
+    previous.screenCount === next.screenCount &&
+    previous.hasScreenCountError === next.hasScreenCountError &&
+    previous.clientName === next.clientName &&
+    previous.locationName === next.locationName &&
+    deviceSignature(previous.device) === deviceSignature(next.device)
+  );
 }
 
 export default function PlayersPage() {
@@ -238,6 +300,7 @@ export default function PlayersPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
+  const [screenCountsError, setScreenCountsError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
 
   const totals = useMemo(() => {
@@ -331,14 +394,24 @@ export default function PlayersPage() {
 
   async function refreshDevices({ silent = false }: { silent?: boolean } = {}) {
     if (!silent) setIsLoading(true);
+    setScreenCountsError("");
     try {
-      const [nextDevices, screenGroups] = await Promise.all([listDevices(), listDetectedScreens()]);
-      applyDevices(nextDevices);
-      const nextScreenCounts = screenGroups.reduce<Record<string, number>>((result, group) => {
-        result[group.deviceId] = group.screenCount;
-        return result;
-      }, {});
-      setScreenCountsByDeviceId((currentCounts) => (screenCountSignature(currentCounts) === screenCountSignature(nextScreenCounts) ? currentCounts : nextScreenCounts));
+      const [devicesResult, screensResult] = await Promise.allSettled([listDevices(), listDetectedScreens()]);
+
+      if (devicesResult.status === "fulfilled") {
+        applyDevices(devicesResult.value);
+      }
+
+      if (screensResult.status === "fulfilled") {
+        const nextScreenCounts = screensResult.value.reduce<Record<string, number>>((result, group) => {
+          result[group.deviceId] = group.screenCount;
+          return result;
+        }, {});
+        setScreenCountsByDeviceId((currentCounts) => (screenCountSignature(currentCounts) === screenCountSignature(nextScreenCounts) ? currentCounts : nextScreenCounts));
+      } else {
+        setScreenCountsByDeviceId({});
+        setScreenCountsError("No se pudo verificar pantallas detectadas.");
+      }
     } finally {
       if (!silent) setIsLoading(false);
     }
@@ -530,6 +603,7 @@ export default function PlayersPage() {
 
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
       {catalogError ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p> : null}
+      {screenCountsError ? <p className="rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">{screenCountsError}</p> : null}
 
       {isLinkDialogOpen ? (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
@@ -813,15 +887,18 @@ export default function PlayersPage() {
                     key={device.id}
                     device={device}
                     online={online}
-                    screenCount={screenCountsByDeviceId[device.device_id] ?? 0}
+                    screenCount={screenCountsError ? undefined : screenCountsByDeviceId[device.device_id] ?? 0}
+                    hasScreenCountError={Boolean(screenCountsError)}
                     clientName={clientName}
                     locationName={locationName}
                     onCopy={(value) => void navigator.clipboard?.writeText(value)}
                     onLink={openLinkDialog}
+                    onEdit={openEditDialog}
                     onConfirm={(deviceId) => {
                       void updateDeviceState(deviceId, "ready").then((updated) => updated && refreshDevices());
                     }}
                     onViewScreens={(deviceId) => navigate(`/admin/screens?deviceId=${encodeURIComponent(deviceId)}`)}
+                    onManageContent={(deviceId) => navigate(`/admin/screens/device/${encodeURIComponent(deviceId)}`)}
                     onRefresh={() => void refreshDevices()}
                   />
                 );

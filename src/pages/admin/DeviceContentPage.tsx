@@ -125,8 +125,8 @@ function getBlockedStateCopy(device: DeviceDetail) {
   if (device.state === "provisioning") {
     return {
       icon: "link",
-      title: "Falta vincular agente",
-      description: "Este agente todavia esta pendiente. Vinculalo a un cliente y una sede antes de gestionar contenido.",
+      title: "Agente pendiente de vinculacion",
+      description: "Este agente aun no esta asociado a un cliente y una sede. Vinculalo antes de gestionar contenido.",
       badge: "Pendiente",
       tone: "amber",
     };
@@ -135,18 +135,28 @@ function getBlockedStateCopy(device: DeviceDetail) {
   if (device.state === "ready" && device.screens.length === 0) {
     return {
       icon: "tv_off",
-      title: "Faltan pantallas detectadas",
-      description: "Este agente aparece como listo, pero no tiene salidas HDMI registradas. Actualiza el agente o espera el reporte de pantallas antes de gestionar contenido.",
-      badge: "Sin pantallas",
+      title: "Inconsistencia detectada",
+      description: "Este agente esta marcado como listo, pero no tiene pantallas detectadas. No se puede gestionar contenido hasta corregir el estado.",
+      badge: "Listo sin pantallas",
+      tone: "amber",
+    };
+  }
+
+  if (device.state === "identify_screens" && device.screens.length === 0) {
+    return {
+      icon: "settings_input_hdmi",
+      title: "Esperando pantallas detectadas",
+      description: "El agente ya esta vinculado, pero aun no reporta salidas HDMI. Revisa que el Android Box este conectado y que el Agent este ejecutandose.",
+      badge: "Esperando reporte HDMI",
       tone: "sky",
     };
   }
 
   return {
     icon: "settings_input_hdmi",
-    title: "Faltan confirmar pantallas",
-    description: "El agente esta detectando salidas HDMI. Revisa las pantallas detectadas y confirma el agente antes de gestionar contenido.",
-    badge: "Detectando",
+    title: "Falta confirmar pantallas",
+    description: "Este agente ya reporto pantallas, pero aun no fue confirmado como listo. Confirma el agente para habilitar la gestion de contenido.",
+    badge: "Pantallas detectadas",
     tone: "sky",
   };
 }
@@ -171,8 +181,7 @@ export default function DeviceContentPage() {
 
   const decodedDeviceId = decodeURIComponent(deviceId);
   const returnToScreens = searchParams.get("from") === "screens";
-  const returnPath = returnToScreens ? "/admin/screens" : "/admin/players";
-  const returnLabel = returnToScreens ? "Volver a pantallas" : "Volver a agentes";
+  const screensPath = `/admin/screens?deviceId=${encodeURIComponent(decodedDeviceId)}`;
   const bounds = useMemo(() => getBoardBounds(device?.screens || []), [device]);
   const contentTargets = useMemo(() => (device ? getContentTargetLabels(device) : []), [device]);
   async function refresh() {
@@ -505,17 +514,20 @@ export default function DeviceContentPage() {
             </span>
             <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">{blockedState.title}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-500">{blockedState.description}</p>
+            <p className="mt-2 text-sm font-semibold text-slate-700">No se puede gestionar contenido hasta que el agente este listo.</p>
             <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">{device.enrollment_code || device.device_id}</p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
-              {device.state === "identify_screens" || device.screens.length === 0 ? (
-                <Button variant="primary" onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
-                  <MaterialIcon className="text-base">connected_tv</MaterialIcon>
-                  Ver pantallas
-                </Button>
-              ) : null}
-              <Button onClick={() => navigate(returnPath)}>
+              <Button variant={returnToScreens ? "primary" : undefined} onClick={() => navigate(screensPath)}>
+                <MaterialIcon className="text-base">connected_tv</MaterialIcon>
+                Volver a Pantallas
+              </Button>
+              <Button onClick={() => navigate("/admin/players")}>
                 <MaterialIcon className="text-base">arrow_back</MaterialIcon>
-                {returnLabel}
+                Volver a Agentes
+              </Button>
+              <Button onClick={() => void refresh()}>
+                <MaterialIcon className="text-base">refresh</MaterialIcon>
+                Actualizar
               </Button>
             </div>
           </div>
