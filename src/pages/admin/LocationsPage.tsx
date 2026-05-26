@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
+import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
@@ -34,7 +34,9 @@ function statusTone(status: LocationStatus) {
 export default function LocationsPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [selectedClientId, setSelectedClientId] = useState("");
+  const [search, setSearch] = useState("");
+  const [clientFilter, setClientFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | LocationStatus>("all");
   const [form, setForm] = useState<LocationFormState>(emptyForm);
   const [editingLocation, setEditingLocation] = useState<Location | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -43,25 +45,22 @@ export default function LocationsPage() {
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
 
-  const clientStats = useMemo(() => {
-    return clients.map((client) => {
-      const clientLocations = locations.filter((location) => location.clientId === client.id);
-      const activeLocations = clientLocations.filter((location) => location.status === "active").length;
-
-      return {
-        client,
-        totalLocations: clientLocations.length,
-        activeLocations,
-        inactiveLocations: clientLocations.length - activeLocations,
-      };
+  const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
+  const totals = useMemo(() => {
+    const active = locations.filter((location) => location.status === "active").length;
+    return { total: locations.length, active, inactive: locations.length - active };
+  }, [locations]);
+  const filteredLocations = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return locations.filter((location) => {
+      const clientName = clientById.get(location.clientId)?.name ?? location.clientId;
+      const matchesSearch =
+        !query || location.name.toLowerCase().includes(query) || (location.address ?? "").toLowerCase().includes(query) || clientName.toLowerCase().includes(query);
+      const matchesClient = clientFilter === "all" || location.clientId === clientFilter;
+      const matchesStatus = statusFilter === "all" || location.status === statusFilter;
+      return matchesSearch && matchesClient && matchesStatus;
     });
-  }, [clients, locations]);
-  const selectedClient = useMemo(() => clients.find((client) => client.id === selectedClientId) ?? clients[0] ?? null, [clients, selectedClientId]);
-  const selectedClientLocations = useMemo(() => {
-    if (!selectedClient) return [];
-    return locations.filter((location) => location.clientId === selectedClient.id);
-  }, [locations, selectedClient]);
-  const selectedClientActiveLocations = useMemo(() => selectedClientLocations.filter((location) => location.status === "active").length, [selectedClientLocations]);
+  }, [clientById, clientFilter, locations, search, statusFilter]);
 
   async function refreshData() {
     setIsLoading(true);
@@ -71,7 +70,6 @@ export default function LocationsPage() {
       const [nextClients, nextLocations] = await Promise.all([listClients(), listLocations()]);
       setClients(nextClients);
       setLocations(nextLocations);
-      setSelectedClientId((current) => current || nextClients[0]?.id || "");
     } catch (nextError) {
       setError(friendlyError(nextError));
     } finally {
@@ -84,7 +82,7 @@ export default function LocationsPage() {
   }, []);
 
   function openCreateForm() {
-    setForm({ ...emptyForm, clientId: selectedClient?.id ?? clients[0]?.id ?? "" });
+    setForm({ ...emptyForm, clientId: clientFilter !== "all" ? clientFilter : clients[0]?.id ?? "" });
     setEditingLocation(null);
     setFeedback("");
     setError("");
@@ -148,72 +146,10 @@ export default function LocationsPage() {
 
   return (
     <section className="grid gap-5">
-      <section className="grid gap-3">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-slate-950">Clientes</p>
-            <p className="mt-1 text-sm text-slate-500">Vista compacta por cuenta comercial.</p>
-          </div>
-          <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{clients.length} clientes registrados</span>
-        </div>
-
-        {isLoading ? (
-          <Card>
-            <p className="text-sm text-slate-500">Cargando clientes...</p>
-          </Card>
-        ) : clients.length === 0 ? (
-          <Card className="border-dashed text-center">
-            <MaterialIcon className="text-4xl text-slate-400">groups</MaterialIcon>
-            <p className="mt-2 font-semibold text-slate-950">Sin clientes</p>
-            <p className="mt-1 text-sm text-slate-500">Crea clientes antes de registrar sedes.</p>
-          </Card>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-            {clientStats.map((item) => {
-              const isSelected = selectedClient?.id === item.client.id;
-              return (
-                <button
-                  key={item.client.id}
-                  className={`group rounded-xl border p-3 text-left shadow-sm transition ${
-                    isSelected
-                      ? "border-blue-400 bg-blue-50 shadow-lg shadow-blue-100 ring-4 ring-blue-500/10"
-                      : "border-slate-300 bg-white shadow-md shadow-slate-200/70 hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg"
-                  }`}
-                  type="button"
-                  onClick={() => setSelectedClientId(item.client.id)}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-950">{item.client.name}</p>
-                      <p className="mt-1 truncate text-xs text-slate-500">
-                        <span className="font-semibold uppercase tracking-[0.12em] text-slate-400">RUC:</span> {item.client.taxId || "Sin RUC"}
-                      </p>
-                    </div>
-                    <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${item.client.status === "active" ? "bg-emerald-500" : "bg-slate-300"}`} />
-                  </div>
-
-                  <div className="mt-4 flex items-end justify-between gap-2">
-                    <div>
-                      <p className="text-2xl font-semibold tracking-tight text-slate-950">{item.totalLocations}</p>
-                      <p className="text-xs font-medium text-slate-500">sedes</p>
-                    </div>
-                    <div className="text-right text-[11px] font-semibold text-slate-500">
-                      <p className="text-emerald-700">{item.activeLocations} activas</p>
-                      <p>{item.inactiveLocations} inactivas</p>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={openCreateForm}>
-          <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
-          Nueva sede
-        </Button>
+      <div className="grid gap-4 md:grid-cols-3">
+        <StatsCard label="Total" value={totals.total} supporting="Sedes registradas" icon="storefront" tone="blue" />
+        <StatsCard label="Activas" value={totals.active} supporting="Locales operativos" icon="verified" tone="emerald" />
+        <StatsCard label="Inactivas" value={totals.inactive} supporting="Locales pausados" icon="pause_circle" tone="amber" />
       </div>
 
       {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
@@ -279,39 +215,46 @@ export default function LocationsPage() {
         <Card>
           <p className="text-sm text-slate-500">Cargando sedes...</p>
         </Card>
-      ) : !selectedClient ? (
+      ) : locations.length === 0 ? (
         <Card className="border-dashed text-center">
           <MaterialIcon className="text-4xl text-slate-400">storefront</MaterialIcon>
-          <p className="mt-2 font-semibold text-slate-950">Selecciona o crea un cliente</p>
-          <p className="mt-1 text-sm text-slate-500">Las sedes se organizan por cliente.</p>
-        </Card>
-      ) : selectedClientLocations.length === 0 ? (
-        <Card className="border-dashed text-center">
-          <MaterialIcon className="text-4xl text-slate-400">storefront</MaterialIcon>
-          <p className="mt-2 font-semibold text-slate-950">Sin sedes para {selectedClient.name}</p>
-          <p className="mt-1 text-sm text-slate-500">Crea la primera sede de este cliente.</p>
-          <div className="mt-4">
-            <Button variant="primary" onClick={openCreateForm}>
-              <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
-              Nueva sede
-            </Button>
-          </div>
+          <p className="mt-2 font-semibold text-slate-950">Sin sedes</p>
+          <p className="mt-1 text-sm text-slate-500">Crea la primera sede asociada a un cliente.</p>
         </Card>
       ) : (
         <section className="grid gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Sedes del cliente</p>
-              <h3 className="mt-1 text-lg font-semibold text-slate-950">{selectedClient.name}</h3>
-              <p className="mt-1 text-sm text-slate-500">{selectedClientLocations.length} sedes registradas en esta cuenta.</p>
+          <Card>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_180px_auto] xl:items-end">
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Buscar</span>
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Sede, cliente o direccion" />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Cliente</span>
+                <Select
+                  value={clientFilter}
+                  options={[{ label: "Todos los clientes", value: "all" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
+                  onChange={setClientFilter}
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Estado</span>
+                <Select
+                  value={statusFilter}
+                  options={[
+                    { label: "Todas", value: "all" },
+                    { label: "Activas", value: "active" },
+                    { label: "Inactivas", value: "inactive" },
+                  ]}
+                  onChange={(value) => setStatusFilter(value as "all" | LocationStatus)}
+                />
+              </label>
+              <Button className="justify-center" variant="primary" onClick={openCreateForm}>
+                <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
+                Nueva sede
+              </Button>
             </div>
-            <div className="flex flex-wrap gap-2 text-sm">
-              <span className="rounded-full bg-emerald-50 px-3 py-1 font-semibold text-emerald-700">{selectedClientActiveLocations} activas</span>
-              <span className="rounded-full bg-slate-100 px-3 py-1 font-semibold text-slate-600">
-                {selectedClientLocations.length - selectedClientActiveLocations} inactivas
-              </span>
-            </div>
-          </div>
+          </Card>
 
           <Table>
             <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
@@ -325,23 +268,31 @@ export default function LocationsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {selectedClientLocations.map((location) => (
-                <tr key={location.id}>
-                  <td className="px-4 py-3 font-semibold text-slate-950">{location.name}</td>
-                  <td className="px-4 py-3 text-slate-600">{selectedClient.name}</td>
-                  <td className="px-4 py-3 text-slate-500">{location.address || "Sin direccion"}</td>
-                  <td className="px-4 py-3">
-                    <StatusBadge tone={statusTone(location.status)}>{location.status === "active" ? "Activa" : "Inactiva"}</StatusBadge>
-                  </td>
-                  <td className="px-4 py-3 text-slate-500">{new Date(location.updatedAt).toLocaleDateString("es-PE")}</td>
-                  <td className="px-4 py-3 text-right">
-                    <Button onClick={() => openEditForm(location)}>
-                      <MaterialIcon className="text-base">edit_location_alt</MaterialIcon>
-                      Editar
-                    </Button>
+              {filteredLocations.length === 0 ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-sm text-slate-500" colSpan={6}>
+                    No hay sedes que coincidan con los filtros.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                filteredLocations.map((location) => (
+                  <tr key={location.id}>
+                    <td className="px-4 py-3 font-semibold text-slate-950">{location.name}</td>
+                    <td className="px-4 py-3 text-slate-600">{clientById.get(location.clientId)?.name ?? location.clientId}</td>
+                    <td className="px-4 py-3 text-slate-500">{location.address || "Sin direccion"}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge tone={statusTone(location.status)}>{location.status === "active" ? "Activa" : "Inactiva"}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">{new Date(location.updatedAt).toLocaleDateString("es-PE")}</td>
+                    <td className="px-4 py-3 text-right">
+                      <Button onClick={() => openEditForm(location)}>
+                        <MaterialIcon className="text-base">edit_location_alt</MaterialIcon>
+                        Editar
+                      </Button>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </Table>
         </section>

@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { AuthUserRole } from "../../api/auth.api";
-import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
+import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
@@ -39,6 +39,10 @@ function roleLabel(role: AuthUserRole) {
 export default function UsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [search, setSearch] = useState("");
+  const [roleFilter, setRoleFilter] = useState<"all" | AuthUserRole>("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [twoFactorFilter, setTwoFactorFilter] = useState<"all" | "enabled" | "disabled">("all");
   const [form, setForm] = useState<UserFormState>(emptyForm);
   const [editingUser, setEditingUser] = useState<ManagedUser | null>(null);
   const [passwordUser, setPasswordUser] = useState<ManagedUser | null>(null);
@@ -56,6 +60,18 @@ export default function UsersPage() {
     const admins = users.filter((user) => user.role === "admin_unitek").length;
     return { total: users.length, active, admins, clientUsers: users.length - admins };
   }, [users]);
+  const filteredUsers = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return users.filter((user) => {
+      const clientName = user.clientId ? clientById.get(user.clientId)?.name ?? user.clientId : "Unitek";
+      const matchesSearch =
+        !query || user.name.toLowerCase().includes(query) || user.email.toLowerCase().includes(query) || clientName.toLowerCase().includes(query);
+      const matchesRole = roleFilter === "all" || user.role === roleFilter;
+      const matchesStatus = statusFilter === "all" || (statusFilter === "active" ? user.isActive : !user.isActive);
+      const matchesTwoFactor = twoFactorFilter === "all" || (twoFactorFilter === "enabled" ? user.twoFactorEnabled : !user.twoFactorEnabled);
+      return matchesSearch && matchesRole && matchesStatus && matchesTwoFactor;
+    });
+  }, [clientById, roleFilter, search, statusFilter, twoFactorFilter, users]);
 
   async function refreshData() {
     setIsLoading(true);
@@ -194,49 +210,10 @@ export default function UsersPage() {
   return (
     <section className="grid gap-5">
       <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 shadow-sm">
-              <MaterialIcon>manage_accounts</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-slate-950">{totals.total}</p>
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm">
-              <MaterialIcon>how_to_reg</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-emerald-700">{totals.active}</p>
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Admins</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 shadow-sm">
-              <MaterialIcon>admin_panel_settings</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-blue-700">{totals.admins}</p>
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Clientes</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 bg-slate-100 text-slate-600 shadow-sm">
-              <MaterialIcon>person</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-slate-600">{totals.clientUsers}</p>
-          </div>
-        </Card>
-      </div>
-
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={openCreateForm}>
-          <MaterialIcon className="text-base">person_add</MaterialIcon>
-          Nuevo usuario
-        </Button>
+        <StatsCard label="Total" value={totals.total} supporting="Usuarios registrados" icon="manage_accounts" tone="blue" />
+        <StatsCard label="Activos" value={totals.active} supporting="Con acceso habilitado" icon="how_to_reg" tone="emerald" />
+        <StatsCard label="Admins" value={totals.admins} supporting="Equipo Unitek" icon="admin_panel_settings" tone="sky" />
+        <StatsCard label="Clientes" value={totals.clientUsers} supporting="Usuarios cliente" icon="person" tone="amber" />
       </div>
 
       {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
@@ -344,48 +321,107 @@ export default function UsersPage() {
           <p className="mt-1 text-sm text-slate-500">Crea usuarios reales para administrar accesos.</p>
         </Card>
       ) : (
-        <Table>
-          <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Usuario</th>
-              <th className="px-4 py-3">Rol</th>
-              <th className="px-4 py-3">Cliente</th>
-              <th className="px-4 py-3">2FA</th>
-              <th className="px-4 py-3">Estado</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {users.map((user) => (
-              <tr key={user.id}>
-                <td className="px-4 py-3">
-                  <p className="font-semibold text-slate-950">{user.name}</p>
-                  <p className="text-xs text-slate-500">{user.email}</p>
-                </td>
-                <td className="px-4 py-3 text-slate-600">{roleLabel(user.role)}</td>
-                <td className="px-4 py-3 text-slate-500">{user.clientId ? clientById.get(user.clientId)?.name ?? user.clientId : "Unitek"}</td>
-                <td className="px-4 py-3">
-                  <StatusBadge tone={user.twoFactorEnabled ? "success" : "neutral"}>{user.twoFactorEnabled ? "Activo" : "No activo"}</StatusBadge>
-                </td>
-                <td className="px-4 py-3">
-                  <StatusBadge tone={user.isActive ? "success" : "danger"}>{user.isActive ? "Activo" : "Inactivo"}</StatusBadge>
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
-                    <Button onClick={() => openPasswordForm(user)}>
-                      <MaterialIcon className="text-base">key</MaterialIcon>
-                      Password
-                    </Button>
-                    <Button onClick={() => openEditForm(user)}>
-                      <MaterialIcon className="text-base">edit</MaterialIcon>
-                      Editar
-                    </Button>
-                  </div>
-                </td>
+        <section className="grid gap-3">
+          <Card>
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px_auto] xl:items-end">
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Buscar</span>
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre, email o cliente" />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Rol</span>
+                <Select
+                  value={roleFilter}
+                  options={[
+                    { label: "Todos", value: "all" },
+                    { label: "admin_unitek", value: "admin_unitek" },
+                    { label: "usuario_cliente", value: "usuario_cliente" },
+                  ]}
+                  onChange={(value) => setRoleFilter(value as "all" | AuthUserRole)}
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Estado</span>
+                <Select
+                  value={statusFilter}
+                  options={[
+                    { label: "Todos", value: "all" },
+                    { label: "Activos", value: "active" },
+                    { label: "Inactivos", value: "inactive" },
+                  ]}
+                  onChange={(value) => setStatusFilter(value as "all" | "active" | "inactive")}
+                />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">2FA</span>
+                <Select
+                  value={twoFactorFilter}
+                  options={[
+                    { label: "Todos", value: "all" },
+                    { label: "Activo", value: "enabled" },
+                    { label: "No activo", value: "disabled" },
+                  ]}
+                  onChange={(value) => setTwoFactorFilter(value as "all" | "enabled" | "disabled")}
+                />
+              </label>
+              <Button className="justify-center" variant="primary" onClick={openCreateForm}>
+                <MaterialIcon className="text-base">person_add</MaterialIcon>
+                Nuevo usuario
+              </Button>
+            </div>
+          </Card>
+
+          <Table>
+            <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Usuario</th>
+                <th className="px-4 py-3">Rol</th>
+                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">2FA</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
-            ))}
-          </tbody>
-        </Table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {filteredUsers.length === 0 ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-sm text-slate-500" colSpan={6}>
+                    No hay usuarios que coincidan con los filtros.
+                  </td>
+                </tr>
+              ) : (
+                filteredUsers.map((user) => (
+                  <tr key={user.id}>
+                    <td className="px-4 py-3">
+                      <p className="font-semibold text-slate-950">{user.name}</p>
+                      <p className="text-xs text-slate-500">{user.email}</p>
+                    </td>
+                    <td className="px-4 py-3 text-slate-600">{roleLabel(user.role)}</td>
+                    <td className="px-4 py-3 text-slate-500">{user.clientId ? clientById.get(user.clientId)?.name ?? user.clientId : "Unitek"}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge tone={user.twoFactorEnabled ? "success" : "neutral"}>{user.twoFactorEnabled ? "Activo" : "No activo"}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge tone={user.isActive ? "success" : "danger"}>{user.isActive ? "Activo" : "Inactivo"}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-2">
+                        <Button onClick={() => openPasswordForm(user)}>
+                          <MaterialIcon className="text-base">key</MaterialIcon>
+                          Password
+                        </Button>
+                        <Button onClick={() => openEditForm(user)}>
+                          <MaterialIcon className="text-base">edit</MaterialIcon>
+                          Editar
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </Table>
+        </section>
       )}
     </section>
   );

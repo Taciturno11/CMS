@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
+import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
@@ -30,6 +30,8 @@ function statusTone(status: ClientStatus) {
 
 export default function ClientsPage() {
   const [clients, setClients] = useState<Client[]>([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | ClientStatus>("all");
   const [form, setForm] = useState<ClientFormState>(emptyForm);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -42,6 +44,14 @@ export default function ClientsPage() {
     const active = clients.filter((client) => client.status === "active").length;
     return { total: clients.length, active, inactive: clients.length - active };
   }, [clients]);
+  const filteredClients = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return clients.filter((client) => {
+      const matchesSearch = !query || client.name.toLowerCase().includes(query) || (client.taxId ?? "").toLowerCase().includes(query);
+      const matchesStatus = statusFilter === "all" || client.status === statusFilter;
+      return matchesSearch && matchesStatus;
+    });
+  }, [clients, search, statusFilter]);
 
   async function refreshClients() {
     setIsLoading(true);
@@ -118,40 +128,9 @@ export default function ClientsPage() {
   return (
     <section className="grid gap-5">
       <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 shadow-sm">
-              <MaterialIcon>groups</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-slate-950">{totals.total}</p>
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm">
-              <MaterialIcon>verified</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-emerald-700">{totals.active}</p>
-          </div>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Inactivos</p>
-          <div className="mt-2 flex items-center gap-3">
-            <span className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 bg-slate-100 text-slate-600 shadow-sm">
-              <MaterialIcon>pause_circle</MaterialIcon>
-            </span>
-            <p className="text-3xl font-semibold text-slate-600">{totals.inactive}</p>
-          </div>
-        </Card>
-      </div>
-
-      <div className="flex justify-end">
-        <Button variant="primary" onClick={openCreateForm}>
-          <MaterialIcon className="text-base">add</MaterialIcon>
-          Nuevo cliente
-        </Button>
+        <StatsCard label="Total" value={totals.total} supporting="Clientes registrados" icon="groups" tone="blue" />
+        <StatsCard label="Activos" value={totals.active} supporting="Cuentas operativas" icon="verified" tone="emerald" />
+        <StatsCard label="Inactivos" value={totals.inactive} supporting="Cuentas pausadas" icon="pause_circle" tone="amber" />
       </div>
 
       {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
@@ -208,35 +187,70 @@ export default function ClientsPage() {
           <p className="mt-1 text-sm text-slate-500">Crea la primera cuenta comercial para asociar sedes y usuarios.</p>
         </Card>
       ) : (
-        <Table>
-          <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
-            <tr>
-              <th className="px-4 py-3">Cliente</th>
-              <th className="px-4 py-3">Tax ID</th>
-              <th className="px-4 py-3">Estado</th>
-              <th className="px-4 py-3">Actualizado</th>
-              <th className="px-4 py-3 text-right">Acciones</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 text-sm">
-            {clients.map((client) => (
-              <tr key={client.id}>
-                <td className="px-4 py-3 font-semibold text-slate-950">{client.name}</td>
-                <td className="px-4 py-3 text-slate-500">{client.taxId || "Sin dato"}</td>
-                <td className="px-4 py-3">
-                  <StatusBadge tone={statusTone(client.status)}>{client.status === "active" ? "Activo" : "Inactivo"}</StatusBadge>
-                </td>
-                <td className="px-4 py-3 text-slate-500">{new Date(client.updatedAt).toLocaleString("es-PE")}</td>
-                <td className="px-4 py-3 text-right">
-                  <Button onClick={() => openEditForm(client)}>
-                    <MaterialIcon className="text-base">edit</MaterialIcon>
-                    Editar
-                  </Button>
-                </td>
+        <section className="grid gap-3">
+          <Card>
+            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Buscar</span>
+                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por cliente o RUC" />
+              </label>
+              <label className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Estado</span>
+                <Select
+                  value={statusFilter}
+                  options={[
+                    { label: "Todos", value: "all" },
+                    { label: "Activos", value: "active" },
+                    { label: "Inactivos", value: "inactive" },
+                  ]}
+                  onChange={(value) => setStatusFilter(value as "all" | ClientStatus)}
+                />
+              </label>
+              <Button className="justify-center" variant="primary" onClick={openCreateForm}>
+                <MaterialIcon className="text-base">add</MaterialIcon>
+                Nuevo cliente
+              </Button>
+            </div>
+          </Card>
+
+          <Table>
+            <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
+              <tr>
+                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">Tax ID</th>
+                <th className="px-4 py-3">Estado</th>
+                <th className="px-4 py-3">Actualizado</th>
+                <th className="px-4 py-3 text-right">Acciones</th>
               </tr>
-            ))}
-          </tbody>
-        </Table>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {filteredClients.length === 0 ? (
+                <tr>
+                  <td className="px-4 py-8 text-center text-sm text-slate-500" colSpan={5}>
+                    No hay clientes que coincidan con los filtros.
+                  </td>
+                </tr>
+              ) : (
+                filteredClients.map((client) => (
+                  <tr key={client.id}>
+                    <td className="px-4 py-3 font-semibold text-slate-950">{client.name}</td>
+                    <td className="px-4 py-3 text-slate-500">{client.taxId || "Sin dato"}</td>
+                    <td className="px-4 py-3">
+                      <StatusBadge tone={statusTone(client.status)}>{client.status === "active" ? "Activo" : "Inactivo"}</StatusBadge>
+                    </td>
+                    <td className="px-4 py-3 text-slate-500">{new Date(client.updatedAt).toLocaleString("es-PE")}</td>
+                    <td className="px-4 py-3 text-right">
+                      <Button onClick={() => openEditForm(client)}>
+                        <MaterialIcon className="text-base">edit</MaterialIcon>
+                        Editar
+                      </Button>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </Table>
+        </section>
       )}
     </section>
   );

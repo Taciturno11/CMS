@@ -57,14 +57,14 @@ export function StatsCard({ label, value, supporting, icon = "analytics", tone =
     rose: "bg-rose-50 text-rose-700 ring-rose-100",
   };
 
-  const className = `app-stat flex items-center justify-between gap-4 rounded-lg border bg-white px-4 py-4 shadow-sm transition ${
-    active ? "border-blue-300 ring-4 ring-blue-500/10" : "border-slate-200"
-  } ${onClick ? "cursor-pointer text-left hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md" : ""}`;
+  const className = `app-stat flex items-center justify-between gap-4 rounded-lg border bg-white px-4 py-4 shadow-lg shadow-slate-300/60 transition ${
+    active ? "border-blue-400 ring-4 ring-blue-500/10" : "border-slate-300"
+  } ${onClick ? "cursor-pointer text-left hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-xl" : ""}`;
 
   const content = (
     <>
       <div className="min-w-0">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-500">{label}</p>
+        <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-slate-700">{label}</p>
         {supporting ? <p className="mt-1 text-xs leading-5 text-slate-500">{supporting}</p> : null}
       </div>
       <div className="flex shrink-0 items-center gap-3">
