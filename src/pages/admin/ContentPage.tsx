@@ -184,11 +184,11 @@ export default function ContentPage() {
 
       <Card className="p-0">
         <div className="grid gap-3 border-b border-slate-100 px-5 py-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
-          <label className="grid gap-1.5">
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Buscar archivo</span>
             <Input placeholder="Nombre de archivo" value={mediaSearch} onChange={(event) => setMediaSearch(event.target.value)} />
-          </label>
-          <label className="grid gap-1.5">
+          </div>
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Tipo</span>
             <Select
               value={mediaTypeFilter}
@@ -199,7 +199,7 @@ export default function ContentPage() {
               ]}
               onChange={(value) => setMediaTypeFilter(value as MediaTypeFilter)}
             />
-          </label>
+          </div>
           <Button className="justify-center" onClick={() => void refresh()}>
             <MaterialIcon className="text-base">refresh</MaterialIcon>
             Actualizar

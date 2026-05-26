@@ -164,7 +164,7 @@ export default function LocationsPage() {
         >
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)_minmax(0,1fr)_160px]">
-              <label className="grid gap-2">
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Cliente</span>
                 <Select
                   disabled={Boolean(editingLocation)}
@@ -179,16 +179,16 @@ export default function LocationsPage() {
                   ]}
                   onChange={(value) => setForm((current) => ({ ...current, clientId: value }))}
                 />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Nombre</span>
                 <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Sede Centro" />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Direccion</span>
                 <Input value={form.address} onChange={(event) => setForm((current) => ({ ...current, address: event.target.value }))} placeholder="Av. Principal 123" />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
                 <Select
                   value={form.status}
@@ -198,7 +198,7 @@ export default function LocationsPage() {
                   ]}
                   onChange={(value) => setForm((current) => ({ ...current, status: value as LocationStatus }))}
                 />
-              </label>
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
@@ -226,19 +226,19 @@ export default function LocationsPage() {
         <section className="grid gap-3">
           <Card>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_180px_auto] xl:items-end">
-              <label className="grid gap-1.5">
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Buscar</span>
                 <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Sede, cliente o direccion" />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Cliente</span>
                 <Select
                   value={clientFilter}
                   options={[{ label: "Todos los clientes", value: "all" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
                   onChange={setClientFilter}
                 />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Estado</span>
                 <Select
                   value={statusFilter}
@@ -249,7 +249,7 @@ export default function LocationsPage() {
                   ]}
                   onChange={(value) => setStatusFilter(value as "all" | LocationStatus)}
                 />
-              </label>
+              </div>
               <Button className="justify-center" variant="primary" onClick={openCreateForm}>
                 <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
                 Nueva sede

@@ -228,21 +228,21 @@ export default function UsersPage() {
         >
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-              <label className="grid gap-2">
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Nombre</span>
                 <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Gerente Pollos Norte" />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Email</span>
                 <Input type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="usuario@empresa.com" />
-              </label>
+              </div>
               {!editingUser ? (
-                <label className="grid gap-2">
+                <div className="grid gap-2">
                   <span className="text-sm font-medium text-slate-700">Password inicial</span>
                   <Input type="password" value={form.password} onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))} placeholder="PasswordInicial" />
-                </label>
+                </div>
               ) : null}
-              <label className="grid gap-2">
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Rol</span>
                 <Select
                   value={form.role}
@@ -252,8 +252,8 @@ export default function UsersPage() {
                   ]}
                   onChange={(value) => updateRole(value as AuthUserRole)}
                 />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Cliente</span>
                 <Select
                   disabled={form.role === "admin_unitek"}
@@ -261,8 +261,8 @@ export default function UsersPage() {
                   options={[{ label: "Seleccionar cliente", value: "" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
                   onChange={(value) => setForm((current) => ({ ...current, clientId: value }))}
                 />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
                 <Select
                   value={form.isActive ? "active" : "inactive"}
@@ -272,7 +272,7 @@ export default function UsersPage() {
                   ]}
                   onChange={(value) => setForm((current) => ({ ...current, isActive: value === "active" }))}
                 />
-              </label>
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
@@ -294,10 +294,10 @@ export default function UsersPage() {
           onClose={() => setIsPasswordFormOpen(false)}
         >
           <form className="grid gap-4" onSubmit={handlePasswordSubmit}>
-            <label className="grid max-w-lg gap-2">
+            <div className="grid max-w-lg gap-2">
               <span className="text-sm font-medium text-slate-700">Nueva Contraseña</span>
               <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="nueva contraseña" />
-            </label>
+            </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button disabled={isSubmitting} onClick={() => setIsPasswordFormOpen(false)}>
                 Cancelar
@@ -324,11 +324,11 @@ export default function UsersPage() {
         <section className="grid gap-3">
           <Card>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_160px_160px_160px_auto] xl:items-end">
-              <label className="grid gap-1.5">
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Buscar</span>
                 <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Nombre, email o cliente" />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Rol</span>
                 <Select
                   value={roleFilter}
@@ -339,8 +339,8 @@ export default function UsersPage() {
                   ]}
                   onChange={(value) => setRoleFilter(value as "all" | AuthUserRole)}
                 />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Estado</span>
                 <Select
                   value={statusFilter}
@@ -351,8 +351,8 @@ export default function UsersPage() {
                   ]}
                   onChange={(value) => setStatusFilter(value as "all" | "active" | "inactive")}
                 />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">2FA</span>
                 <Select
                   value={twoFactorFilter}
@@ -363,7 +363,7 @@ export default function UsersPage() {
                   ]}
                   onChange={(value) => setTwoFactorFilter(value as "all" | "enabled" | "disabled")}
                 />
-              </label>
+              </div>
               <Button className="justify-center" variant="primary" onClick={openCreateForm}>
                 <MaterialIcon className="text-base">person_add</MaterialIcon>
                 Nuevo usuario

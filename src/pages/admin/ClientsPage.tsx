@@ -144,15 +144,15 @@ export default function ClientsPage() {
         >
           <form className="grid gap-4" onSubmit={handleSubmit}>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_180px]">
-              <label className="grid gap-2">
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Nombre</span>
                 <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Chicken Brasa" />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">RUC / taxId</span>
                 <Input value={form.taxId} onChange={(event) => setForm((current) => ({ ...current, taxId: event.target.value }))} placeholder="20600000000" />
-              </label>
-              <label className="grid gap-2">
+              </div>
+              <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
                 <Select
                   value={form.status}
@@ -162,7 +162,7 @@ export default function ClientsPage() {
                   ]}
                   onChange={(value) => setForm((current) => ({ ...current, status: value as ClientStatus }))}
                 />
-              </label>
+              </div>
             </div>
             <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
@@ -190,11 +190,11 @@ export default function ClientsPage() {
         <section className="grid gap-3">
           <Card>
             <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
-              <label className="grid gap-1.5">
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Buscar</span>
                 <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por cliente o RUC" />
-              </label>
-              <label className="grid gap-1.5">
+              </div>
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Estado</span>
                 <Select
                   value={statusFilter}
@@ -205,7 +205,7 @@ export default function ClientsPage() {
                   ]}
                   onChange={(value) => setStatusFilter(value as "all" | ClientStatus)}
                 />
-              </label>
+              </div>
               <Button className="justify-center" variant="primary" onClick={openCreateForm}>
                 <MaterialIcon className="text-base">add</MaterialIcon>
                 Nuevo cliente

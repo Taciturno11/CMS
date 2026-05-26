@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+﻿import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
@@ -43,6 +43,8 @@ function EmptyTable({ children }: { children: string }) {
 
 export default function ScreensPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const selectedDeviceId = searchParams.get("deviceId") || "all";
   const [groups, setGroups] = useState<DeviceScreensGroup[]>([]);
   const [selectedClientId, setSelectedClientId] = useState("all");
   const [selectedLocationId, setSelectedLocationId] = useState("all");
@@ -94,6 +96,7 @@ export default function ScreensPage() {
   const filteredGroups = useMemo(() => {
     const normalizedSearch = screenSearch.trim().toLowerCase();
     return groups.filter((group) => {
+      if (selectedDeviceId !== "all" && group.deviceId !== selectedDeviceId) return false;
       if (selectedClientId !== "all" && group.clientId !== selectedClientId) return false;
       if (selectedLocationId !== "all" && group.locationId !== selectedLocationId) return false;
       if (selectedState !== "all" && group.deviceState !== selectedState) return false;
@@ -109,7 +112,12 @@ export default function ScreensPage() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(normalizedSearch));
     });
-  }, [groups, screenSearch, selectedClientId, selectedLocationId, selectedState]);
+  }, [groups, screenSearch, selectedClientId, selectedDeviceId, selectedLocationId, selectedState]);
+
+  const selectedDevice = useMemo(() => {
+    if (selectedDeviceId === "all") return null;
+    return groups.find((group) => group.deviceId === selectedDeviceId) || null;
+  }, [groups, selectedDeviceId]);
 
   const totals = useMemo(() => {
     const ready = filteredGroups.filter((group) => group.deviceState === "ready").length;
@@ -151,15 +159,24 @@ export default function ScreensPage() {
         <div className="mb-4">
           <h2 className="text-lg font-semibold tracking-tight text-slate-950">Pantallas detectadas por agentes</h2>
           <p className="mt-1 text-sm text-slate-500">
-            Estas pantallas corresponden a salidas HDMI detectadas automáticamente por cada agente. Flujo: Cliente → Sede → Agente → HDMI.
+            Estas pantallas corresponden a salidas HDMI detectadas automaticamente por cada agente. Flujo: Cliente - Sede - Agente - HDMI.
           </p>
         </div>
+        {selectedDeviceId !== "all" ? (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-blue-700">Filtro por agente</p>
+              <p className="mt-0.5 text-sm font-semibold text-slate-700">{selectedDevice?.deviceName || selectedDeviceId}</p>
+            </div>
+            <Button onClick={() => navigate("/admin/screens")}>Ver todas</Button>
+          </div>
+        ) : null}
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_220px_auto] xl:items-end">
-          <label className="grid gap-1.5">
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Buscar</span>
             <Input placeholder="Cliente, sede, agente o HDMI" value={screenSearch} onChange={(event) => setScreenSearch(event.target.value)} />
-          </label>
-          <label className="grid gap-1.5">
+          </div>
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Cliente</span>
             <Select
               value={selectedClientId}
@@ -169,12 +186,12 @@ export default function ScreensPage() {
                 setSelectedLocationId("all");
               }}
             />
-          </label>
-          <label className="grid gap-1.5">
+          </div>
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Sede</span>
             <Select value={selectedLocationId} options={locationOptions} onChange={setSelectedLocationId} />
-          </label>
-          <label className="grid gap-1.5">
+          </div>
+          <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Estado del agente</span>
             <Select
               value={selectedState}
@@ -186,7 +203,7 @@ export default function ScreensPage() {
               ]}
               onChange={(value) => setSelectedState(value as ScreenStateFilter)}
             />
-          </label>
+          </div>
           <Button className="justify-center" onClick={() => void refresh()}>
             <MaterialIcon className="text-base">refresh</MaterialIcon>
             Actualizar
@@ -199,7 +216,7 @@ export default function ScreensPage() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Pantallas detectadas</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Relación Cliente → Sede → Agente → HDMI</h2>
+              <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Relacion Cliente - Sede - Agente - HDMI</h2>
             </div>
           </div>
 

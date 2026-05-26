@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Copy, Eye, Link2, MapPin, Monitor, PencilLine, RotateCcw, Trash2, Tv } from "lucide-react";
+﻿import { useEffect, useMemo, useState } from "react";
+import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, RotateCcw, Trash2, Tv } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
@@ -8,14 +8,14 @@ import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
 import { listClients, type Client } from "../../features/clients/clientApi";
-import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
-import type { Device, DeviceDetail, DeviceState } from "../../features/devices/types";
+import { activateDeviceWithDetails, deleteDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
+import type { Device, DeviceState } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 
 const stateLabels: Record<DeviceState, string> = {
-  provisioning: "Pendiente de activación",
+  provisioning: "Pendiente",
   identify_screens: "Detectando pantallas",
   ready: "Listo",
 };
@@ -30,12 +30,6 @@ const stateCardStyles: Record<DeviceState, string> = {
   provisioning: "hover:border-amber-300",
   identify_screens: "hover:border-sky-300",
   ready: "hover:border-emerald-300",
-};
-
-const selectedStateCardStyles: Record<DeviceState, string> = {
-  provisioning: "border-amber-300 ring-4 ring-amber-500/15",
-  identify_screens: "border-sky-300 ring-4 ring-sky-500/15",
-  ready: "border-emerald-300 ring-4 ring-emerald-500/15",
 };
 
 const statePriority: Record<DeviceState, number> = {
@@ -74,8 +68,8 @@ function AgentActionButton({
       : "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]";
 
   return (
-    <button className={`inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-bold transition ${styles}`} type="button" onClick={onClick}>
-      <Icon className="h-4 w-4" />
+    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${styles}`} type="button" onClick={onClick}>
+      <Icon className="h-3.5 w-3.5" />
       {children}
     </button>
   );
@@ -86,8 +80,6 @@ export default function PlayersPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState("");
-  const [selectedDevice, setSelectedDevice] = useState<DeviceDetail | null>(null);
   const [enrollmentCode, setEnrollmentCode] = useState("");
   const [selectedClientId, setSelectedClientId] = useState("");
   const [selectedLocationId, setSelectedLocationId] = useState("");
@@ -184,21 +176,10 @@ export default function PlayersPage() {
         ]
       : [{ value: "tv_live", label: "TV live" }];
 
-  async function refreshDevices(nextSelectedId = selectedDeviceId) {
+  async function refreshDevices() {
     setIsLoading(true);
     const nextDevices = await listDevices();
     setDevices(nextDevices);
-
-    const fallbackId = nextDevices[0]?.device_id || "";
-    const deviceId = nextSelectedId || fallbackId;
-    setSelectedDeviceId(deviceId);
-
-    if (deviceId) {
-      setSelectedDevice(await getDevice(deviceId));
-    } else {
-      setSelectedDevice(null);
-    }
-
     setIsLoading(false);
   }
 
@@ -235,11 +216,6 @@ export default function PlayersPage() {
       setSelectedFilterLocationId("all");
     }
   }, [filterLocationOptions, selectedFilterLocationId]);
-
-  async function selectDevice(deviceId: string) {
-    setSelectedDeviceId(deviceId);
-    setSelectedDevice(await getDevice(deviceId));
-  }
 
   function openLinkDialog(device?: Device) {
     if (!clients.length) {
@@ -297,7 +273,7 @@ export default function PlayersPage() {
     setAgentName("");
     setIsLinkDialogOpen(false);
     setStatusMessage("Agente vinculado. Esperando pantallas detectadas.");
-    await refreshDevices(activated.device_id);
+    await refreshDevices();
   }
 
   async function handleUpdateDetails() {
@@ -321,7 +297,7 @@ export default function PlayersPage() {
 
     setIsEditDialogOpen(false);
     setStatusMessage("Detalle del agente actualizado.");
-    await refreshDevices(updated.device_id);
+    await refreshDevices();
   }
 
   async function handleDeleteDevice() {
@@ -333,12 +309,8 @@ export default function PlayersPage() {
     }
 
     setStatusMessage("Agente eliminado.");
-    if (selectedDeviceId === deviceToDelete.device_id) {
-      setSelectedDeviceId("");
-      setSelectedDevice(null);
-    }
     setDeviceToDelete(null);
-    await refreshDevices("");
+    await refreshDevices();
   }
 
   return (
@@ -382,22 +354,6 @@ export default function PlayersPage() {
         />
       </div>
 
-      <Card className="border-blue-100 bg-blue-50/60">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-[0.18em] text-blue-700">Flujo operativo</p>
-            <h2 className="mt-1 text-lg font-bold text-slate-950">Cliente → Sede → Agente → Pantallas → Contenido</h2>
-            <p className="mt-1 max-w-4xl text-sm text-slate-600">
-              Un agente es el software instalado en el Android Box. Reporta pantallas HDMI, recibe contenido asignado y mantiene actualizado su heartbeat.
-            </p>
-          </div>
-          <Button onClick={() => navigate("/admin/screens")}>
-            <MaterialIcon className="text-base">connected_tv</MaterialIcon>
-            Ver pantallas detectadas
-          </Button>
-        </div>
-      </Card>
-
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
       {catalogError ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{catalogError}</p> : null}
 
@@ -420,13 +376,13 @@ export default function PlayersPage() {
             </div>
 
             <div className="grid gap-3 px-5 py-4">
-              <label className="grid gap-1.5">
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Codigo</span>
                 <Input placeholder="BEBI-P6DJ" value={enrollmentCode} onChange={(event) => setEnrollmentCode(event.target.value.toUpperCase())} />
-              </label>
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Cliente</span>
                   <Select
                     value={selectedClientId}
@@ -437,9 +393,9 @@ export default function PlayersPage() {
                       setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
                     }}
                   />
-                </label>
+                </div>
 
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Sede</span>
                   <Select
                     value={selectedLocationId}
@@ -447,7 +403,7 @@ export default function PlayersPage() {
                     placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
                     onChange={setSelectedLocationId}
                   />
-                </label>
+                </div>
               </div>
 
               {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales. Crea un cliente antes de vincular agentes.</p> : null}
@@ -456,7 +412,7 @@ export default function PlayersPage() {
               ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Modelo</span>
                   <Select
                     value={businessModel}
@@ -466,18 +422,18 @@ export default function PlayersPage() {
                       setMode(value === "tv_publicidad" ? "tv_live" : "individual");
                     }}
                   />
-                </label>
+                </div>
 
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Modo</span>
                   <Select value={mode} options={modeOptions} onChange={setMode} />
-                </label>
+                </div>
               </div>
 
-              <label className="grid gap-1.5">
+              <div className="grid gap-1.5">
                 <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
                 <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
-              </label>
+              </div>
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
@@ -495,7 +451,7 @@ export default function PlayersPage() {
           <div className="w-full max-w-[520px] rounded-lg border border-slate-200 bg-white shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
               <div>
-                <h3 className="font-semibold text-slate-950">Actualizar detalle</h3>
+                <h3 className="font-semibold text-slate-950">Editar vinculo</h3>
                 <p className="mt-1 text-sm text-slate-500">Cambia cliente, sede, modelo y modo del agente.</p>
               </div>
               <button
@@ -510,7 +466,7 @@ export default function PlayersPage() {
 
             <div className="grid gap-3 px-5 py-4">
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Cliente</span>
                   <Select
                     value={selectedClientId}
@@ -521,9 +477,9 @@ export default function PlayersPage() {
                       setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
                     }}
                   />
-                </label>
+                </div>
 
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Sede</span>
                   <Select
                     value={selectedLocationId}
@@ -531,7 +487,7 @@ export default function PlayersPage() {
                     placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
                     onChange={setSelectedLocationId}
                   />
-                </label>
+                </div>
               </div>
 
               {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales disponibles.</p> : null}
@@ -540,7 +496,7 @@ export default function PlayersPage() {
               ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Modelo</span>
                   <Select
                     value={businessModel}
@@ -550,12 +506,12 @@ export default function PlayersPage() {
                       setMode(value === "tv_publicidad" ? "tv_live" : "individual");
                     }}
                   />
-                </label>
+                </div>
 
-                <label className="grid gap-1.5">
+                <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Modo</span>
                   <Select value={mode} options={modeOptions} onChange={setMode} />
-                </label>
+                </div>
               </div>
 
               <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
@@ -605,33 +561,13 @@ export default function PlayersPage() {
         </div>
       ) : null}
 
-      <Card className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-4">
-          <div>
-            <h3 className="font-semibold text-slate-950">Agentes registrados</h3>
-            <p className="mt-1 max-w-3xl text-sm text-slate-500">
-              Un agente es el software instalado en el Android Box que reporta pantallas y reproduce contenido.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button onClick={() => refreshDevices()}>
-              <MaterialIcon className="text-base">refresh</MaterialIcon>
-              Actualizar
-            </Button>
-            <Button variant="primary" disabled={isCatalogLoading || !clients.length} onClick={() => openLinkDialog()}>
-              <MaterialIcon className="text-base">link</MaterialIcon>
-              Vincular agente
-            </Button>
-          </div>
-        </div>
-
-        <div className="p-4">
-          <div className="mb-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 md:grid-cols-3">
-            <label className="grid gap-1.5">
+      <div className="grid gap-4">
+          <div className="mb-4 grid gap-3 rounded-xl border border-slate-300 bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.08)] md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px_auto] xl:items-end">
+            <div className="grid gap-1.5">
               <span className="text-xs font-semibold text-slate-600">Buscar</span>
               <Input placeholder="Nombre, codigo, cliente o sede" value={agentSearch} onChange={(event) => setAgentSearch(event.target.value)} />
-            </label>
-            <label className="grid gap-1.5">
+            </div>
+            <div className="grid gap-1.5">
               <span className="text-xs font-semibold text-slate-600">Cliente</span>
               <Select
                 value={selectedFilterClientId}
@@ -641,11 +577,21 @@ export default function PlayersPage() {
                   setSelectedFilterLocationId("all");
                 }}
               />
-            </label>
-            <label className="grid gap-1.5">
+            </div>
+            <div className="grid gap-1.5">
               <span className="text-xs font-semibold text-slate-600">Sede</span>
               <Select value={selectedFilterLocationId} options={filterLocationOptions} onChange={setSelectedFilterLocationId} />
-            </label>
+            </div>
+            <div className="flex flex-wrap gap-2 xl:justify-end">
+              <Button onClick={() => refreshDevices()}>
+                <MaterialIcon className="text-base">refresh</MaterialIcon>
+                Actualizar
+              </Button>
+              <Button variant="primary" disabled={isCatalogLoading || !clients.length} onClick={() => openLinkDialog()}>
+                <MaterialIcon className="text-base">link</MaterialIcon>
+                Vincular agente
+              </Button>
+            </div>
           </div>
 
           <div className="mb-4 flex flex-wrap gap-2">
@@ -682,10 +628,8 @@ export default function PlayersPage() {
               <p className="mt-1 text-sm text-slate-500">Cambia el filtro para ver otros estados.</p>
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
               {visibleDevices.map((device) => {
-                const isSelected = selectedDeviceId === device.device_id;
-                const detailScreens = isSelected ? selectedDevice?.screens || [] : [];
                 const online = isOnline(device.last_seen_at);
                 const clientName = device.client_id ? clientById.get(device.client_id)?.name || "Cliente no encontrado" : "Sin cliente asignado";
                 const locationName = device.location_id ? locationById.get(device.location_id)?.name || "Sede no encontrada" : "Sin sede asignada";
@@ -693,100 +637,58 @@ export default function PlayersPage() {
                 return (
                   <article
                     key={device.id}
-                    className={`flex min-h-[320px] flex-col gap-5 rounded-2xl border border-slate-200 bg-[#F8F9FA] p-5 shadow-[0_10px_24px_rgba(15,23,42,0.06)] transition hover:-translate-y-0.5 hover:shadow-xl ${
-                      isSelected ? selectedStateCardStyles[device.state] : stateCardStyles[device.state]
+                    className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
+                      stateCardStyles[device.state]
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex min-w-0 items-start gap-4">
-                        <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
-                          <img className="h-12 w-12 object-contain" src="/computadora.webp" alt="" />
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
+                          <img className="h-7 w-7 object-contain" src="/computadora.webp" alt="" />
                         </div>
                         <div className="min-w-0">
-                          <h4 className="truncate text-2xl font-bold text-slate-800">{device.enrollment_code || "Sin codigo"}</h4>
-                          <div className="mt-1 flex min-w-0 items-center gap-2">
-                            <p className="truncate font-mono text-xs text-slate-500">{device.device_id}</p>
+                          <h4 className="truncate text-lg font-extrabold text-slate-800">{device.enrollment_code || "Sin codigo"}</h4>
+                          <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                            <p className="truncate font-mono text-[11px] text-slate-500">{device.device_id}</p>
                             <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => void navigator.clipboard?.writeText(device.device_id)}>
-                              <Copy className="h-3.5 w-3.5" />
+                              <Copy className="h-3 w-3" />
                             </button>
                           </div>
                         </div>
                       </div>
-                      <div className="grid shrink-0 justify-items-end gap-2 text-right">
-                        <span className="text-xs font-semibold text-slate-500">{formatDate(device.last_seen_at)}</span>
-                        <div className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">
-                          <span className={`h-2.5 w-2.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
+                      <div className="grid shrink-0 justify-items-end gap-1 text-right">
+                        <StatusBadge tone={stateTones[device.state]}>{stateLabels[device.state]}</StatusBadge>
+                        <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+                          <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
                           {online ? "Online" : "Offline"}
                         </div>
-                        <StatusBadge tone={stateTones[device.state]}>{stateLabels[device.state]}</StatusBadge>
+                        <span className="text-[10px] font-medium text-slate-400">{formatDate(device.last_seen_at)}</span>
                       </div>
                     </div>
 
                     {device.state !== "provisioning" ? (
-                      <div className="grid gap-2.5">
-                        <div className="rounded-xl border border-blue-100 bg-blue-50 px-3 py-2 text-xs font-extrabold uppercase tracking-[0.12em] text-blue-700">
-                          Cliente → Sede → Agente
+                      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+                        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
+                          <Building2 className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{clientName}</span>
                         </div>
-                        <div className="grid grid-cols-2 gap-2.5">
-                        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-                          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
-                            <Building2 className="h-3.5 w-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Cliente</p>
-                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{clientName}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-                          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600">
-                            <MapPin className="h-3.5 w-3.5" />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Sede</p>
-                            <p className="mt-0.5 truncate text-sm font-bold text-slate-800">{locationName}</p>
-                          </div>
-                        </div>
+                        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{locationName}</span>
                         </div>
                       </div>
                     ) : null}
 
-                    {device.state === "provisioning" ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-bold text-amber-700">Sin vincular</p> : null}
+                    {device.state === "provisioning" ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">Sin vincular</p> : null}
 
 
-                    <div className="mt-auto flex flex-col gap-4">
-                      {isSelected && device.state !== "provisioning" ? (
-                        <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-                          <div className="mb-2 flex items-center justify-between gap-2">
-                            <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">Pantallas</p>
-                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-600">{detailScreens.length}</span>
-                          </div>
-                          {detailScreens.length ? (
-                            <div className="grid gap-1.5">
-                              {detailScreens.map((screen) => (
-                                <div key={screen.id} className="flex items-center justify-between gap-3 rounded-lg border border-slate-100 bg-slate-50 px-2.5 py-1.5">
-                                  <div className="flex items-center gap-2">
-                                    <Monitor className="h-3.5 w-3.5 text-slate-500" />
-                                    <span className="text-sm font-bold text-slate-800">{screen.output_name}</span>
-                                  </div>
-                                  <div className="flex flex-wrap items-center justify-end gap-2 text-xs font-bold text-slate-500">
-                                    <span>{screen.resolution}</span>
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-slate-500">Sin pantallas detectadas.</p>
-                          )}
-                        </div>
-                      ) : null}
-
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <AgentActionButton
-                          icon={isSelected && device.state !== "provisioning" ? PencilLine : Eye}
-                          onClick={() => (isSelected && device.state !== "provisioning" ? openEditDialog(device) : selectDevice(device.device_id))}
-                        >
-                          {isSelected && device.state !== "provisioning" ? "Actualizar detalle" : "Ver detalle"}
-                        </AgentActionButton>
+                    <div className="mt-auto flex flex-col gap-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        {device.state !== "provisioning" ? (
+                          <AgentActionButton icon={PencilLine} onClick={() => openEditDialog(device)}>
+                            Editar vinculo
+                          </AgentActionButton>
+                        ) : <span />}
                         <div className="flex flex-wrap gap-2">
                           {device.state === "provisioning" ? (
                             <AgentActionButton variant="primary" icon={Link2} onClick={() => openLinkDialog(device)}>
@@ -795,15 +697,14 @@ export default function PlayersPage() {
                           ) : null}
                           {device.state === "identify_screens" ? (
                             <>
-                              <AgentActionButton icon={Monitor} onClick={() => navigate("/admin/screens")}>
+                              <AgentActionButton icon={Monitor} onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
                                 Ver pantallas
                               </AgentActionButton>
                               <AgentActionButton
                                 variant="primary"
                                 icon={CheckCircle2}
                                 onClick={() => {
-                                  setSelectedDeviceId(device.device_id);
-                                  void updateDeviceState(device.device_id, "ready").then((updated) => updated && refreshDevices(updated.device_id));
+                                  void updateDeviceState(device.device_id, "ready").then((updated) => updated && refreshDevices());
                                 }}
                               >
                                 Confirmar pantallas
@@ -812,7 +713,7 @@ export default function PlayersPage() {
                           ) : null}
                           {device.state === "ready" ? (
                             <>
-                              <AgentActionButton icon={Monitor} onClick={() => navigate("/admin/screens")}>
+                              <AgentActionButton icon={Monitor} onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
                                 Ver pantallas
                               </AgentActionButton>
                               <AgentActionButton variant="primary" icon={Tv} onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(device.device_id)}`)}>
@@ -821,8 +722,7 @@ export default function PlayersPage() {
                               <AgentActionButton
                                 icon={RotateCcw}
                                 onClick={() => {
-                                  setSelectedDeviceId(device.device_id);
-                                  void updateDeviceState(device.device_id, "identify_screens").then((updated) => updated && refreshDevices(updated.device_id));
+                                  void updateDeviceState(device.device_id, "identify_screens").then((updated) => updated && refreshDevices());
                                 }}
                               >
                                 Revisar HDMI
@@ -850,8 +750,7 @@ export default function PlayersPage() {
               })}
             </div>
           )}
-        </div>
-      </Card>
+      </div>
 
     </section>
   );
