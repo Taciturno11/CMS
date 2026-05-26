@@ -34,6 +34,7 @@ export function NavItem({ icon, label, active = false, collapsed = false, onClic
 export function StatusBadge({ children, tone = "neutral" }) {
   const tones = {
     neutral: "bg-slate-100 text-slate-600",
+    sky: "bg-sky-100 text-sky-700",
     success: "bg-emerald-100 text-emerald-700",
     warning: "bg-amber-100 text-amber-700",
     dark: "bg-slate-950 text-white",

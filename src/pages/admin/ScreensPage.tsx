@@ -1,7 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
+import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
@@ -133,15 +132,6 @@ export default function ScreensPage() {
     };
   }, [filteredGroups]);
 
-  const screensByClient = useMemo(() => {
-    const byClient = new Map<string, number>();
-    for (const group of filteredGroups) {
-      const label = group.clientName || "Sin cliente";
-      byClient.set(label, (byClient.get(label) ?? 0) + group.screenCount);
-    }
-    return Array.from(byClient, ([name, screens]) => ({ name, screens }));
-  }, [filteredGroups]);
-
   return (
     <section className="grid gap-5">
       {error ? <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</p> : null}
@@ -156,12 +146,6 @@ export default function ScreensPage() {
       </div>
 
       <Card>
-        <div className="mb-4">
-          <h2 className="text-lg font-semibold tracking-tight text-slate-950">Pantallas detectadas por agentes</h2>
-          <p className="mt-1 text-sm text-slate-500">
-            Estas pantallas corresponden a salidas HDMI detectadas automaticamente por cada agente. Flujo: Cliente - Sede - Agente - HDMI.
-          </p>
-        </div>
         {selectedDeviceId !== "all" ? (
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-100 bg-blue-50 px-3 py-2">
             <div>
@@ -211,15 +195,8 @@ export default function ScreensPage() {
         </div>
       </Card>
 
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
+      <section className="grid gap-5">
         <div className="rounded-lg border border-slate-200 bg-white shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Pantallas detectadas</p>
-              <h2 className="mt-1 text-lg font-semibold tracking-tight text-slate-950">Relacion Cliente - Sede - Agente - HDMI</h2>
-            </div>
-          </div>
-
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] text-left">
               <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
@@ -242,15 +219,12 @@ export default function ScreensPage() {
                     <tr key={group.deviceId} className="hover:bg-sky-50/50">
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-950">{group.clientName || "Sin cliente asignado"}</p>
-                        {group.clientId ? <p className="mt-1 text-xs text-slate-500">{group.clientId}</p> : null}
                       </td>
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-800">{group.locationName || "Sin sede asignada"}</p>
-                        {group.locationId ? <p className="mt-1 text-xs text-slate-500">{group.locationId}</p> : null}
                       </td>
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-950">{group.deviceName}</p>
-                        <p className="mt-1 break-all font-mono text-xs text-slate-500">{group.deviceId}</p>
                       </td>
                       <td className="px-5 py-4">
                         <StatusBadge tone={stateTones[group.deviceState]}>{stateLabels[group.deviceState]}</StatusBadge>
@@ -275,7 +249,7 @@ export default function ScreensPage() {
                           className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
                           type="button"
                           title={`Gestionar contenido de ${group.deviceName}`}
-                          onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(group.deviceId)}`)}
+                          onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(group.deviceId)}?from=screens`)}
                         >
                           <MaterialIcon className="text-base">tv</MaterialIcon>
                           Gestionar contenido
@@ -289,26 +263,6 @@ export default function ScreensPage() {
           </div>
         </div>
 
-        <ChartCard title="Pantallas por cliente" description="Distribucion real de pantallas HDMI detectadas.">
-          {screensByClient.some((item) => item.screens > 0) ? (
-            <ResponsiveContainer width="100%" height="100%" debounce={180}>
-              <BarChart data={screensByClient}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
-                <Tooltip />
-                <Bar dataKey="screens" fill="#38bdf8" radius={[8, 8, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : (
-            <div className="grid h-full place-items-center rounded-lg border border-dashed border-slate-200 bg-slate-50 text-center">
-              <div>
-                <MaterialIcon className="text-3xl text-slate-400">connected_tv</MaterialIcon>
-                <p className="mt-2 text-sm font-semibold text-slate-700">Aun no hay pantallas detectadas.</p>
-              </div>
-            </div>
-          )}
-        </ChartCard>
       </section>
     </section>
   );

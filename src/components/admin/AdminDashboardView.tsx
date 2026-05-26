@@ -1,4 +1,4 @@
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { useNavigate } from "react-router-dom";
 import type { AdminDashboardData, DashboardChartItem } from "../../features/admin/useAdminDashboardData";
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "./adminShared";
@@ -25,6 +25,30 @@ function hasChartData(items: DashboardChartItem[]) {
   return items.some((item) => item.value > 0);
 }
 
+function splitChartLabel(value: string) {
+  const parts = value.trim().split(/\s+/);
+  if (parts.length < 2) {
+    return [value.length > 12 ? `${value.slice(0, 12)}...` : value];
+  }
+
+  const firstLine = parts[0];
+  const secondLine = parts.slice(1).join(" ");
+  return [firstLine, secondLine].map((part) => (part.length > 12 ? `${part.slice(0, 12)}...` : part));
+}
+
+function ClientAxisTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value: string } }) {
+  const lines = splitChartLabel(payload?.value || "");
+  return (
+    <text x={x} y={y + 12} textAnchor="middle" fill="#64748b" fontSize={11}>
+      {lines.map((line, index) => (
+        <tspan key={`${line}-${index}`} x={x} dy={index === 0 ? 0 : 12}>
+          {line}
+        </tspan>
+      ))}
+    </text>
+  );
+}
+
 export default function AdminDashboardView({ data, error, isLoading, onRefresh }: AdminDashboardViewProps) {
   const navigate = useNavigate();
   const { totals } = data;
@@ -49,16 +73,34 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
         <StatsCard label="Alertas" value={totals.alerts} supporting={`${totals.offlineAgents} agentes offline`} icon="warning" tone="amber" />
       </div>
 
-      <section className="grid gap-4 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <ChartCard title="Agentes por estado" description="Distribucion real segun estado operativo actual.">
-          {hasChartData(data.agentStateData) ? (
+      <section className="grid gap-4 xl:grid-cols-3">
+        <ChartCard title="Entidades operativas" description="Resumen real de clientes, sedes, usuarios, agentes y media.">
+          {hasChartData(data.entityData) ? (
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
-              <BarChart data={data.agentStateData}>
+              <BarChart data={data.entityData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                 <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#2563eb" radius={[8, 8, 0, 0]} />
+                <YAxis allowDecimals={false} hide width={0} />
+                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
+                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          ) : (
+            <EmptyChart message="Aun no hay datos operativos." />
+          )}
+        </ChartCard>
+
+        <ChartCard title="Agentes por cliente" description="Distribucion real de agentes registrados por cuenta.">
+          {hasChartData(data.agentsByClientData) ? (
+            <ResponsiveContainer width="100%" height="100%" debounce={180}>
+              <BarChart data={data.agentsByClientData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} height={42} tick={<ClientAxisTick />} />
+                <YAxis allowDecimals={false} hide width={0} />
+                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
+                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -66,19 +108,20 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
           )}
         </ChartCard>
 
-        <ChartCard title="Entidades operativas" description="Resumen real de clientes, sedes, usuarios, agentes y media.">
-          {hasChartData(data.entityData) ? (
+        <ChartCard title="Agentes por estado" description="Distribucion real segun estado operativo actual.">
+          {hasChartData(data.agentStateData) ? (
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
-              <BarChart data={data.entityData}>
+              <BarChart data={data.agentStateData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                 <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
-                <YAxis allowDecimals={false} tickLine={false} axisLine={false} fontSize={12} />
-                <Tooltip />
-                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]} />
+                <YAxis allowDecimals={false} hide width={0} />
+                <Bar dataKey="value" fill="#2563eb" radius={[8, 8, 0, 0]}>
+                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : (
-            <EmptyChart message="Aun no hay datos operativos." />
+            <EmptyChart message="Aun no hay agentes registrados." />
           )}
         </ChartCard>
       </section>
@@ -114,7 +157,6 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
                     <tr key={client.id} className="hover:bg-sky-50/50">
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-950">{client.name}</p>
-                        <p className="mt-1 text-xs text-slate-500">{client.id}</p>
                       </td>
                       <td className="px-5 py-4">
                         <StatusBadge tone={client.status === "active" ? "success" : "neutral"}>{client.status === "active" ? "Activo" : "Inactivo"}</StatusBadge>
@@ -125,7 +167,6 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
                         <div className="flex items-center gap-2">
                           <span className={`h-2 w-2 rounded-full ${client.onlineAgents > 0 ? "bg-emerald-500" : "bg-slate-300"}`} />
                           <span className="text-sm font-medium text-slate-900">{client.onlineAgents}</span>
-                          {client.offlineAgents > 0 ? <span className="text-xs text-red-600">/{client.offlineAgents} offline</span> : null}
                         </div>
                       </td>
                       <td className="px-5 py-4 text-sm text-slate-500">{client.lastActivity}</td>

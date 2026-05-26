@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { PointerEvent } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Select from "../../components/ui/Select";
@@ -121,9 +121,40 @@ function snapScreenPosition(screen: DeviceScreen, screens: DeviceScreen[]) {
   }, candidates[0]);
 }
 
+function getBlockedStateCopy(device: DeviceDetail) {
+  if (device.state === "provisioning") {
+    return {
+      icon: "link",
+      title: "Falta vincular agente",
+      description: "Este agente todavia esta pendiente. Vinculalo a un cliente y una sede antes de gestionar contenido.",
+      badge: "Pendiente",
+      tone: "amber",
+    };
+  }
+
+  if (device.state === "ready" && device.screens.length === 0) {
+    return {
+      icon: "tv_off",
+      title: "Faltan pantallas detectadas",
+      description: "Este agente aparece como listo, pero no tiene salidas HDMI registradas. Actualiza el agente o espera el reporte de pantallas antes de gestionar contenido.",
+      badge: "Sin pantallas",
+      tone: "sky",
+    };
+  }
+
+  return {
+    icon: "settings_input_hdmi",
+    title: "Faltan confirmar pantallas",
+    description: "El agente esta detectando salidas HDMI. Revisa las pantallas detectadas y confirma el agente antes de gestionar contenido.",
+    badge: "Detectando",
+    tone: "sky",
+  };
+}
+
 export default function DeviceContentPage() {
   const navigate = useNavigate();
   const { deviceId = "" } = useParams();
+  const [searchParams] = useSearchParams();
   const boardRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
@@ -139,6 +170,9 @@ export default function DeviceContentPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   const decodedDeviceId = decodeURIComponent(deviceId);
+  const returnToScreens = searchParams.get("from") === "screens";
+  const returnPath = returnToScreens ? "/admin/screens" : "/admin/players";
+  const returnLabel = returnToScreens ? "Volver a pantallas" : "Volver a agentes";
   const bounds = useMemo(() => getBoardBounds(device?.screens || []), [device]);
   const contentTargets = useMemo(() => (device ? getContentTargetLabels(device) : []), [device]);
   async function refresh() {
@@ -456,25 +490,44 @@ export default function DeviceContentPage() {
     );
   }
 
+  if (device.state !== "ready" || device.screens.length === 0) {
+    const blockedState = getBlockedStateCopy(device);
+
+    return (
+      <section className="grid gap-5">
+        <Card className="border-dashed">
+          <div className="mx-auto grid max-w-xl justify-items-center text-center">
+            <div className={`grid h-14 w-14 place-items-center rounded-2xl ${blockedState.tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-700"}`}>
+              <MaterialIcon className="text-3xl">{blockedState.icon}</MaterialIcon>
+            </div>
+            <span className={`mt-4 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em] ${blockedState.tone === "amber" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
+              {blockedState.badge}
+            </span>
+            <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">{blockedState.title}</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-500">{blockedState.description}</p>
+            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">{device.enrollment_code || device.device_id}</p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2">
+              {device.state === "identify_screens" || device.screens.length === 0 ? (
+                <Button variant="primary" onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
+                  <MaterialIcon className="text-base">connected_tv</MaterialIcon>
+                  Ver pantallas
+                </Button>
+              ) : null}
+              <Button onClick={() => navigate(returnPath)}>
+                <MaterialIcon className="text-base">arrow_back</MaterialIcon>
+                {returnLabel}
+              </Button>
+            </div>
+          </div>
+        </Card>
+      </section>
+    );
+  }
+
   return (
     <section className="grid gap-5">
       <input ref={imageInputRef} className="hidden" type="file" accept="image/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
       <input ref={videoInputRef} className="hidden" type="file" accept="video/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
-
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <button className="mb-2 inline-flex items-center gap-1 text-sm font-semibold text-blue-700 hover:text-blue-800" type="button" onClick={() => navigate("/admin/players")}>
-            <MaterialIcon className="text-base">arrow_back</MaterialIcon>
-            Agentes
-          </button>
-          <h2 className="text-xl font-semibold tracking-tight text-slate-950">Gestionar contenido</h2>
-          <p className="mt-1 break-all text-sm text-slate-500">{device.enrollment_code} / {device.device_id}</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusBadge tone="success">Listo</StatusBadge>
-          <StatusBadge tone="neutral">{device.mode}</StatusBadge>
-        </div>
-      </div>
 
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
 

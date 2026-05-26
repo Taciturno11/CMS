@@ -1,5 +1,6 @@
 ﻿import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, RotateCcw, Trash2, Tv } from "lucide-react";
+import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, RotateCcw, Trash2 } from "lucide-react";
+import { memo, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
@@ -11,8 +12,10 @@ import { listClients, type Client } from "../../features/clients/clientApi";
 import { activateDeviceWithDetails, deleteDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
 import type { Device, DeviceState } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
+import { listDetectedScreens } from "../../features/screens/screenApi";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
+const AGENTS_REFRESH_INTERVAL_MS = 5000;
 
 const stateLabels: Record<DeviceState, string> = {
   provisioning: "Pendiente",
@@ -20,9 +23,9 @@ const stateLabels: Record<DeviceState, string> = {
   ready: "Listo",
 };
 
-const stateTones: Record<DeviceState, "neutral" | "success" | "warning" | "dark"> = {
+const stateTones: Record<DeviceState, "neutral" | "sky" | "success" | "warning" | "dark"> = {
   provisioning: "warning",
-  identify_screens: "neutral",
+  identify_screens: "sky",
   ready: "success",
 };
 
@@ -51,16 +54,46 @@ function isOnline(lastSeenAt: string | null) {
   return Date.now() - new Date(lastSeenAt).getTime() < 2 * 60 * 1000;
 }
 
+function deviceSignature(device: Device) {
+  return [
+    device.device_id,
+    device.enrollment_code,
+    device.state,
+    device.client_id,
+    device.location_id,
+    device.business_model,
+    device.mode,
+    device.last_seen_at,
+    device.updated_at,
+  ].join("|");
+}
+
+function deviceListSignature(devices: Device[]) {
+  return devices
+    .map(deviceSignature)
+    .sort()
+    .join(";");
+}
+
+function screenCountSignature(counts: Record<string, number>) {
+  return Object.entries(counts)
+    .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
+    .map(([deviceId, count]) => `${deviceId}:${count}`)
+    .join(";");
+}
+
 function AgentActionButton({
   children,
   icon: Icon,
   onClick,
   variant = "secondary",
+  disabled = false,
 }: {
   children: string;
   icon: LucideIcon;
   onClick: () => void;
   variant?: "primary" | "secondary";
+  disabled?: boolean;
 }) {
   const styles =
     variant === "primary"
@@ -68,16 +101,124 @@ function AgentActionButton({
       : "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]";
 
   return (
-    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition ${styles}`} type="button" onClick={onClick}>
+    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled}>
       <Icon className="h-3.5 w-3.5" />
       {children}
     </button>
   );
 }
 
+type AgentCardProps = {
+  device: Device;
+  online: boolean;
+  screenCount: number;
+  clientName: string;
+  locationName: string;
+  onCopy: (value: string) => void;
+  onLink: (device: Device) => void;
+  onConfirm: (deviceId: string) => void;
+  onViewScreens: (deviceId: string) => void;
+  onRefresh: () => void;
+};
+
+const AgentCard = memo(function AgentCard({ device, online, screenCount, clientName, locationName, onCopy, onLink, onConfirm, onViewScreens, onRefresh }: AgentCardProps) {
+  return (
+    <article
+      className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
+        stateCardStyles[device.state]
+      }`}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
+            <img className="h-7 w-7 object-contain" src="/computadora.webp" alt="" />
+          </div>
+          <div className="min-w-0">
+            <h4 className="truncate text-lg font-extrabold text-slate-800">{device.enrollment_code || "Sin codigo"}</h4>
+            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+              <p className="truncate font-mono text-[11px] text-slate-500">{device.device_id}</p>
+              <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => onCopy(device.device_id)}>
+                <Copy className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="grid shrink-0 justify-items-end gap-1 text-right">
+          <StatusBadge tone={stateTones[device.state]}>{stateLabels[device.state]}</StatusBadge>
+          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
+            <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
+            {online ? "Online" : "Offline"}
+          </div>
+          <span className="text-[10px] font-medium text-slate-400">{formatDate(device.last_seen_at)}</span>
+        </div>
+      </div>
+
+      {device.state !== "provisioning" ? (
+        <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
+            <Building2 className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{clientName}</span>
+          </div>
+          <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
+            <MapPin className="h-3.5 w-3.5 shrink-0" />
+            <span className="truncate">{locationName}</span>
+          </div>
+        </div>
+      ) : null}
+
+      {device.state === "provisioning" ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">Sin vincular</p> : null}
+      {device.state === "identify_screens" && screenCount === 0 ? <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700">Faltan pantallas detectadas</p> : null}
+
+      <div className="mt-auto flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {device.state === "provisioning" ? (
+            <>
+              <AgentActionButton variant="primary" icon={Link2} onClick={() => onLink(device)}>
+                Vincular
+              </AgentActionButton>
+              <AgentActionButton icon={Copy} onClick={() => onCopy(device.enrollment_code || device.device_id)}>
+                Copiar codigo
+              </AgentActionButton>
+            </>
+          ) : null}
+          {device.state === "identify_screens" ? (
+            <>
+              <AgentActionButton variant="primary" icon={CheckCircle2} onClick={() => onConfirm(device.device_id)} disabled={screenCount === 0}>
+                Confirmar
+              </AgentActionButton>
+              <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
+                Ver pantallas
+              </AgentActionButton>
+              <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
+                Actualizar
+              </AgentActionButton>
+            </>
+          ) : null}
+          {device.state === "ready" ? (
+            <>
+              <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
+                Ver pantallas
+              </AgentActionButton>
+              <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
+                Actualizar
+              </AgentActionButton>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </article>
+  );
+}, areAgentCardPropsEqual);
+
+function areAgentCardPropsEqual(previous: AgentCardProps, next: AgentCardProps) {
+  return previous.online === next.online && previous.screenCount === next.screenCount && previous.clientName === next.clientName && previous.locationName === next.locationName && deviceSignature(previous.device) === deviceSignature(next.device);
+}
+
 export default function PlayersPage() {
   const navigate = useNavigate();
+  const isAutoRefreshingRef = useRef(false);
   const [devices, setDevices] = useState<Device[]>([]);
+  const [screenCountsByDeviceId, setScreenCountsByDeviceId] = useState<Record<string, number>>({});
   const [clients, setClients] = useState<Client[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [enrollmentCode, setEnrollmentCode] = useState("");
@@ -176,11 +317,31 @@ export default function PlayersPage() {
         ]
       : [{ value: "tv_live", label: "TV live" }];
 
-  async function refreshDevices() {
-    setIsLoading(true);
-    const nextDevices = await listDevices();
-    setDevices(nextDevices);
-    setIsLoading(false);
+  function applyDevices(nextDevices: Device[]) {
+    setDevices((currentDevices) => {
+      if (deviceListSignature(currentDevices) === deviceListSignature(nextDevices)) return currentDevices;
+
+      const currentByDeviceId = new Map(currentDevices.map((device) => [device.device_id, device]));
+      return nextDevices.map((device) => {
+        const currentDevice = currentByDeviceId.get(device.device_id);
+        return currentDevice && deviceSignature(currentDevice) === deviceSignature(device) ? currentDevice : device;
+      });
+    });
+  }
+
+  async function refreshDevices({ silent = false }: { silent?: boolean } = {}) {
+    if (!silent) setIsLoading(true);
+    try {
+      const [nextDevices, screenGroups] = await Promise.all([listDevices(), listDetectedScreens()]);
+      applyDevices(nextDevices);
+      const nextScreenCounts = screenGroups.reduce<Record<string, number>>((result, group) => {
+        result[group.deviceId] = group.screenCount;
+        return result;
+      }, {});
+      setScreenCountsByDeviceId((currentCounts) => (screenCountSignature(currentCounts) === screenCountSignature(nextScreenCounts) ? currentCounts : nextScreenCounts));
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
   }
 
   async function refreshCatalogs() {
@@ -201,6 +362,19 @@ export default function PlayersPage() {
   useEffect(() => {
     void refreshDevices();
     void refreshCatalogs();
+  }, []);
+
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      if (document.hidden || isAutoRefreshingRef.current) return;
+
+      isAutoRefreshingRef.current = true;
+      void refreshDevices({ silent: true }).finally(() => {
+        isAutoRefreshingRef.current = false;
+      });
+    }, AGENTS_REFRESH_INTERVAL_MS);
+
+    return () => window.clearInterval(intervalId);
   }, []);
 
   useEffect(() => {
@@ -635,117 +809,21 @@ export default function PlayersPage() {
                 const locationName = device.location_id ? locationById.get(device.location_id)?.name || "Sede no encontrada" : "Sin sede asignada";
 
                 return (
-                  <article
+                  <AgentCard
                     key={device.id}
-                    className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
-                      stateCardStyles[device.state]
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-3">
-                        <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
-                          <img className="h-7 w-7 object-contain" src="/computadora.webp" alt="" />
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="truncate text-lg font-extrabold text-slate-800">{device.enrollment_code || "Sin codigo"}</h4>
-                          <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-                            <p className="truncate font-mono text-[11px] text-slate-500">{device.device_id}</p>
-                            <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => void navigator.clipboard?.writeText(device.device_id)}>
-                              <Copy className="h-3 w-3" />
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                      <div className="grid shrink-0 justify-items-end gap-1 text-right">
-                        <StatusBadge tone={stateTones[device.state]}>{stateLabels[device.state]}</StatusBadge>
-                        <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500">
-                          <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
-                          {online ? "Online" : "Offline"}
-                        </div>
-                        <span className="text-[10px] font-medium text-slate-400">{formatDate(device.last_seen_at)}</span>
-                      </div>
-                    </div>
-
-                    {device.state !== "provisioning" ? (
-                      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-                        <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
-                          <Building2 className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{clientName}</span>
-                        </div>
-                        <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
-                          <MapPin className="h-3.5 w-3.5 shrink-0" />
-                          <span className="truncate">{locationName}</span>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {device.state === "provisioning" ? <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">Sin vincular</p> : null}
-
-
-                    <div className="mt-auto flex flex-col gap-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        {device.state !== "provisioning" ? (
-                          <AgentActionButton icon={PencilLine} onClick={() => openEditDialog(device)}>
-                            Editar vinculo
-                          </AgentActionButton>
-                        ) : <span />}
-                        <div className="flex flex-wrap gap-2">
-                          {device.state === "provisioning" ? (
-                            <AgentActionButton variant="primary" icon={Link2} onClick={() => openLinkDialog(device)}>
-                              Vincular
-                            </AgentActionButton>
-                          ) : null}
-                          {device.state === "identify_screens" ? (
-                            <>
-                              <AgentActionButton icon={Monitor} onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
-                                Ver pantallas
-                              </AgentActionButton>
-                              <AgentActionButton
-                                variant="primary"
-                                icon={CheckCircle2}
-                                onClick={() => {
-                                  void updateDeviceState(device.device_id, "ready").then((updated) => updated && refreshDevices());
-                                }}
-                              >
-                                Confirmar pantallas
-                              </AgentActionButton>
-                            </>
-                          ) : null}
-                          {device.state === "ready" ? (
-                            <>
-                              <AgentActionButton icon={Monitor} onClick={() => navigate(`/admin/screens?deviceId=${encodeURIComponent(device.device_id)}`)}>
-                                Ver pantallas
-                              </AgentActionButton>
-                              <AgentActionButton variant="primary" icon={Tv} onClick={() => navigate(`/admin/screens/device/${encodeURIComponent(device.device_id)}`)}>
-                                Gestionar contenido
-                              </AgentActionButton>
-                              <AgentActionButton
-                                icon={RotateCcw}
-                                onClick={() => {
-                                  void updateDeviceState(device.device_id, "identify_screens").then((updated) => updated && refreshDevices());
-                                }}
-                              >
-                                Revisar HDMI
-                              </AgentActionButton>
-                              <AgentActionButton icon={Trash2} onClick={() => setDeviceToDelete(device)}>
-                                Eliminar
-                              </AgentActionButton>
-                            </>
-                          ) : null}
-                          {device.state !== "ready" && device.state !== "provisioning" ? (
-                            <AgentActionButton icon={Trash2} onClick={() => setDeviceToDelete(device)}>
-                              Eliminar
-                            </AgentActionButton>
-                          ) : null}
-                          {device.state === "provisioning" ? (
-                            <AgentActionButton icon={Trash2} onClick={() => setDeviceToDelete(device)}>
-                              Eliminar
-                            </AgentActionButton>
-                          ) : null}
-                        </div>
-                      </div>
-                    </div>
-                  </article>
+                    device={device}
+                    online={online}
+                    screenCount={screenCountsByDeviceId[device.device_id] ?? 0}
+                    clientName={clientName}
+                    locationName={locationName}
+                    onCopy={(value) => void navigator.clipboard?.writeText(value)}
+                    onLink={openLinkDialog}
+                    onConfirm={(deviceId) => {
+                      void updateDeviceState(deviceId, "ready").then((updated) => updated && refreshDevices());
+                    }}
+                    onViewScreens={(deviceId) => navigate(`/admin/screens?deviceId=${encodeURIComponent(deviceId)}`)}
+                    onRefresh={() => void refreshDevices()}
+                  />
                 );
               })}
             </div>

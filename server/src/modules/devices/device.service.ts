@@ -1,5 +1,5 @@
 import type { DeviceRepository } from "./device.repository";
-import type { DeviceConfigPayload, DeviceScreenInput, DeviceState, DeviceTvConfigRecord, TvOverlayPosition, TvOverlayVisibilityMode } from "./device.types";
+import type { DeviceConfigPayload, DeviceRecord, DeviceScreenInput, DeviceState, DeviceTvConfigRecord, TvOverlayPosition, TvOverlayVisibilityMode } from "./device.types";
 
 type CapabilitiesPayload = {
   device_id: string;
@@ -16,8 +16,8 @@ type StatusPayload = {
 
 type ActivateDevicePayload = {
   enrollmentCode: string;
-  clientId?: string;
-  locationId?: string;
+  clientId: string;
+  locationId: string;
   playerId?: string;
   businessModel?: string;
   mode?: string;
@@ -94,6 +94,13 @@ export class DeviceService {
 
     if (device.state === "ready") {
       const screens = await this.deviceRepository.listDeviceScreens(device.device_id);
+
+      if (!screens.length || !(await this.hasValidDevicePlacement(device))) {
+        return {
+          state: "identify_screens",
+        };
+      }
+
       const assignments = await this.deviceRepository.listDeviceContentAssignments(device.device_id);
       const assignmentByTarget = new Map(assignments.map((assignment) => [assignment.target_key, assignment]));
       const toContent = (targetKey: string) => {
@@ -248,6 +255,8 @@ export class DeviceService {
 
   async activateDevice(payload: unknown) {
     const activation = this.parseActivatePayload(payload);
+    await this.assertValidClientLocation(activation.clientId, activation.locationId, "Cliente o sede invalida.");
+
     const device = await this.deviceRepository.activateDevice(activation);
 
     if (!device) {
@@ -267,6 +276,22 @@ export class DeviceService {
       throw this.badRequest("state invalido.");
     }
 
+    const currentDevice = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!currentDevice) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (state === "ready") {
+      const readyError = "No se puede marcar como listo sin cliente, sede y pantallas detectadas.";
+      await this.assertValidDevicePlacement(currentDevice, readyError);
+
+      const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+      if (!screens.length) {
+        throw this.badRequest(readyError);
+      }
+    }
+
     const device = await this.deviceRepository.updateDeviceState(deviceId, state);
 
     if (!device) {
@@ -283,6 +308,18 @@ export class DeviceService {
 
   async updateDeviceDetails(deviceId: string, payload: unknown) {
     const details = this.parseUpdateDeviceDetailsPayload(payload);
+    const currentDevice = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!currentDevice) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (details.clientId !== undefined || details.locationId !== undefined) {
+      const nextClientId = details.clientId ?? currentDevice.client_id;
+      const nextLocationId = details.locationId ?? currentDevice.location_id;
+      await this.assertValidClientLocation(nextClientId, nextLocationId, "Cliente o sede invalida.");
+    }
+
     const device = await this.deviceRepository.updateDeviceDetails(deviceId, details);
 
     if (!device) {
@@ -382,6 +419,11 @@ export class DeviceService {
 
     const parsed = this.parseContentAssignmentsPayload(payload);
     const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+
+    if (!screens.length) {
+      throw this.badRequest("No se puede asignar contenido sin pantallas detectadas.");
+    }
+
     const validTargets = new Set<string>();
 
     if (device.mode === "individual") {
@@ -620,14 +662,17 @@ export class DeviceService {
       throw this.badRequest("enrollment_code debe ser string no vacio.");
     }
 
+    const clientId = this.parseRequiredString(body.client_id, "client_id debe ser string no vacio.");
+    const locationId = this.parseRequiredString(body.location_id, "location_id debe ser string no vacio.");
+
     return {
       enrollmentCode: body.enrollment_code.trim(),
-      clientId: typeof body.client_id === "string" ? body.client_id : undefined,
-      locationId: typeof body.location_id === "string" ? body.location_id : undefined,
-      playerId: typeof body.player_id === "string" ? body.player_id : undefined,
-      businessModel: typeof body.business_model === "string" ? body.business_model : undefined,
-      mode: typeof body.mode === "string" ? body.mode : undefined,
-      name: typeof body.name === "string" ? body.name : undefined,
+      clientId,
+      locationId,
+      playerId: this.parseOptionalString(body.player_id, "player_id debe ser string no vacio."),
+      businessModel: this.parseOptionalString(body.business_model, "business_model debe ser string no vacio."),
+      mode: this.parseOptionalString(body.mode, "mode debe ser string no vacio."),
+      name: this.parseOptionalString(body.name, "name debe ser string no vacio."),
     };
   }
 
@@ -663,8 +708,8 @@ export class DeviceService {
     }
 
     return {
-      clientId: typeof body.client_id === "string" ? body.client_id.trim() : undefined,
-      locationId: typeof body.location_id === "string" ? body.location_id.trim() : undefined,
+      clientId: this.parseOptionalString(body.client_id, "client_id debe ser string no vacio."),
+      locationId: this.parseOptionalString(body.location_id, "location_id debe ser string no vacio."),
       businessModel,
       mode,
     };
@@ -942,6 +987,56 @@ export class DeviceService {
   private parseAllowedPercent(value: unknown, fallback: 20 | 25): 20 | 25 {
     const numericValue = this.parsePositiveNumber(value, fallback);
     return numericValue === 20 || numericValue === 25 ? numericValue : fallback;
+  }
+
+  private parseRequiredString(value: unknown, message: string) {
+    if (typeof value !== "string" || !value.trim()) {
+      throw this.badRequest(message);
+    }
+
+    return value.trim();
+  }
+
+  private parseOptionalString(value: unknown, message: string) {
+    if (value === undefined) {
+      return undefined;
+    }
+
+    if (typeof value !== "string" || !value.trim()) {
+      throw this.badRequest(message);
+    }
+
+    return value.trim();
+  }
+
+  private async hasValidDevicePlacement(device: Pick<DeviceRecord, "client_id" | "location_id">) {
+    try {
+      await this.assertValidDevicePlacement(device, "Cliente o sede invalida.");
+      return true;
+    } catch (error) {
+      if (!(error instanceof Error) || (error as Error & { status?: number }).status !== 400) {
+        throw error;
+      }
+
+      return false;
+    }
+  }
+
+  private async assertValidDevicePlacement(device: Pick<DeviceRecord, "client_id" | "location_id">, message: string) {
+    await this.assertValidClientLocation(device.client_id, device.location_id, message);
+  }
+
+  private async assertValidClientLocation(clientId: string | null | undefined, locationId: string | null | undefined, message: string) {
+    if (!clientId || !locationId) {
+      throw this.badRequest(message);
+    }
+
+    const client = await this.deviceRepository.findClientById(clientId);
+    const location = await this.deviceRepository.findLocationById(locationId);
+
+    if (!client || !location || location.client_id !== clientId) {
+      throw this.badRequest(message);
+    }
   }
 
   private getSourceFromUrl(url: string) {

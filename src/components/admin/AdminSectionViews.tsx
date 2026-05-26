@@ -5,10 +5,10 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  LabelList,
   Pie,
   PieChart,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
@@ -70,12 +70,13 @@ export default function AdminSectionViews({
         </div>
         <ChartCard title="Pantallas por sede" description="Distribucion demo por local.">
           <ResponsiveContainer width="100%" height="100%" debounce={180}>
-            <BarChart data={adminMockData.locations}>
+            <BarChart data={adminMockData.locations} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} />
-              <Tooltip />
-              <Bar dataKey="screens" fill="#2563eb" radius={[8, 8, 0, 0]} />
+              <YAxis hide width={0} />
+              <Bar dataKey="screens" fill="#2563eb" radius={[8, 8, 0, 0]}>
+                <LabelList dataKey="screens" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -88,12 +89,13 @@ export default function AdminSectionViews({
       <section className="col-span-full grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <ChartCard title="Pantallas por cliente" description="Volumen instalado por cuenta.">
           <ResponsiveContainer width="100%" height="100%" debounce={180}>
-            <BarChart data={adminMockData.screensByClient}>
+            <BarChart data={adminMockData.screensByClient} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} />
-              <Tooltip />
-              <Bar dataKey="screens" fill="#38bdf8" radius={[8, 8, 0, 0]} />
+              <YAxis hide width={0} />
+              <Bar dataKey="screens" fill="#38bdf8" radius={[8, 8, 0, 0]}>
+                <LabelList dataKey="screens" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -164,7 +166,7 @@ export default function AdminSectionViews({
       <section className="col-span-full grid gap-5 xl:grid-cols-[minmax(0,1fr)_420px]">
         <ChartCard title="Campanas activas" description="Campanas publicadas por dia.">
           <ResponsiveContainer width="100%" height="100%" debounce={180}>
-            <AreaChart data={adminMockData.playbackTrend}>
+            <AreaChart data={adminMockData.playbackTrend} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
               <defs>
                 <linearGradient id="campaignsGradient" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
@@ -173,9 +175,10 @@ export default function AdminSectionViews({
               </defs>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
               <XAxis dataKey="day" tickLine={false} axisLine={false} fontSize={12} />
-              <YAxis tickLine={false} axisLine={false} fontSize={12} />
-              <Tooltip />
-              <Area type="monotone" dataKey="campaigns" stroke="#2563eb" fill="url(#campaignsGradient)" strokeWidth={3} />
+              <YAxis hide width={0} />
+              <Area type="monotone" dataKey="campaigns" stroke="#2563eb" fill="url(#campaignsGradient)" strokeWidth={3}>
+                <LabelList dataKey="campaigns" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+              </Area>
             </AreaChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -205,12 +208,11 @@ export default function AdminSectionViews({
         <ChartCard title="Tipo de incidencias" description="Mix demo de tickets abiertos.">
           <ResponsiveContainer width="100%" height="100%" debounce={180}>
             <PieChart>
-              <Pie data={adminMockData.issueMix} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={4}>
+              <Pie data={adminMockData.issueMix} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={4} label={({ value }) => value}>
                 {adminMockData.issueMix.map((entry, index) => (
                   <Cell key={entry.name} fill={CHART_COLORS[index % CHART_COLORS.length]} />
                 ))}
               </Pie>
-              <Tooltip />
             </PieChart>
           </ResponsiveContainer>
         </ChartCard>

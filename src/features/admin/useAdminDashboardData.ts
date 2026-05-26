@@ -58,6 +58,7 @@ export type AdminDashboardData = {
   totals: DashboardTotals;
   clientRows: DashboardClientRow[];
   agentStateData: DashboardChartItem[];
+  agentsByClientData: DashboardChartItem[];
   entityData: DashboardChartItem[];
   mediaTypeData: DashboardChartItem[];
   alerts: DashboardAlert[];
@@ -166,6 +167,16 @@ function buildActivity(devices: Device[]) {
     }));
 }
 
+function buildAgentsByClient(clients: Client[], devices: Device[]) {
+  const clientNames = new Map(clients.map((client) => [client.id, client.name]));
+  const byClient = new Map<string, number>();
+  for (const device of devices) {
+    const label = device.client_id ? clientNames.get(device.client_id) || device.client_id : "Sin cliente";
+    byClient.set(label, (byClient.get(label) ?? 0) + 1);
+  }
+  return Array.from(byClient, ([name, value]) => ({ name, value }));
+}
+
 function buildDashboardData(clients: Client[], locations: Location[], users: ManagedUser[], devices: Device[], media: MediaItem[]): AdminDashboardData {
   const onlineAgents = devices.filter((device) => isDeviceOnline(device.last_seen_at)).length;
   const provisioningAgents = countDevicesByState(devices, "provisioning");
@@ -199,6 +210,7 @@ function buildDashboardData(clients: Client[], locations: Location[], users: Man
       { name: "Detectando", value: identifyScreensAgents },
       { name: "Listos", value: readyAgents },
     ],
+    agentsByClientData: buildAgentsByClient(clients, devices),
     entityData: [
       { name: "Clientes", value: activeClients },
       { name: "Sedes", value: activeLocations },

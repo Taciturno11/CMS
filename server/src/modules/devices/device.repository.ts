@@ -121,6 +121,14 @@ export class DeviceRepository {
     return this.db<DeviceRecord>("devices").where({ enrollment_code: enrollmentCode }).first();
   }
 
+  async findClientById(clientId: string) {
+    return this.db<{ id: string }>("clients").where({ id: clientId }).first();
+  }
+
+  async findLocationById(locationId: string) {
+    return this.db<{ id: string; client_id: string }>("locations").where({ id: locationId }).first();
+  }
+
   async listDevices() {
     return this.db<DeviceRecord>("devices").orderBy("created_at", "desc");
   }
