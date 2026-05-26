@@ -6,8 +6,6 @@ export const ADMIN_SECTIONS = [
   { key: "pantallas", path: "/admin/screens", icon: "connected_tv", label: "Pantallas" },
   { key: "players", path: "/admin/players", icon: "deployed_code", label: "Agentes" },
   { key: "contenido", path: "/admin/content", icon: "perm_media", label: "Contenido" },
-  { key: "programacion", path: "/admin/scheduling", icon: "calendar_month", label: "Programacion" },
-  { key: "incidencias", path: "/admin/incidents", icon: "warning", label: "Incidencias" },
   { key: "configuracion", path: "/admin/settings", icon: "settings", label: "Configuracion" },
 ];
 
