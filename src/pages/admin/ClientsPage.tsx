@@ -3,6 +3,8 @@ import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
+import Modal from "../../components/ui/Modal";
+import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
 import { createClient, listClients, updateClient, type Client, type ClientStatus } from "../../features/clients/clientApi";
 
@@ -115,49 +117,57 @@ export default function ClientsPage() {
 
   return (
     <section className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Administracion</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950">Clientes</h2>
-          <p className="mt-1 text-sm text-slate-500">Cuentas comerciales reales registradas en PostgreSQL.</p>
-        </div>
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 shadow-sm">
+              <MaterialIcon>groups</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-slate-950">{totals.total}</p>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm">
+              <MaterialIcon>verified</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-emerald-700">{totals.active}</p>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Inactivos</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 bg-slate-100 text-slate-600 shadow-sm">
+              <MaterialIcon>pause_circle</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-slate-600">{totals.inactive}</p>
+          </div>
+        </Card>
+      </div>
+
+      <div className="flex justify-end">
         <Button variant="primary" onClick={openCreateForm}>
           <MaterialIcon className="text-base">add</MaterialIcon>
           Nuevo cliente
         </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
-          <p className="mt-2 text-3xl font-semibold text-slate-950">{totals.total}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
-          <p className="mt-2 text-3xl font-semibold text-emerald-700">{totals.active}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Inactivos</p>
-          <p className="mt-2 text-3xl font-semibold text-slate-600">{totals.inactive}</p>
-        </Card>
-      </div>
-
       {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
 
       {isFormOpen ? (
-        <Card>
+        <Modal
+          title={editingClient ? "Editar cliente" : "Crear cliente"}
+          description="Completa los datos comerciales del cliente."
+          onClose={() => setIsFormOpen(false)}
+        >
           <form className="grid gap-4" onSubmit={handleSubmit}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-semibold text-slate-950">{editingClient ? "Editar cliente" : "Crear cliente"}</h3>
-              <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
-                Cancelar
-              </Button>
-            </div>
             <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_180px]">
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Nombre</span>
-                <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Pollos Norte" />
+                <Input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="Chicken Brasa" />
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">RUC / taxId</span>
@@ -165,23 +175,26 @@ export default function ClientsPage() {
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
-                <select
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                <Select
                   value={form.status}
-                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as ClientStatus }))}
-                >
-                  <option value="active">Activo</option>
-                  <option value="inactive">Inactivo</option>
-                </select>
+                  options={[
+                    { label: "Activo", value: "active" },
+                    { label: "Inactivo", value: "inactive" },
+                  ]}
+                  onChange={(value) => setForm((current) => ({ ...current, status: value as ClientStatus }))}
+                />
               </label>
             </div>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
+                Cancelar
+              </Button>
               <Button disabled={isSubmitting} type="submit" variant="primary">
                 {isSubmitting ? "Guardando..." : editingClient ? "Guardar cambios" : "Crear cliente"}
               </Button>
             </div>
           </form>
-        </Card>
+        </Modal>
       ) : null}
 
       {isLoading ? (

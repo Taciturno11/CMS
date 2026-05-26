@@ -6,7 +6,7 @@ type TableProps = {
 
 export default function Table({ children }: TableProps) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
+    <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white shadow-lg shadow-slate-300/60">
       <table className="w-full min-w-[720px] text-left">{children}</table>
     </div>
   );

@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../../components/admin/adminShared";
+import Select from "../../../components/ui/Select";
 import { clientMockData } from "../../../data/mock/clientMockData";
 
 function clamp(value, min, max) {
@@ -311,18 +312,14 @@ export default function LocationScreenWorkspace() {
                       </div>
                       <p className="mt-1 text-xs text-slate-500">Asignado a: {item.target}</p>
                     </div>
-                    <select
-                      className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-blue-400"
+                    <Select
                       value={item.assignedScreenId}
-                      onChange={(event) => assignMedia(item.id, event.target.value)}
-                    >
-                      <option value="all">Toda la sede</option>
-                      {selectedLocation.layout.map((screen) => (
-                        <option key={screen.id} value={screen.id}>
-                          {screen.name}
-                        </option>
-                      ))}
-                    </select>
+                      options={[
+                        { label: "Toda la sede", value: "all" },
+                        ...selectedLocation.layout.map((screen) => ({ label: screen.name, value: screen.id })),
+                      ]}
+                      onChange={(value) => assignMedia(item.id, value)}
+                    />
                     <button className="rounded-md border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-50" type="button" onClick={() => removeMedia(item.id)}>
                       Quitar
                     </button>

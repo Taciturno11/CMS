@@ -20,3 +20,12 @@ export async function uploadMedia(file: File) {
   if (!response.ok) return null;
   return response.json() as Promise<MediaItem>;
 }
+
+export async function deleteMedia(filename: string) {
+  const response = await fetch(`/api/media/${encodeURIComponent(filename)}`, {
+    method: "DELETE",
+    headers: buildAuthHeaders(),
+  });
+
+  return response.ok;
+}

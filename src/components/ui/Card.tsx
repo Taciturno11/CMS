@@ -6,7 +6,7 @@ type CardProps = HTMLAttributes<HTMLElement> & {
 
 export default function Card({ children, className = "", ...props }: CardProps) {
   return (
-    <section className={`rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`} {...props}>
+    <section className={`rounded-lg border border-slate-300 bg-white p-4 shadow-lg shadow-slate-300/60 ${className}`} {...props}>
       {children}
     </section>
   );

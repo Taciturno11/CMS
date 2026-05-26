@@ -4,6 +4,8 @@ import { MaterialIcon, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
+import Modal from "../../components/ui/Modal";
+import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
 import { listClients, type Client } from "../../features/clients/clientApi";
 import { createUser, listUsers, updateUser, updateUserPassword, type ManagedUser } from "../../features/users/userApi";
@@ -191,49 +193,63 @@ export default function UsersPage() {
 
   return (
     <section className="grid gap-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-blue-600">Administracion</p>
-          <h2 className="mt-1 text-xl font-semibold tracking-tight text-slate-950">Usuarios</h2>
-          <p className="mt-1 text-sm text-slate-500">Personas con acceso real al CMS.</p>
-        </div>
+      <div className="grid gap-4 md:grid-cols-4">
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-blue-200 bg-blue-50 text-blue-700 shadow-sm">
+              <MaterialIcon>manage_accounts</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-slate-950">{totals.total}</p>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 shadow-sm">
+              <MaterialIcon>how_to_reg</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-emerald-700">{totals.active}</p>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Admins</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-sky-200 bg-sky-50 text-sky-700 shadow-sm">
+              <MaterialIcon>admin_panel_settings</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-blue-700">{totals.admins}</p>
+          </div>
+        </Card>
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Clientes</p>
+          <div className="mt-2 flex items-center gap-3">
+            <span className="grid h-11 w-11 place-items-center rounded-xl border border-slate-300 bg-slate-100 text-slate-600 shadow-sm">
+              <MaterialIcon>person</MaterialIcon>
+            </span>
+            <p className="text-3xl font-semibold text-slate-600">{totals.clientUsers}</p>
+          </div>
+        </Card>
+      </div>
+
+      <div className="flex justify-end">
         <Button variant="primary" onClick={openCreateForm}>
           <MaterialIcon className="text-base">person_add</MaterialIcon>
           Nuevo usuario
         </Button>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Total</p>
-          <p className="mt-2 text-3xl font-semibold text-slate-950">{totals.total}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Activos</p>
-          <p className="mt-2 text-3xl font-semibold text-emerald-700">{totals.active}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Admins</p>
-          <p className="mt-2 text-3xl font-semibold text-blue-700">{totals.admins}</p>
-        </Card>
-        <Card>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">Clientes</p>
-          <p className="mt-2 text-3xl font-semibold text-slate-600">{totals.clientUsers}</p>
-        </Card>
-      </div>
-
       {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
 
       {isFormOpen ? (
-        <Card>
+        <Modal
+          title={editingUser ? "Editar usuario" : "Crear usuario"}
+          description="Configura acceso, rol y cliente asociado."
+          maxWidth="max-w-4xl"
+          onClose={() => setIsFormOpen(false)}
+        >
           <form className="grid gap-4" onSubmit={handleSubmit}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="font-semibold text-slate-950">{editingUser ? "Editar usuario" : "Crear usuario"}</h3>
-              <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
-                Cancelar
-              </Button>
-            </div>
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Nombre</span>
@@ -251,75 +267,70 @@ export default function UsersPage() {
               ) : null}
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Rol</span>
-                <select
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                <Select
                   value={form.role}
-                  onChange={(event) => updateRole(event.target.value as AuthUserRole)}
-                >
-                  <option value="admin_unitek">admin_unitek</option>
-                  <option value="usuario_cliente">usuario_cliente</option>
-                </select>
+                  options={[
+                    { label: "admin_unitek", value: "admin_unitek" },
+                    { label: "usuario_cliente", value: "usuario_cliente" },
+                  ]}
+                  onChange={(value) => updateRole(value as AuthUserRole)}
+                />
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Cliente</span>
-                <select
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none disabled:bg-slate-50 disabled:text-slate-500"
+                <Select
                   disabled={form.role === "admin_unitek"}
                   value={form.role === "admin_unitek" ? "" : form.clientId}
-                  onChange={(event) => setForm((current) => ({ ...current, clientId: event.target.value }))}
-                >
-                  <option value="">Seleccionar cliente</option>
-                  {clients.map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name}
-                    </option>
-                  ))}
-                </select>
+                  options={[{ label: "Seleccionar cliente", value: "" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
+                  onChange={(value) => setForm((current) => ({ ...current, clientId: value }))}
+                />
               </label>
               <label className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
-                <select
-                  className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-blue-400 focus:ring-4 focus:ring-blue-500/10"
+                <Select
                   value={form.isActive ? "active" : "inactive"}
-                  onChange={(event) => setForm((current) => ({ ...current, isActive: event.target.value === "active" }))}
-                >
-                  <option value="active">Activo</option>
-                  <option value="inactive">Inactivo</option>
-                </select>
+                  options={[
+                    { label: "Activo", value: "active" },
+                    { label: "Inactivo", value: "inactive" },
+                  ]}
+                  onChange={(value) => setForm((current) => ({ ...current, isActive: value === "active" }))}
+                />
               </label>
             </div>
-            <div className="flex justify-end">
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+              <Button disabled={isSubmitting} onClick={() => setIsFormOpen(false)}>
+                Cancelar
+              </Button>
               <Button disabled={isSubmitting} type="submit" variant="primary">
                 {isSubmitting ? "Guardando..." : editingUser ? "Guardar cambios" : "Crear usuario"}
               </Button>
             </div>
           </form>
-        </Card>
+        </Modal>
       ) : null}
 
       {isPasswordFormOpen && passwordUser ? (
-        <Card>
+        <Modal
+          title="Cambiar password"
+          description={passwordUser.email}
+          maxWidth="max-w-xl"
+          onClose={() => setIsPasswordFormOpen(false)}
+        >
           <form className="grid gap-4" onSubmit={handlePasswordSubmit}>
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="font-semibold text-slate-950">Cambiar password</h3>
-                <p className="mt-1 text-sm text-slate-500">{passwordUser.email}</p>
-              </div>
+            <label className="grid max-w-lg gap-2">
+              <span className="text-sm font-medium text-slate-700">Nueva Contraseña</span>
+              <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="nueva contraseña" />
+            </label>
+            <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
               <Button disabled={isSubmitting} onClick={() => setIsPasswordFormOpen(false)}>
                 Cancelar
               </Button>
-            </div>
-            <label className="grid max-w-lg gap-2">
-              <span className="text-sm font-medium text-slate-700">Nueva password</span>
-              <Input type="password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="NuevaPasswordInicial" />
-            </label>
-            <div className="flex justify-end">
               <Button disabled={isSubmitting} type="submit" variant="primary">
-                {isSubmitting ? "Actualizando..." : "Actualizar password"}
+                {isSubmitting ? "Actualizando..." : "Actualizar contraseña"}
               </Button>
             </div>
           </form>
-        </Card>
+        </Modal>
       ) : null}
 
       {isLoading ? (
