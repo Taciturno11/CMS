@@ -23,7 +23,7 @@ export function createApiRouter(databaseService: DatabaseService): ApiRouterCont
 
   const configRepository = new ConfigRepository(serverEnv.configFile);
   const configService = new ConfigService(configRepository);
-  const mediaService = new MediaService(serverEnv.uploadsDir);
+  const mediaService = new MediaService(serverEnv.uploadsDir, databaseService.db);
 
   apiRouter.use("/health", createHealthRouter(databaseService));
   apiRouter.use("/auth", createAuthRouter(databaseService));

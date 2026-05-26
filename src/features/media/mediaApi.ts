@@ -27,5 +27,26 @@ export async function deleteMedia(filename: string) {
     headers: buildAuthHeaders(),
   });
 
-  return response.ok;
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    return {
+      ok: false as const,
+      status: response.status,
+      message:
+        payload && typeof payload.message === "string"
+          ? payload.message
+          : payload && typeof payload.error === "string"
+            ? payload.error
+            : "No se pudo eliminar el archivo.",
+      usageCount: payload && typeof payload.usageCount === "number" ? payload.usageCount : 0,
+    };
+  }
+
+  return {
+    ok: true as const,
+    status: response.status,
+    message: "Archivo eliminado.",
+    usageCount: 0,
+  };
 }

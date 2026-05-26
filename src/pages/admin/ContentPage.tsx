@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
@@ -95,9 +95,14 @@ export default function ContentPage() {
 
     setStatusMessage("");
     setError("");
-    const deleted = await deleteMedia(filename);
-    if (!deleted) {
-      setError("No se pudo eliminar el archivo.");
+    const result = await deleteMedia(filename);
+    if (!result.ok) {
+      if (result.status === 409 || result.usageCount > 0) {
+        setError("Este archivo esta asignado a una pantalla o agente. Retiralo de la gestion de contenido antes de eliminarlo.");
+        return;
+      }
+
+      setError(result.message || "No se pudo eliminar el archivo.");
       return;
     }
 
@@ -127,7 +132,7 @@ export default function ContentPage() {
 
             <div className="px-5 py-4">
               <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
-                Si este archivo está asignado a alguna pantalla, podría dejar de reproducirse hasta actualizar esa asignación.
+                Si este archivo esta asignado, no podra eliminarse hasta retirarlo de las pantallas.
               </p>
             </div>
 
@@ -144,7 +149,7 @@ export default function ContentPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight text-slate-950">Biblioteca multimedia</h2>
-          <p className="mt-1 text-sm text-slate-500">Sube imágenes o videos y asígnalos desde Pantallas &gt; Gestionar contenido.</p>
+          <p className="mt-1 text-sm text-slate-500">Sube imagenes o videos y asignalos desde Pantallas &gt; Gestionar contenido.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button onClick={() => navigate("/admin/screens")}>
@@ -279,3 +284,4 @@ export default function ContentPage() {
     </section>
   );
 }
+

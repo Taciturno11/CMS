@@ -4,6 +4,8 @@ import type { ErrorRequestHandler } from "express";
 type HttpError = Error & {
   status?: number;
   code?: string;
+  usageCount?: number;
+  usages?: Array<{ deviceId: string; screenId: string }>;
 };
 
 export const errorHandler: ErrorRequestHandler = (error: HttpError, _req, res, next) => {
@@ -22,5 +24,18 @@ export const errorHandler: ErrorRequestHandler = (error: HttpError, _req, res, n
     return;
   }
 
-  res.status(error.status ?? 400).json({ error: error.message ?? "Error inesperado." });
+  const payload: Record<string, unknown> = {
+    error: error.message ?? "Error inesperado.",
+  };
+
+  if (typeof error.usageCount === "number") {
+    payload.message = error.message;
+    payload.usageCount = error.usageCount;
+  }
+
+  if (error.usages) {
+    payload.usages = error.usages;
+  }
+
+  res.status(error.status ?? 400).json(payload);
 };
