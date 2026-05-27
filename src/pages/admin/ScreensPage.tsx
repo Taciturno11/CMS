@@ -4,9 +4,11 @@ import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adm
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import type { DeviceState } from "../../features/devices/types";
 import { listDetectedScreens, type DeviceScreensGroup } from "../../features/screens/screenApi";
+import { usePagination } from "../../hooks/usePagination";
 
 type ScreenStateFilter = "all" | DeviceState;
 type ScreenDetectionFilter = "all" | "detected" | "missing";
@@ -139,6 +141,14 @@ export default function ScreensPage() {
         .some((value) => String(value).toLowerCase().includes(normalizedSearch));
     });
   }, [groups, screenSearch, selectedClientId, selectedDetectionState, selectedDeviceId, selectedLocationId, selectedState]);
+  const screensPagination = usePagination(filteredGroups, [
+    screenSearch,
+    selectedClientId,
+    selectedDetectionState,
+    selectedDeviceId,
+    selectedLocationId,
+    selectedState,
+  ]);
 
   const selectedDevice = useMemo(() => {
     if (selectedDeviceId === "all") return null;
@@ -256,7 +266,7 @@ export default function ScreensPage() {
                 {!isLoading && filteredGroups.length === 0 ? (
                   <EmptyTable>{groups.length === 0 ? "Aun no hay agentes registrados." : "No hay agentes para los filtros seleccionados."}</EmptyTable>
                 ) : (
-                  filteredGroups.map((group) => (
+                  screensPagination.paginatedItems.map((group) => (
                     <tr key={group.deviceId} className="hover:bg-sky-50/50">
                       <td className="px-5 py-4">
                         <p className="font-semibold text-slate-950">{group.clientName || "Sin cliente asignado"}</p>
@@ -325,6 +335,14 @@ export default function ScreensPage() {
             </table>
           </div>
         </div>
+        <Pagination
+          page={screensPagination.page}
+          pageSize={screensPagination.pageSize}
+          totalItems={screensPagination.totalItems}
+          totalPages={screensPagination.totalPages}
+          itemLabel="agentes"
+          onPageChange={screensPagination.setPage}
+        />
 
       </section>
     </section>

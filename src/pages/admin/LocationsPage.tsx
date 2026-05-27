@@ -4,10 +4,13 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Modal from "../../components/ui/Modal";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
+import Toast from "../../components/ui/Toast";
 import { listClients, type Client } from "../../features/clients/clientApi";
 import { createLocation, listLocations, updateLocation, type Location, type LocationStatus } from "../../features/locations/locationApi";
+import { usePagination } from "../../hooks/usePagination";
 
 type LocationFormState = {
   clientId: string;
@@ -44,6 +47,7 @@ export default function LocationsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [isFeedbackLeaving, setIsFeedbackLeaving] = useState(false);
 
   const clientById = useMemo(() => new Map(clients.map((client) => [client.id, client])), [clients]);
   const totals = useMemo(() => {
@@ -61,6 +65,7 @@ export default function LocationsPage() {
       return matchesSearch && matchesClient && matchesStatus;
     });
   }, [clientById, clientFilter, locations, search, statusFilter]);
+  const locationsPagination = usePagination(filteredLocations, [search, clientFilter, statusFilter]);
 
   async function refreshData() {
     setIsLoading(true);
@@ -80,6 +85,28 @@ export default function LocationsPage() {
   useEffect(() => {
     void refreshData();
   }, []);
+
+  useEffect(() => {
+    if (!feedback) return;
+    setIsFeedbackLeaving(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsFeedbackLeaving(true);
+    }, 2800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [feedback]);
+
+  useEffect(() => {
+    if (!feedback || !isFeedbackLeaving) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setFeedback("");
+      setIsFeedbackLeaving(false);
+    }, 240);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [feedback, isFeedbackLeaving]);
 
   function openCreateForm() {
     setForm(emptyForm);
@@ -152,7 +179,15 @@ export default function LocationsPage() {
         <StatsCard label="Inactivas" value={totals.inactive} supporting="Locales pausados" icon="pause_circle" tone="amber" />
       </div>
 
-      {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
+      {feedback ? (
+        <Toast
+          message={feedback}
+          isLeaving={isFeedbackLeaving}
+          onClose={() => {
+            setIsFeedbackLeaving(true);
+          }}
+        />
+      ) : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
 
       {isFormOpen ? (
@@ -170,13 +205,11 @@ export default function LocationsPage() {
                   disabled={Boolean(editingLocation)}
                   searchable
                   value={form.clientId}
-                  options={[
-                    { label: "Seleccionar cliente", value: "" },
-                    ...clients.map((client) => ({
-                      label: client.name,
-                      value: client.id,
-                    })),
-                  ]}
+                  placeholder="Seleccionar cliente"
+                  options={clients.map((client) => ({
+                    label: client.name,
+                    value: client.id,
+                  }))}
                   onChange={(value) => setForm((current) => ({ ...current, clientId: value }))}
                 />
               </div>
@@ -276,7 +309,7 @@ export default function LocationsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredLocations.map((location) => (
+                locationsPagination.paginatedItems.map((location) => (
                   <tr key={location.id}>
                     <td className="px-4 py-3 font-semibold text-slate-950">{location.name}</td>
                     <td className="px-4 py-3 text-slate-600">{clientById.get(location.clientId)?.name ?? location.clientId}</td>
@@ -296,6 +329,14 @@ export default function LocationsPage() {
               )}
             </tbody>
           </Table>
+          <Pagination
+            page={locationsPagination.page}
+            pageSize={locationsPagination.pageSize}
+            totalItems={locationsPagination.totalItems}
+            totalPages={locationsPagination.totalPages}
+            itemLabel="sedes"
+            onPageChange={locationsPagination.setPage}
+          />
         </section>
       )}
     </section>

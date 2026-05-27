@@ -4,9 +4,11 @@ import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adm
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import { deleteMedia, listMedia, uploadMedia } from "../../features/media/mediaApi";
 import type { MediaItem } from "../../features/media/types";
+import { usePagination } from "../../hooks/usePagination";
 
 type MediaTypeFilter = "all" | "image" | "video";
 
@@ -69,6 +71,7 @@ export default function ContentPage() {
       return [item.name, getFilenameFromUrl(item.url)].some((value) => value.toLowerCase().includes(normalizedSearch));
     });
   }, [mediaItems, mediaSearch, mediaTypeFilter]);
+  const mediaPagination = usePagination(filteredMediaItems, [mediaSearch, mediaTypeFilter]);
 
   async function handleUpload(file: File | undefined) {
     if (!file) return;
@@ -230,7 +233,7 @@ export default function ContentPage() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {filteredMediaItems.map((item) => (
+              {mediaPagination.paginatedItems.map((item) => (
                 <article key={item.url} className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-md">
                   <div className="aspect-video overflow-hidden bg-slate-950">
                     {item.type === "image" ? (
@@ -279,6 +282,16 @@ export default function ContentPage() {
               ))}
             </div>
           )}
+        </div>
+        <div className="px-5 pb-5">
+          <Pagination
+            page={mediaPagination.page}
+            pageSize={mediaPagination.pageSize}
+            totalItems={mediaPagination.totalItems}
+            totalPages={mediaPagination.totalPages}
+            itemLabel="archivos"
+            onPageChange={mediaPagination.setPage}
+          />
         </div>
       </Card>
     </section>

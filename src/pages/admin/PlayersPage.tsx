@@ -7,12 +7,14 @@ import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adm
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import { listClients, type Client } from "../../features/clients/clientApi";
 import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
 import type { Device, DeviceState } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 import { listDetectedScreens } from "../../features/screens/screenApi";
+import { usePagination } from "../../hooks/usePagination";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 const AGENTS_REFRESH_INTERVAL_MS = 5000;
@@ -262,9 +264,6 @@ const AgentCard = memo(function AgentCard({
               <AgentActionButton variant="primary" icon={Link2} onClick={() => onLink(device)}>
                 Vincular
               </AgentActionButton>
-              <AgentActionButton icon={Copy} onClick={() => onCopy(device.enrollment_code || device.device_id)}>
-                Copiar codigo
-              </AgentActionButton>
               {device.client_id || device.location_id ? (
                 <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
                   Editar vinculo
@@ -416,6 +415,7 @@ export default function PlayersPage() {
         return new Date(second.updated_at).getTime() - new Date(first.updated_at).getTime();
       });
   }, [activeFilter, agentSearch, clientById, devices, locationById, selectedFilterClientId, selectedFilterLocationId]);
+  const devicesPagination = usePagination(visibleDevices, [activeFilter, agentSearch, selectedFilterClientId, selectedFilterLocationId]);
 
   const selectedClientLocations = useMemo(() => locations.filter((location) => location.clientId === selectedClientId), [locations, selectedClientId]);
   const clientOptions = useMemo(() => clients.map((client) => ({ value: client.id, label: client.name })), [clients]);
@@ -956,8 +956,9 @@ export default function PlayersPage() {
               <p className="mt-1 text-sm text-slate-500">Cambia el filtro para ver otros estados.</p>
             </div>
           ) : (
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {visibleDevices.map((device) => {
+            <>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                {devicesPagination.paginatedItems.map((device) => {
                 const online = isOnline(device.last_seen_at);
                 const clientName = device.client_id ? clientById.get(device.client_id)?.name || "Cliente no encontrado" : "Sin cliente asignado";
                 const locationName = device.location_id ? locationById.get(device.location_id)?.name || "Sede no encontrada" : "Sin sede asignada";
@@ -986,8 +987,17 @@ export default function PlayersPage() {
                     onRefresh={() => void refreshDevices()}
                   />
                 );
-              })}
-            </div>
+                })}
+              </div>
+              <Pagination
+                page={devicesPagination.page}
+                pageSize={devicesPagination.pageSize}
+                totalItems={devicesPagination.totalItems}
+                totalPages={devicesPagination.totalPages}
+                itemLabel="agentes"
+                onPageChange={devicesPagination.setPage}
+              />
+            </>
           )}
       </div>
 

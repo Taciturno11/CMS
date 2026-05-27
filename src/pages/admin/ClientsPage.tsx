@@ -4,9 +4,11 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Modal from "../../components/ui/Modal";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
 import { createClient, listClients, updateClient, type Client, type ClientStatus } from "../../features/clients/clientApi";
+import { usePagination } from "../../hooks/usePagination";
 
 type ClientFormState = {
   name: string;
@@ -52,6 +54,7 @@ export default function ClientsPage() {
       return matchesSearch && matchesStatus;
     });
   }, [clients, search, statusFilter]);
+  const clientsPagination = usePagination(filteredClients, [search, statusFilter]);
 
   async function refreshClients() {
     setIsLoading(true);
@@ -231,7 +234,7 @@ export default function ClientsPage() {
                   </td>
                 </tr>
               ) : (
-                filteredClients.map((client) => (
+                clientsPagination.paginatedItems.map((client) => (
                   <tr key={client.id}>
                     <td className="px-4 py-3 font-semibold text-slate-950">{client.name}</td>
                     <td className="px-4 py-3 text-slate-500">{client.taxId || "Sin dato"}</td>
@@ -250,6 +253,14 @@ export default function ClientsPage() {
               )}
             </tbody>
           </Table>
+          <Pagination
+            page={clientsPagination.page}
+            pageSize={clientsPagination.pageSize}
+            totalItems={clientsPagination.totalItems}
+            totalPages={clientsPagination.totalPages}
+            itemLabel="clientes"
+            onPageChange={clientsPagination.setPage}
+          />
         </section>
       )}
     </section>

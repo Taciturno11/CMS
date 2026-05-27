@@ -5,10 +5,12 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Modal from "../../components/ui/Modal";
+import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
 import { listClients, type Client } from "../../features/clients/clientApi";
 import { createUser, listUsers, updateUser, updateUserPassword, type ManagedUser } from "../../features/users/userApi";
+import { usePagination } from "../../hooks/usePagination";
 
 type UserFormState = {
   name: string;
@@ -72,6 +74,7 @@ export default function UsersPage() {
       return matchesSearch && matchesRole && matchesStatus && matchesTwoFactor;
     });
   }, [clientById, roleFilter, search, statusFilter, twoFactorFilter, users]);
+  const usersPagination = usePagination(filteredUsers, [search, roleFilter, statusFilter, twoFactorFilter]);
 
   async function refreshData() {
     setIsLoading(true);
@@ -390,7 +393,7 @@ export default function UsersPage() {
                   </td>
                 </tr>
               ) : (
-                filteredUsers.map((user) => (
+                usersPagination.paginatedItems.map((user) => (
                   <tr key={user.id}>
                     <td className="px-4 py-3">
                       <p className="font-semibold text-slate-950">{user.name}</p>
@@ -421,6 +424,14 @@ export default function UsersPage() {
               )}
             </tbody>
           </Table>
+          <Pagination
+            page={usersPagination.page}
+            pageSize={usersPagination.pageSize}
+            totalItems={usersPagination.totalItems}
+            totalPages={usersPagination.totalPages}
+            itemLabel="usuarios"
+            onPageChange={usersPagination.setPage}
+          />
         </section>
       )}
     </section>
