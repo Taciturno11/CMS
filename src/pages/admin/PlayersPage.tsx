@@ -9,13 +9,21 @@ import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Select from "../../components/ui/Select";
 import { listClients, type Client } from "../../features/clients/clientApi";
-import { activateDeviceWithDetails, deleteDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
+import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
 import type { Device, DeviceState } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 import { listDetectedScreens } from "../../features/screens/screenApi";
 
 type AgentFilter = "all" | DeviceState | "online" | "offline";
 const AGENTS_REFRESH_INTERVAL_MS = 5000;
+
+type AgentHardwareStats = {
+  detectedScreens: number;
+  missingScreens: number;
+  detectedCaptures: number;
+  missingCaptures: number;
+  configuredCaptureMissing: boolean;
+};
 
 const stateTones: Record<DeviceState, "neutral" | "sky" | "success" | "warning" | "dark"> = {
   provisioning: "warning",
@@ -97,6 +105,16 @@ function screenCountSignature(counts: Record<string, number>) {
     .join(";");
 }
 
+function hardwareStatsSignature(stats: Record<string, AgentHardwareStats>) {
+  return Object.entries(stats)
+    .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
+    .map(
+      ([deviceId, item]) =>
+        `${deviceId}:${item.detectedScreens}:${item.missingScreens}:${item.detectedCaptures}:${item.missingCaptures}:${item.configuredCaptureMissing ? 1 : 0}`,
+    )
+    .join(";");
+}
+
 function AgentActionButton({
   children,
   icon: Icon,
@@ -129,6 +147,10 @@ type AgentCardProps = {
   device: Device;
   online: boolean;
   screenCount?: number;
+  missingScreenCount: number;
+  detectedCaptureCount: number;
+  missingCaptureCount: number;
+  configuredCaptureMissing: boolean;
   hasScreenCountError: boolean;
   clientName: string;
   locationName: string;
@@ -141,7 +163,25 @@ type AgentCardProps = {
   onRefresh: () => void;
 };
 
-const AgentCard = memo(function AgentCard({ device, online, screenCount, hasScreenCountError, clientName, locationName, onCopy, onLink, onEdit, onConfirm, onViewScreens, onManageContent, onRefresh }: AgentCardProps) {
+const AgentCard = memo(function AgentCard({
+  device,
+  online,
+  screenCount,
+  missingScreenCount,
+  detectedCaptureCount,
+  missingCaptureCount,
+  configuredCaptureMissing,
+  hasScreenCountError,
+  clientName,
+  locationName,
+  onCopy,
+  onLink,
+  onEdit,
+  onConfirm,
+  onViewScreens,
+  onManageContent,
+  onRefresh,
+}: AgentCardProps) {
   const safeScreenCount = screenCount ?? 0;
   const canConfirmScreens = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount > 0;
   const canManageContent = device.state === "ready" && !hasScreenCountError && safeScreenCount > 0;
@@ -192,14 +232,27 @@ const AgentCard = memo(function AgentCard({ device, online, screenCount, hasScre
         </div>
       ) : null}
 
-      <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
         <div className="flex items-center justify-between gap-2">
-          <span className="font-bold text-slate-600">Pantallas</span>
-          <span className="font-extrabold text-slate-900">{hasScreenCountError ? "Sin verificar" : safeScreenCount}</span>
+          <span className="font-bold text-slate-600">Hardware reportado</span>
+          <span className="font-extrabold text-slate-900">{hasScreenCountError ? "Sin verificar" : `${safeScreenCount} pant.`}</span>
         </div>
+        {!hasScreenCountError ? (
+          <div className="grid gap-1 text-[11px] font-semibold text-slate-600">
+            <span className="text-emerald-700">{safeScreenCount} {safeScreenCount === 1 ? "pantalla detectada" : "pantallas detectadas"}</span>
+            {missingScreenCount > 0 ? <span className="text-amber-700">{missingScreenCount} {missingScreenCount === 1 ? "pantalla no detectada" : "pantallas no detectadas"}</span> : null}
+            <span className="text-emerald-700">{detectedCaptureCount} {detectedCaptureCount === 1 ? "capturadora detectada" : "capturadoras detectadas"}</span>
+            {missingCaptureCount > 0 ? <span className="text-amber-700">{missingCaptureCount === 1 ? "Capturadora no detectada" : `${missingCaptureCount} capturadoras no detectadas`}</span> : null}
+          </div>
+        ) : null}
         <p className={`font-semibold leading-5 ${hasScreenCountError || (device.state === "ready" && safeScreenCount === 0) ? "text-amber-700" : device.state === "ready" ? "text-emerald-700" : "text-slate-500"}`}>
           {stateMessage}
         </p>
+        {configuredCaptureMissing ? (
+          <p className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] font-bold leading-4 text-amber-800">
+            La capturadora configurada no fue detectada.
+          </p>
+        ) : null}
       </div>
 
       <div className="mt-auto flex flex-col gap-3">
@@ -269,6 +322,10 @@ function areAgentCardPropsEqual(previous: AgentCardProps, next: AgentCardProps) 
   return (
     previous.online === next.online &&
     previous.screenCount === next.screenCount &&
+    previous.missingScreenCount === next.missingScreenCount &&
+    previous.detectedCaptureCount === next.detectedCaptureCount &&
+    previous.missingCaptureCount === next.missingCaptureCount &&
+    previous.configuredCaptureMissing === next.configuredCaptureMissing &&
     previous.hasScreenCountError === next.hasScreenCountError &&
     previous.clientName === next.clientName &&
     previous.locationName === next.locationName &&
@@ -281,6 +338,7 @@ export default function PlayersPage() {
   const isAutoRefreshingRef = useRef(false);
   const [devices, setDevices] = useState<Device[]>([]);
   const [screenCountsByDeviceId, setScreenCountsByDeviceId] = useState<Record<string, number>>({});
+  const [hardwareStatsByDeviceId, setHardwareStatsByDeviceId] = useState<Record<string, AgentHardwareStats>>({});
   const [clients, setClients] = useState<Client[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [enrollmentCode, setEnrollmentCode] = useState("");
@@ -399,12 +457,34 @@ export default function PlayersPage() {
       const [devicesResult, screensResult] = await Promise.allSettled([listDevices(), listDetectedScreens()]);
 
       if (devicesResult.status === "fulfilled") {
-        applyDevices(devicesResult.value);
+        const nextDevices = devicesResult.value;
+        applyDevices(nextDevices);
+
+        const details = await Promise.all(nextDevices.map((device) => getDevice(device.device_id)));
+        const nextHardwareStats = details.reduce<Record<string, AgentHardwareStats>>((result, detail) => {
+          if (!detail) return result;
+
+          const detectedCaptures = detail.capture_devices.filter((captureDevice) => captureDevice.is_detected !== false);
+          const missingCaptures = detail.capture_devices.filter((captureDevice) => captureDevice.is_detected === false);
+          const inputSource = detail.tv_config?.input_source;
+
+          result[detail.device_id] = {
+            detectedScreens: detail.screens.filter((screen) => screen.is_detected !== false).length,
+            missingScreens: detail.screens.filter((screen) => screen.is_detected === false).length,
+            detectedCaptures: detectedCaptures.length,
+            missingCaptures: missingCaptures.length,
+            configuredCaptureMissing: Boolean(inputSource && detail.capture_devices.some((captureDevice) => captureDevice.capture_id === inputSource && captureDevice.is_detected === false)),
+          };
+
+          return result;
+        }, {});
+
+        setHardwareStatsByDeviceId((currentStats) => (hardwareStatsSignature(currentStats) === hardwareStatsSignature(nextHardwareStats) ? currentStats : nextHardwareStats));
       }
 
       if (screensResult.status === "fulfilled") {
         const nextScreenCounts = screensResult.value.reduce<Record<string, number>>((result, group) => {
-          result[group.deviceId] = group.screenCount;
+          result[group.deviceId] = group.detectedScreenCount ?? group.screens.filter((screen) => screen.isDetected !== false).length;
           return result;
         }, {});
         setScreenCountsByDeviceId((currentCounts) => (screenCountSignature(currentCounts) === screenCountSignature(nextScreenCounts) ? currentCounts : nextScreenCounts));
@@ -888,6 +968,10 @@ export default function PlayersPage() {
                     device={device}
                     online={online}
                     screenCount={screenCountsError ? undefined : screenCountsByDeviceId[device.device_id] ?? 0}
+                    missingScreenCount={hardwareStatsByDeviceId[device.device_id]?.missingScreens ?? 0}
+                    detectedCaptureCount={hardwareStatsByDeviceId[device.device_id]?.detectedCaptures ?? 0}
+                    missingCaptureCount={hardwareStatsByDeviceId[device.device_id]?.missingCaptures ?? 0}
+                    configuredCaptureMissing={hardwareStatsByDeviceId[device.device_id]?.configuredCaptureMissing ?? false}
                     hasScreenCountError={Boolean(screenCountsError)}
                     clientName={clientName}
                     locationName={locationName}

@@ -11,6 +11,22 @@ export type DeviceScreen = {
   y: number;
   rotation: number;
   is_confirmed: boolean;
+  is_detected: boolean;
+  last_reported_at: string | null;
+  missing_since: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeviceCaptureDevice = {
+  id: string;
+  device_id: string;
+  capture_id: string;
+  device_path: string | null;
+  name: string | null;
+  is_detected: boolean;
+  last_reported_at: string | null;
+  missing_since: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -71,6 +87,7 @@ export type Device = {
 
 export type DeviceDetail = Device & {
   screens: DeviceScreen[];
+  capture_devices: DeviceCaptureDevice[];
   content_assignments: DeviceContentAssignment[];
   tv_config?: DeviceTvConfig | null;
 };

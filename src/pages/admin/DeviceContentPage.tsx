@@ -63,7 +63,11 @@ function getContentTargetLabels(device: DeviceDetail) {
     return [{ key: "overlay", label: "Overlay" }];
   }
 
-  return device.screens.map((screen) => ({ key: screen.output_name, label: screen.output_name }));
+  return device.screens.filter((screen) => screen.is_detected !== false).map((screen) => ({ key: screen.output_name, label: screen.output_name }));
+}
+
+function getDetectedScreens(device: DeviceDetail) {
+  return device.screens.filter((screen) => screen.is_detected !== false);
 }
 
 function getBoardBounds(screens: DeviceScreen[]) {
@@ -103,6 +107,14 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
+function formatDate(value: string | null) {
+  if (!value) return "Sin registro";
+  return new Intl.DateTimeFormat("es-PE", {
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
 function snapScreenPosition(screen: DeviceScreen, screens: DeviceScreen[]) {
   const otherScreens = screens.filter((item) => item.output_name !== screen.output_name);
   if (!otherScreens.length) return { x: 0, y: 0 };
@@ -122,6 +134,8 @@ function snapScreenPosition(screen: DeviceScreen, screens: DeviceScreen[]) {
 }
 
 function getBlockedStateCopy(device: DeviceDetail) {
+  const detectedScreens = getDetectedScreens(device);
+
   if (device.state === "provisioning") {
     return {
       icon: "link",
@@ -132,7 +146,7 @@ function getBlockedStateCopy(device: DeviceDetail) {
     };
   }
 
-  if (device.state === "ready" && device.screens.length === 0) {
+  if (device.state === "ready" && detectedScreens.length === 0) {
     return {
       icon: "tv_off",
       title: "Inconsistencia detectada",
@@ -142,7 +156,7 @@ function getBlockedStateCopy(device: DeviceDetail) {
     };
   }
 
-  if (device.state === "identify_screens" && device.screens.length === 0) {
+  if (device.state === "identify_screens" && detectedScreens.length === 0) {
     return {
       icon: "settings_input_hdmi",
       title: "Esperando pantallas detectadas",
@@ -182,8 +196,19 @@ export default function DeviceContentPage() {
   const decodedDeviceId = decodeURIComponent(deviceId);
   const returnToScreens = searchParams.get("from") === "screens";
   const screensPath = `/admin/screens?deviceId=${encodeURIComponent(decodedDeviceId)}`;
-  const bounds = useMemo(() => getBoardBounds(device?.screens || []), [device]);
+  const detectedScreens = useMemo(() => (device ? getDetectedScreens(device) : []), [device]);
+  const missingScreens = useMemo(() => device?.screens.filter((screen) => screen.is_detected === false) ?? [], [device]);
+  const bounds = useMemo(() => getBoardBounds(detectedScreens), [detectedScreens]);
   const contentTargets = useMemo(() => (device ? getContentTargetLabels(device) : []), [device]);
+  const missingScreensWithContent = useMemo(() => {
+    if (!device) return [];
+    const assignedTargets = new Set(device.content_assignments.map((assignment) => assignment.target_key));
+    return missingScreens.filter((screen) => assignedTargets.has(screen.output_name));
+  }, [device, missingScreens]);
+  const configuredCapture = useMemo(() => {
+    if (!device?.tv_config?.input_source) return null;
+    return device.capture_devices.find((captureDevice) => captureDevice.capture_id === device.tv_config?.input_source) ?? null;
+  }, [device]);
   async function refresh() {
     if (!decodedDeviceId) return;
     setIsLoading(true);
@@ -255,15 +280,15 @@ export default function DeviceContentPage() {
 
   const layoutScreens = useMemo(() => {
     if (!device) return [];
-    return device.screens
+    return detectedScreens
       .map((screen) => ({
         ...screen,
         x: draftScreenLayout[screen.output_name]?.x ?? screen.x,
         y: draftScreenLayout[screen.output_name]?.y ?? screen.y,
       }))
       .sort((first, second) => first.y - second.y || first.x - second.x || first.output_name.localeCompare(second.output_name));
-  }, [device, draftScreenLayout]);
-  const draftWorkspace = useMemo(() => getWorkspaceSize(device?.screens || []), [device?.screens]);
+  }, [detectedScreens, device, draftScreenLayout]);
+  const draftWorkspace = useMemo(() => getWorkspaceSize(detectedScreens), [detectedScreens]);
 
   function getContentValue(targetKey: string) {
     return draftContentByTarget[targetKey] || "";
@@ -387,7 +412,7 @@ export default function DeviceContentPage() {
     const saved = await updateDeviceScreensLayout(
       device.device_id,
       (() => {
-        const nextScreens = device.screens.map((screen) => ({
+        const nextScreens = detectedScreens.map((screen) => ({
           output_name: screen.output_name,
           x: draftScreenLayout[screen.output_name]?.x ?? screen.x,
           y: draftScreenLayout[screen.output_name]?.y ?? screen.y,
@@ -455,7 +480,7 @@ export default function DeviceContentPage() {
       })
     : false;
   const hasScreenLayoutChanges = device
-    ? device.screens.some((screen) => {
+    ? detectedScreens.some((screen) => {
         const draft = draftScreenLayout[screen.output_name];
         return Boolean(draft && (draft.x !== screen.x || draft.y !== screen.y));
       })
@@ -499,7 +524,7 @@ export default function DeviceContentPage() {
     );
   }
 
-  if (device.state !== "ready" || device.screens.length === 0) {
+  if (device.state !== "ready" || detectedScreens.length === 0) {
     const blockedState = getBlockedStateCopy(device);
 
     return (
@@ -532,6 +557,44 @@ export default function DeviceContentPage() {
             </div>
           </div>
         </Card>
+        {device.screens.length || device.capture_devices.length ? (
+          <Card>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div>
+                <h3 className="font-semibold text-slate-950">Pantallas reportadas</h3>
+                <div className="mt-3 grid gap-2">
+                  {device.screens.map((screen) => (
+                    <div key={screen.id} className={`rounded-lg border px-3 py-2 text-sm ${screen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold">{screen.output_name}</span>
+                        <span className="text-xs font-extrabold uppercase tracking-wide">{screen.is_detected === false ? "No detectada recientemente" : "Detectada"}</span>
+                      </div>
+                      <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(screen.last_reported_at)}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-950">Capturadoras</h3>
+                <div className="mt-3 grid gap-2">
+                  {device.capture_devices.length ? (
+                    device.capture_devices.map((captureDevice) => (
+                      <div key={captureDevice.id} className={`rounded-lg border px-3 py-2 text-sm ${captureDevice.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-bold">{captureDevice.capture_id}</span>
+                          <span className="text-xs font-extrabold uppercase tracking-wide">{captureDevice.is_detected === false ? "Capturadora no detectada" : "Capturadora detectada"}</span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(captureDevice.last_reported_at)}</p>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm font-semibold text-slate-500">Sin capturadoras reportadas.</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </Card>
+        ) : null}
       </section>
     );
   }
@@ -542,6 +605,60 @@ export default function DeviceContentPage() {
       <input ref={videoInputRef} className="hidden" type="file" accept="video/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
 
       {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
+
+      <Card>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div>
+            <h3 className="font-semibold text-slate-950">Estado de pantallas</h3>
+            <p className="mt-1 text-sm text-slate-500">El Agent reporta salidas HDMI mediante capabilities.</p>
+            <div className="mt-3 grid gap-2">
+              {device.screens.map((screen) => (
+                <div key={screen.id} className={`rounded-lg border px-3 py-2 text-sm ${screen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold">
+                      {screen.output_name} · {screen.resolution}
+                    </span>
+                    <span className="text-xs font-extrabold uppercase tracking-wide">{screen.is_detected === false ? "No detectada recientemente" : "Detectada"}</span>
+                  </div>
+                  <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(screen.last_reported_at)}</p>
+                  {screen.is_detected === false ? <p className="mt-1 text-xs font-semibold">El Agent no reporto esta salida en el ultimo capabilities.</p> : null}
+                </div>
+              ))}
+              {missingScreensWithContent.length ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-800">
+                  Esta pantalla tiene contenido asignado, pero no fue reportada recientemente.
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-slate-950">Capturadoras</h3>
+            <p className="mt-1 text-sm text-slate-500">Entradas de video para TV + publicidad.</p>
+            <div className="mt-3 grid gap-2">
+              {device.capture_devices.length ? (
+                device.capture_devices.map((captureDevice) => (
+                  <div key={captureDevice.id} className={`rounded-lg border px-3 py-2 text-sm ${captureDevice.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold">{captureDevice.capture_id}</span>
+                      <span className="text-xs font-extrabold uppercase tracking-wide">{captureDevice.is_detected === false ? "Capturadora no detectada" : "Capturadora detectada"}</span>
+                    </div>
+                    <p className="mt-1 text-xs font-semibold opacity-80">
+                      {captureDevice.device_path || "Sin ruta"} {captureDevice.name ? `· ${captureDevice.name}` : ""}
+                    </p>
+                    <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(captureDevice.last_reported_at)}</p>
+                  </div>
+                ))
+              ) : (
+                <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm font-semibold text-slate-500">Sin capturadoras reportadas.</p>
+              )}
+              {configuredCapture && configuredCapture.is_detected === false ? (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-800">La capturadora configurada no fue detectada.</p>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      </Card>
 
       <div className="grid gap-5">
         <Card className="p-0">
@@ -674,7 +791,7 @@ export default function DeviceContentPage() {
                     maxHeight: "68vh",
                   }}
                 >
-                  {device.screens.map((screen) => {
+                  {detectedScreens.map((screen) => {
                     const left = ((screen.x - bounds.minX) / bounds.width) * 100;
                     const top = ((screen.y - bounds.minY) / bounds.height) * 100;
                     const width = (screen.width / bounds.width) * 100;

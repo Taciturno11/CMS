@@ -9,6 +9,7 @@ import type { DeviceState } from "../../features/devices/types";
 import { listDetectedScreens, type DeviceScreensGroup } from "../../features/screens/screenApi";
 
 type ScreenStateFilter = "all" | DeviceState;
+type ScreenDetectionFilter = "all" | "detected" | "missing";
 
 const stateTones: Record<DeviceState, "neutral" | "success" | "warning" | "dark"> = {
   provisioning: "warning",
@@ -37,6 +38,22 @@ function getScreenStateTone(state: DeviceState, screenCount: number) {
   return stateTones[state];
 }
 
+function getDetectionBadge(screen: { isDetected?: boolean; missingSince?: string | null }) {
+  if (screen.isDetected === false) {
+    return {
+      label: "No detectada recientemente",
+      className: "border-amber-200 bg-amber-50 text-amber-800",
+      title: "El Agent no reporto esta salida en el ultimo capabilities.",
+    };
+  }
+
+  return {
+    label: "Detectada",
+    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    title: "Salida reportada por el Agent.",
+  };
+}
+
 function EmptyTable({ children }: { children: string }) {
   return (
     <tr>
@@ -55,6 +72,7 @@ export default function ScreensPage() {
   const [selectedClientId, setSelectedClientId] = useState("all");
   const [selectedLocationId, setSelectedLocationId] = useState("all");
   const [selectedState, setSelectedState] = useState<ScreenStateFilter>("all");
+  const [selectedDetectionState, setSelectedDetectionState] = useState<ScreenDetectionFilter>("all");
   const [screenSearch, setScreenSearch] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -106,6 +124,8 @@ export default function ScreensPage() {
       if (selectedClientId !== "all" && group.clientId !== selectedClientId) return false;
       if (selectedLocationId !== "all" && group.locationId !== selectedLocationId) return false;
       if (selectedState !== "all" && group.deviceState !== selectedState) return false;
+      if (selectedDetectionState === "detected" && !group.screens.some((screen) => screen.isDetected !== false)) return false;
+      if (selectedDetectionState === "missing" && !group.screens.some((screen) => screen.isDetected === false)) return false;
       if (!normalizedSearch) return true;
 
       return [
@@ -118,7 +138,7 @@ export default function ScreensPage() {
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(normalizedSearch));
     });
-  }, [groups, screenSearch, selectedClientId, selectedDeviceId, selectedLocationId, selectedState]);
+  }, [groups, screenSearch, selectedClientId, selectedDetectionState, selectedDeviceId, selectedLocationId, selectedState]);
 
   const selectedDevice = useMemo(() => {
     if (selectedDeviceId === "all") return null;
@@ -128,13 +148,15 @@ export default function ScreensPage() {
   const totals = useMemo(() => {
     const ready = filteredGroups.filter((group) => group.deviceState === "ready").length;
     const identifying = filteredGroups.filter((group) => group.deviceState === "identify_screens").length;
-    const screensDetected = filteredGroups.reduce((sum, group) => sum + group.screenCount, 0);
-    const withoutScreens = filteredGroups.filter((group) => group.screenCount === 0).length;
+    const screensDetected = filteredGroups.reduce((sum, group) => sum + (group.detectedScreenCount ?? group.screens.filter((screen) => screen.isDetected !== false).length), 0);
+    const screensMissing = filteredGroups.reduce((sum, group) => sum + group.screens.filter((screen) => screen.isDetected === false).length, 0);
+    const withoutScreens = filteredGroups.filter((group) => (group.detectedScreenCount ?? 0) === 0).length;
     return {
       agents: filteredGroups.length,
       ready,
       identifying,
       screensDetected,
+      screensMissing,
       withoutScreens,
     };
   }, [filteredGroups]);
@@ -149,7 +171,7 @@ export default function ScreensPage() {
         <StatsCard label="Agentes listos" value={totals.ready} supporting="Estado ready" icon="task_alt" tone="emerald" />
         <StatsCard label="Detectando" value={totals.identifying} supporting="Esperando reporte HDMI" icon="settings_input_hdmi" tone="sky" />
         <StatsCard label="Pantallas detectadas" value={totals.screensDetected} supporting="Salidas HDMI reportadas" icon="connected_tv" tone="blue" />
-        <StatsCard label="Sin pantallas" value={totals.withoutScreens} supporting="Pendiente de reporte" icon="tv_off" tone="amber" />
+        <StatsCard label="No detectadas" value={totals.screensMissing} supporting="No vinieron en capabilities" icon="tv_off" tone="amber" />
       </div>
 
       <Card>
@@ -162,7 +184,7 @@ export default function ScreensPage() {
             <Button onClick={() => navigate("/admin/screens")}>Ver todas</Button>
           </div>
         ) : null}
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_220px_auto] xl:items-end">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_220px_220px_auto] xl:items-end">
           <div className="grid gap-1.5">
             <span className="text-xs font-semibold text-slate-600">Buscar</span>
             <Input placeholder="Cliente, sede, agente o HDMI" value={screenSearch} onChange={(event) => setScreenSearch(event.target.value)} />
@@ -193,6 +215,18 @@ export default function ScreensPage() {
                 { value: "ready", label: "Listo" },
               ]}
               onChange={(value) => setSelectedState(value as ScreenStateFilter)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Estado pantalla</span>
+            <Select
+              value={selectedDetectionState}
+              options={[
+                { value: "all", label: "Todas" },
+                { value: "detected", label: "Detectadas" },
+                { value: "missing", label: "No detectadas" },
+              ]}
+              onChange={(value) => setSelectedDetectionState(value as ScreenDetectionFilter)}
             />
           </div>
           <Button className="justify-center" onClick={() => void refresh()}>
@@ -234,25 +268,35 @@ export default function ScreensPage() {
                         <p className="font-semibold text-slate-950">{group.deviceName}</p>
                       </td>
                       <td className="px-5 py-4">
-                        <StatusBadge tone={getScreenStateTone(group.deviceState, group.screenCount)}>{getScreenStateLabel(group.deviceState, group.screenCount)}</StatusBadge>
+                        <StatusBadge tone={getScreenStateTone(group.deviceState, group.detectedScreenCount ?? group.screenCount)}>{getScreenStateLabel(group.deviceState, group.detectedScreenCount ?? group.screenCount)}</StatusBadge>
                       </td>
-                      <td className="px-5 py-4 text-sm font-semibold text-slate-900">{group.screenCount}</td>
+                      <td className="px-5 py-4 text-sm font-semibold text-slate-900">
+                        <div className="grid gap-1">
+                          <span>{group.detectedScreenCount ?? group.screens.filter((screen) => screen.isDetected !== false).length} detectadas</span>
+                          {group.screens.some((screen) => screen.isDetected === false) ? (
+                            <span className="text-xs font-bold text-amber-700">{group.screens.filter((screen) => screen.isDetected === false).length} no detectadas</span>
+                          ) : null}
+                        </div>
+                      </td>
                       <td className="px-5 py-4 text-sm text-slate-500">{formatDate(group.lastSeenAt)}</td>
                       <td className="px-5 py-4">
                         {group.screens.length ? (
                           <div className="flex max-w-[260px] flex-wrap gap-1.5">
-                            {group.screens.map((screen) => (
-                              <span key={screen.id} className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700">
-                                {screen.output} {screen.resolution}
-                              </span>
-                            ))}
+                            {group.screens.map((screen) => {
+                              const badge = getDetectionBadge(screen);
+                              return (
+                                <span key={screen.id} className={`rounded-md border px-2 py-1 text-xs font-semibold ${badge.className}`} title={`${badge.title} Ultimo reporte: ${formatDate(screen.lastReportedAt)}`}>
+                                  {screen.output} {screen.resolution} · {badge.label}
+                                </span>
+                              );
+                            })}
                           </div>
                         ) : (
                           <span className="text-sm font-semibold text-amber-700">Esperando reporte HDMI</span>
                         )}
                       </td>
                       <td className="px-5 py-4">
-                        {group.deviceState === "ready" && group.screenCount > 0 ? (
+                        {group.deviceState === "ready" && (group.detectedScreenCount ?? 0) > 0 ? (
                           <button
                             className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
                             type="button"

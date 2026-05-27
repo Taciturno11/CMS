@@ -13,6 +13,9 @@ export type DetectedScreen = {
   position: string | null;
   relativeTo: string | null;
   isConfirmed: boolean;
+  isDetected: boolean;
+  lastReportedAt: string | null;
+  missingSince: string | null;
 };
 
 export type DeviceScreensGroup = {
@@ -27,6 +30,7 @@ export type DeviceScreensGroup = {
   locationName: string | null;
   lastSeenAt: string | null;
   screenCount: number;
+  detectedScreenCount: number;
   screens: DetectedScreen[];
 };
 
