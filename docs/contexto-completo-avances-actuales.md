@@ -1,8 +1,8 @@
-# Contexto Completo Y Avances Actuales Del Proyecto
+# Contexto completo y avances actuales del CMS
 
-Fecha de referencia: 2026-05-23
+Fecha de referencia: 2026-05-27
 
-## 1. Resumen Ejecutivo
+## 1. Resumen ejecutivo
 
 Este proyecto es un CMS de carteleria digital para Unitek.
 
@@ -10,39 +10,38 @@ El objetivo es administrar desde una plataforma central:
 
 - clientes,
 - sedes,
+- usuarios,
 - agentes/devices,
-- pantallas,
+- pantallas detectadas,
 - contenido multimedia,
 - layouts,
-- programacion,
-- monitoreo operativo.
+- configuracion operativa,
+- monitoreo del parque instalado.
 
-El sistema esta pensado para restaurantes y locales comerciales con pantallas fisicas.
-
-La arquitectura general separa dos mundos:
+La arquitectura separa dos mundos:
 
 ```text
 CMS Unitek
-  Frontend web + backend API + base de datos.
-  Define clientes, sedes, pantallas, contenido, layouts y reglas.
+  Frontend web + backend API + PostgreSQL.
+  Administra clientes, sedes, usuarios, agentes, pantallas, contenido y configuracion.
 
 Device Agent
-  Software local en mini PC/Linux.
-  Corre en el local del cliente.
-  Detecta HDMI, descarga configuracion, cachea contenido y reproduce.
+  Software local en Android Box / mini PC.
+  Detecta hardware, consulta configuracion, cachea assets y reproduce contenido.
 ```
 
 Idea principal:
 
 ```text
 CMS = cerebro central
-Agent = reproductor inteligente local
-Pantallas = salida HDMI final
+Device Agent = reproductor inteligente local
+Pantallas = salidas HDMI/TV/monitor
+Capturadoras = entradas de video para TV + publicidad
 ```
 
-El CMS no controla directamente hardware HDMI. El backend entrega estado, configuracion y archivos. El agent interpreta y ejecuta.
+El CMS no controla directamente el hardware HDMI. El backend entrega estado, configuracion y archivos; el Agent interpreta y ejecuta localmente.
 
-## 2. Producto Y Usuarios
+## 2. Producto y usuarios
 
 El producto tiene tres experiencias principales:
 
@@ -51,10 +50,10 @@ Admin Unitek
   Panel interno para operar todo el sistema.
 
 Portal Cliente
-  Vista para que cada cliente administre sus sedes, pantallas, contenido y soporte.
+  Vista para usuarios asociados a un cliente.
 
-Player / Device Agent
-  Salida de reproduccion o integracion con mini PC local.
+Device Agent
+  Software local que se comunica con /device/*.
 ```
 
 Rutas frontend principales:
@@ -65,16 +64,15 @@ Rutas frontend principales:
 /player
 ```
 
-Credenciales demo actuales:
+Estado real de autenticacion:
 
-```text
-admin / admin
-cliente / cliente
-```
+- Ya existe auth real con email/password.
+- Ya existe JWT.
+- Ya existe 2FA opcional por correo.
+- Las credenciales demo `admin/admin` y `cliente/cliente` ya no son el flujo principal.
+- Los roles actuales son `admin_unitek` y `usuario_cliente`.
 
-Estas credenciales son temporales. La autenticacion real en backend todavia esta pendiente.
-
-## 3. Stack Tecnico
+## 3. Stack tecnico
 
 Frontend:
 
@@ -95,28 +93,31 @@ Node.js
 Express
 TypeScript
 Knex
-PostgreSQL local configurado en .env
-SQLite y MySQL soportados por configuracion
+PostgreSQL
 Multer para uploads
+JWT
+bcryptjs
+Nodemailer para 2FA por correo
 ```
 
-Persistencia actual configurada:
+Persistencia activa:
 
 ```text
-DATABASE_CLIENT=postgres
-DATABASE_URL=postgres://postgres:12345@localhost:5432/unitek_signage
+PostgreSQL
 ```
 
-Persistencia local auxiliar:
+SQLite puede aparecer como soporte historico o de desarrollo en algunos archivos, pero la base objetivo y activa del CMS actual es PostgreSQL.
+
+Configuracion:
 
 ```text
-runtime_data/signage-config.json
-uploads/
+server/.env
+server/.env.example
 ```
 
-SQLite sigue soportado por el backend y aparece en `.env.example` como opcion simple de desarrollo, pero no es la base activa en el `.env` actual.
+El frontend solo debe conocer variables publicas `VITE_*`.
 
-## 4. Arquitectura Backend
+## 4. Arquitectura backend
 
 La arquitectura oficial del backend es:
 
@@ -140,6 +141,7 @@ server/src/modules/<feature>
   <feature>.service.ts
   <feature>.repository.ts
   <feature>.types.ts
+  <feature>.validation.ts
 ```
 
 Flujo de request:
@@ -148,14 +150,13 @@ Flujo de request:
 route -> controller -> service -> repository -> database/file
 ```
 
-Importante:
+Regla:
 
 ```text
-No reorganizar backend en carpetas globales controllers/services/repositories
-sin decision explicita.
+No reorganizar backend en carpetas globales controllers/services/repositories sin decision explicita.
 ```
 
-## 5. Arquitectura Frontend
+## 5. Arquitectura frontend
 
 Estructura actual:
 
@@ -174,56 +175,120 @@ src/
 
 El frontend ya tiene:
 
-- login demo,
+- login real conectado al backend,
+- flujo 2FA en login,
 - layout admin,
 - layout cliente,
 - sidebar,
 - header,
-- dashboard admin,
-- paginas admin,
-- paginas cliente,
-- player view,
-- vista de agentes/devices,
-- vista de gestion de contenido por device,
-- perfil visual de usuario,
-- mock data para flujos no migrados a backend.
+- dashboard admin con datos reales,
+- clientes reales,
+- sedes reales,
+- usuarios reales,
+- agentes reales,
+- pantallas detectadas reales,
+- biblioteca multimedia real,
+- ajustes/seguridad con 2FA,
+- vistas mock pendientes para modulos futuros.
 
-## 6. Estado Actual Del Backend
+## 6. Estado actual del backend
 
 El backend ya tiene:
 
 - Express + TypeScript.
-- Configuracion por `.env`.
+- Configuracion separada en `server/.env`.
 - Knex.
-- PostgreSQL local segun `.env`.
-- Migraciones iniciales.
+- PostgreSQL.
+- Migraciones.
 - Health checks.
+- Auth real.
+- JWT.
+- 2FA por correo.
+- Usuarios reales.
+- Clientes reales.
+- Sedes reales.
+- Devices/agentes reales.
+- Pantallas detectadas por agentes.
 - Upload/list/delete de media.
+- Proteccion para no borrar media usada.
 - Config read/write.
 - SSE config stream.
 - Static serving de `dist`.
-- Endpoints publicos `/device`.
-- Endpoints admin `/api/devices`.
+- Endpoints publicos `/device/*`.
+- Endpoints internos protegidos `/api/*`.
 - Persistencia de devices, pantallas, heartbeats, eventos, contenido asignado y configuracion TV.
 
-Rutas montadas:
+Rutas principales:
 
 ```text
+/api/auth
 /api/health
 /api/config
 /api/media
+/api/clients
+/api/locations
+/api/users
 /api/devices
+/api/screens
 /device
 /uploads
 ```
 
-## 7. Endpoints Actuales Importantes
+## 7. Endpoints actuales importantes
 
 Health:
 
 ```text
 GET /api/health
 GET /api/health/db
+```
+
+Auth:
+
+```text
+POST /api/auth/login
+POST /api/auth/login/verify-otp
+POST /api/auth/login/resend-otp
+GET  /api/auth/me
+POST /api/auth/logout
+POST /api/auth/me/2fa/request-enable
+POST /api/auth/me/2fa/confirm-enable
+POST /api/auth/me/2fa/disable
+```
+
+Admin:
+
+```text
+GET    /api/clients
+POST   /api/clients
+GET    /api/clients/:clientId
+PATCH  /api/clients/:clientId
+GET    /api/clients/me
+
+GET    /api/locations
+POST   /api/locations
+GET    /api/locations/:locationId
+PATCH  /api/locations/:locationId
+
+GET    /api/users
+POST   /api/users
+GET    /api/users/:userId
+PATCH  /api/users/:userId
+PATCH  /api/users/:userId/password
+
+GET    /api/devices
+POST   /api/devices/activate
+GET    /api/devices/:deviceId
+DELETE /api/devices/:deviceId
+PATCH  /api/devices/:deviceId/details
+PUT    /api/devices/:deviceId/screens/layout
+PUT    /api/devices/:deviceId/screens/order
+PATCH  /api/devices/:deviceId/screens/:screenId
+PATCH  /api/devices/:deviceId/state
+PUT    /api/devices/:deviceId/content
+PUT    /api/devices/:deviceId/tv-config
+
+GET    /api/screens
 ```
 
 Config/player legacy:
@@ -237,10 +302,10 @@ GET /api/config/stream
 Media:
 
 ```text
-GET /api/media
-POST /api/media/upload
+GET    /api/media
+POST   /api/media/upload
 DELETE /api/media/:filename
-GET /uploads/*
+GET    /uploads/*
 ```
 
 Device Agent:
@@ -259,23 +324,7 @@ POST /device/config
 GET  /device/config/last
 ```
 
-Admin devices:
-
-```text
-GET    /api/devices
-POST   /api/devices/activate
-GET    /api/devices/:deviceId
-DELETE /api/devices/:deviceId
-PATCH  /api/devices/:deviceId/details
-PUT    /api/devices/:deviceId/screens/layout
-PUT    /api/devices/:deviceId/screens/order
-PATCH  /api/devices/:deviceId/screens/:screenId
-PATCH  /api/devices/:deviceId/state
-PUT    /api/devices/:deviceId/content
-PUT    /api/devices/:deviceId/tv-config
-```
-
-## 8. Estado Actual Del Flujo Device Agent
+## 8. Estado actual del flujo Device Agent
 
 Estados oficiales:
 
@@ -283,14 +332,14 @@ Estados oficiales:
 provisioning -> identify_screens -> ready
 ```
 
-No cambiar estos nombres sin confirmar con el desarrollador del agent.
+No cambiar estos nombres sin confirmar con el equipo del Agent.
 
 ### provisioning
 
 Significa:
 
 ```text
-Device no vinculado todavia.
+Device instalado, registrado o recuperado, pero pendiente de vinculacion/configuracion completa.
 Agent muestra codigo de activacion/enrollment.
 ```
 
@@ -311,7 +360,7 @@ Payload:
 }
 ```
 
-Respuesta actual:
+Respuesta segura:
 
 ```json
 {
@@ -319,13 +368,15 @@ Respuesta actual:
 }
 ```
 
+Nota: el endpoint registra/upsertea identidad. No devuelve layout, pantallas, cliente, sede ni configuracion completa.
+
 ### identify_screens
 
 Significa:
 
 ```text
-Device ya vinculado.
-Agent debe detectar pantallas HDMI.
+Device vinculado.
+Agent debe detectar y reportar hardware.
 ```
 
 Endpoint:
@@ -334,39 +385,75 @@ Endpoint:
 POST /device/capabilities
 ```
 
-Payload:
+Contrato actualizado:
 
 ```json
 {
-  "device_id": "uuid-del-agent",
+  "device_id": "d650a484-d18e-49a8-ba5c-c4d488a6cc06",
   "screens": [
     {
       "output": "HDMI-1",
       "resolution": "1920x1080",
       "x": 0,
       "y": 0
+    },
+    {
+      "output": "HDMI-2",
+      "resolution": "1920x1080",
+      "x": 1920,
+      "y": 0
+    }
+  ],
+  "capture_devices": [
+    {
+      "id": "hdmi_capture_1",
+      "device": "/dev/video0",
+      "name": "uvcvideo"
+    },
+    {
+      "id": "hdmi_capture_2",
+      "device": "/dev/video1",
+      "name": "uvcvideo"
     }
   ]
 }
 ```
+
+Reglas:
+
+- `screens` representa pantallas/salidas HDMI.
+- `capture_devices` representa capturadoras/entradas de video.
+- No guardar capturadoras dentro de `device_screens`.
+- No tratar `hdmi_capture_1` como pantalla.
+- Puede haber X cantidad de pantallas.
+- Puede haber X cantidad de capturadoras.
+- No hardcodear `HDMI-1` ni `HDMI-2`.
+- El Agent reenvia capabilities cuando conecta o desconecta una pantalla o capturadora.
+- No borrar pantallas ni capturadoras automaticamente todavia.
 
 ### ready
 
 Significa:
 
 ```text
-Device tiene pantallas/layout/contenido suficiente para reproducir.
+Device tiene cliente, sede, pantallas y configuracion suficiente para reproducir.
 ```
 
-El agent consulta:
+El Agent consulta:
 
 ```text
 GET /device/config?device_id=uuid-del-agent
 ```
 
-El backend devuelve una configuracion segun modelo de negocio y modo.
+Reglas actuales de consistencia:
 
-## 9. Modelos De Negocio Actuales
+- `ready` requiere cliente valido.
+- `ready` requiere sede valida.
+- `ready` requiere al menos una pantalla detectada.
+- No se puede asignar contenido si el device no tiene pantallas.
+- `getRuntimeConfig` debe responder de forma segura si detecta inconsistencia.
+
+## 9. Modelos de negocio y modos
 
 Modelos principales:
 
@@ -375,7 +462,7 @@ menu_digital
 tv_publicidad
 ```
 
-Modos internos recomendados:
+Modos:
 
 ```text
 menu_digital
@@ -386,15 +473,15 @@ tv_publicidad
   tv_live
 ```
 
-Regla importante:
+Regla:
 
 ```text
 1 device/agent = 1 business_model + 1 mode
 ```
 
-El modo pertenece al agent, no a cada pantalla.
+El modo pertenece al Agent, no a cada pantalla.
 
-No permitir:
+No permitir mezcla dentro del mismo Agent:
 
 ```text
 HDMI-1 individual
@@ -402,86 +489,24 @@ HDMI-2 videowall
 HDMI-3 tv_live
 ```
 
-Si un local necesita mezcla de comportamientos al mismo tiempo, se debe evaluar usar mas de un agent o crear una nueva decision tecnica.
+Si un local necesita mezcla simultanea, se debe evaluar usar mas de un Agent o definir una decision tecnica futura.
 
-## 10. JSON Runtime Actual Para Agent
+## 10. TV + publicidad
 
-### Menu digital individual
+TV + publicidad usa capturadora como entrada y overlay como contenido superpuesto.
 
-Nota:
+Reglas actuales del contrato:
 
-```text
-CMS puede guardar mode interno individual.
-Por compatibilidad actual, el JSON runtime puede responder mode: "menu".
-```
+- `tv_config.input_source` puede seguir usando `hdmi_capture_1`.
+- `capture_devices` debe modelarse aparte en una fase posterior.
+- `overlay.enabled = false` significa que no se muestra banner.
+- El overlay puede ser imagen o video.
+- `position` puede ser `bottom`, `top`, `left`, `right` o `L` segun pruebas actuales.
+- `size` puede ser 20 o 25.
+- `visibility` puede ser `permanent` o `timed`.
+- Para banner animado se usan `visible_seconds` y `hidden_seconds`.
 
-Ejemplo:
-
-```json
-{
-  "state": "ready",
-  "business_model": "menu_digital",
-  "mode": "menu",
-  "layout": {
-    "order": ["HDMI-1", "HDMI-2"],
-    "screens": {
-      "HDMI-1": {
-        "rotation": 0,
-        "position": null,
-        "relative_to": null,
-        "content": {
-          "type": "image",
-          "source": "menu.png"
-        }
-      },
-      "HDMI-2": {
-        "rotation": 0,
-        "position": "right",
-        "relative_to": "HDMI-1",
-        "content": {
-          "type": "video",
-          "source": "promo.mp4"
-        }
-      }
-    }
-  }
-}
-```
-
-### Menu digital videowall
-
-```json
-{
-  "state": "ready",
-  "business_model": "menu_digital",
-  "mode": "videowall",
-  "layout": {
-    "wall": {
-      "grid": {
-        "cols": 2,
-        "rows": 1
-      },
-      "order": ["HDMI-1", "HDMI-2"],
-      "screens": ["HDMI-1", "HDMI-2"]
-    },
-    "content": {
-      "type": "video",
-      "source": "videowall.mp4"
-    }
-  }
-}
-```
-
-### TV + publicidad
-
-Nota:
-
-```text
-CMS puede guardar mode interno tv_live.
-Por compatibilidad actual, el JSON runtime puede responder mode: "tv".
-```
-
-Ejemplo:
+Ejemplo runtime actual posible:
 
 ```json
 {
@@ -514,9 +539,11 @@ Ejemplo:
 }
 ```
 
-## 11. Monitoreo Actual
+Nota: el modo interno puede ser `tv_live`, pero el runtime actual puede responder `mode: "tv"` por compatibilidad. No cambiar esto sin validar impacto con el Agent.
 
-El agent puede mandar heartbeat:
+## 11. Monitoreo actual
+
+El Agent puede mandar heartbeat:
 
 ```text
 POST /device/status
@@ -528,7 +555,7 @@ Payload basico:
 {
   "device_id": "uuid-del-agent",
   "state": "ready",
-  "mode": "menu",
+  "mode": "tv_live",
   "agent_version": "0.1.0",
   "local_ip": "192.168.1.20"
 }
@@ -543,92 +570,53 @@ El backend:
 
 La UI calcula online/offline con `last_seen_at`.
 
-Regla actual UI:
+Regla importante:
 
 ```text
-online si last_seen_at es menor a 2 minutos
-offline si supera ese umbral
+No mezclar offline del Agent con pantalla desconectada o capturadora inactiva.
 ```
 
-## 12. Display/HDMI En Vivo
+## 12. Pantallas y capturadoras
 
-Estado actual:
+Pantallas:
+
+- Son salidas finales: HDMI/TV/monitor.
+- Se reportan en `screens`.
+- Hoy se guardan en `device_screens`.
+- Sirven para layouts y asignacion de contenido.
+
+Capturadoras:
+
+- Son entradas de video: `/dev/video0`, `/dev/video1`, etc.
+- Se reportan en `capture_devices`.
+- Sirven para TV + publicidad y alertas de disponibilidad de entrada.
+- No deben guardarse dentro de `device_screens`.
+- Deben modelarse en una tabla/modulo separado en fase posterior.
+
+Pendiente:
+
+- Implementar stale screens.
+- Implementar stale capture_devices.
+- Agregar campos como `is_detected`, `last_reported_at`, `missing_since`.
+- Mostrar alertas en UI.
+- No borrar fisicamente pantallas ni capturadoras.
+- No borrar assignments automaticamente.
+
+## 13. Base de datos actual
+
+Base activa:
 
 ```text
-El CMS sabe que pantallas fueron detectadas por /device/capabilities.
-El CMS todavia no sabe en vivo si cada HDMI sigue conectado.
+PostgreSQL
 ```
 
-Existe una propuesta separada:
+El backend usa Knex.
 
-```text
-docs/proposals/0001-device-heartbeat-display-availability.md
-```
-
-Idea propuesta:
-
-```text
-Extender POST /device/status para incluir screens[].connected.
-```
-
-Ejemplo propuesto:
-
-```json
-{
-  "device_id": "uuid-del-agent",
-  "state": "ready",
-  "mode": "menu",
-  "agent_version": "0.1.0",
-  "local_ip": "192.168.1.20",
-  "screens": [
-    {
-      "output": "HDMI-1",
-      "connected": true,
-      "resolution": "1920x1080",
-      "width": 1920,
-      "height": 1080
-    },
-    {
-      "output": "HDMI-2",
-      "connected": false,
-      "resolution": null,
-      "width": null,
-      "height": null
-    }
-  ]
-}
-```
-
-Importante:
-
-```text
-Esto es propuesta, no decision aceptada todavia.
-Debe validarse con el desarrollador del Device Agent.
-```
-
-## 13. Base De Datos Actual
-
-La base activa segun `.env` actual es PostgreSQL local:
-
-```text
-DATABASE_CLIENT=postgres
-DATABASE_URL=postgres://postgres:12345@localhost:5432/unitek_signage
-```
-
-El backend usa Knex y tambien soporta:
-
-```text
-sqlite
-postgres
-mysql
-```
-
-SQLite existe como opcion de desarrollo y puede existir el archivo `runtime_data/cms.sqlite`, pero no debe describirse como la base activa si el `.env` esta en PostgreSQL.
-
-Migraciones actuales incluyen tablas base:
+Tablas actuales relevantes:
 
 ```text
 users
+auth_otp_challenges
 clients
 locations
 screens
@@ -641,138 +629,66 @@ device_content_assignments
 device_tv_configs
 ```
 
-Aunque existe tabla `users`, la autenticacion real todavia no esta implementada.
+Nota:
 
-## 14. Avances Frontend Recientes
+- `screens` existe, pero no es la fuente principal del modulo MVP de pantallas.
+- El MVP usa `device_screens` como pantallas/salidas detectadas por Agent.
+- Las capturadoras todavia no tienen modelo persistente propio.
 
-Avances actuales:
+## 14. Estado actual del frontend admin
 
-- Header con avatar de usuario.
-- Dropdown de usuario en esquina superior derecha.
-- Acciones:
-  - Ver perfil.
-  - Cerrar sesion.
-- Perfil visual para admin y cliente.
-- Rutas:
-  - `/admin/profile`
-  - `/client/profile`
-- Perfil centrado con avatar principal al centro.
+Admin real conectado:
 
-Estado actual del perfil:
+- Dashboard.
+- Clientes.
+- Sedes.
+- Usuarios.
+- Agentes.
+- Pantallas.
+- Contenido.
+- Configuracion / Seguridad / 2FA.
 
-```text
-Visual/demo.
-No conectado todavia a usuarios reales del backend.
-```
+Programacion e Incidencias:
 
-## 15. Gestion De Usuarios Y Roles
+- Siguen siendo mock o placeholder.
+- Estan ocultos del sidebar admin MVP para no generar falsa expectativa.
+- No se eliminaron rutas ni archivos.
 
-Decision recomendada para futuro:
+## 15. Seguridad actual
 
-```text
-Cliente = empresa/cuenta comercial.
-Usuario = persona que inicia sesion.
-Rol = permisos del usuario.
-```
+Ya existe:
 
-El rol pertenece al usuario, no al cliente.
+- Auth real.
+- JWT.
+- Password hashing con bcryptjs.
+- 2FA por correo con Nodemailer.
+- Separacion de `server/.env`.
+- Proteccion de rutas internas.
+- Roles `admin_unitek` y `usuario_cliente`.
+- Media upload/delete restringido a `admin_unitek`.
+- Bloqueo para no eliminar media usada en `device_content_assignments`.
+- `/device/*` publico por contrato del Agent.
 
-Ejemplo:
+Pendiente para seguridad futura:
 
-```text
-Cliente: Pollos Norte
-Usuario: gerente@pollosnorte.com
-Rol: client_admin
-```
+- Device token/API key para `/device/*`.
+- Rate limiting.
+- Auditoria avanzada.
+- Cookies httpOnly o refresh tokens.
+- Invalidacion de sesiones ante cambios sensibles.
 
-Modulo recomendado:
+## 16. Documentacion actual
 
-```text
-Usuarios del sistema
-```
-
-No mezclar toda la gestion de usuarios dentro de `Clientes`.
-
-Clientes deberia manejar:
-
-- datos comerciales,
-- sedes,
-- agentes,
-- pantallas,
-- estado operativo,
-- usuarios asociados como vista/pestana relacionada.
-
-Usuarios del sistema deberia manejar:
-
-- crear usuario,
-- asignar rol,
-- asignar cliente si aplica,
-- asignar sedes permitidas si aplica,
-- activar/desactivar,
-- resetear contrasena,
-- permisos por modulo/vista.
-
-Roles base recomendados:
+Docs principales:
 
 ```text
-unitek_admin
-  ve y administra todo.
-
-unitek_support
-  soporte operativo, agentes e incidencias.
-
-client_admin
-  administra su cliente, sedes, pantallas, contenido y programacion.
-
-client_viewer
-  solo lectura dentro de su cliente.
-```
-
-Permisos por modulo sugeridos:
-
-```text
-dashboard
-usuarios
-clientes
-sedes
-pantallas
-agentes
-contenido
-programacion
-incidencias
-configuracion
-```
-
-Flujo recomendado:
-
-```text
-1. Admin crea cliente.
-2. Admin crea usuario en Usuarios del sistema.
-3. Selecciona tipo usuario cliente.
-4. Asigna client_id.
-5. Asigna rol, por ejemplo client_admin.
-6. Opcional: limita sedes permitidas.
-```
-
-Tambien puede existir en detalle de cliente:
-
-```text
-Usuarios asociados -> Crear usuario para este cliente
-```
-
-Ese boton solo prellena el cliente. La gestion real sigue perteneciendo al modulo usuarios.
-
-## 16. Documentacion Actual
-
-Docs principales y recomendados:
-
-```text
-docs/project-overview.md
+docs/contexto-completo-avances-actuales.md
+docs/contexto-actual-codex-2026-05-25.md
+docs/device-agent-contract-current.md
 docs/backend-architecture.md
 docs/device-enrollment-state-machine.md
 docs/cms-player-backend-design.md
 docs/device-phase-1-implementation.md
-docs/contexto-completo-avances-actuales.md
 ```
 
 ADRs clave:
@@ -791,13 +707,6 @@ docs/ADR/0010-cms-player-integration-contract.md
 docs/ADR/0011-device-mode-owned-by-agent.md
 ```
 
-Propuestas:
-
-```text
-docs/proposals/README.md
-docs/proposals/0001-device-heartbeat-display-availability.md
-```
-
 Regla documental:
 
 ```text
@@ -805,19 +714,7 @@ ADR = decision aceptada
 proposal = idea pendiente de validacion
 ```
 
-Docs antiguos o de menor prioridad:
-
-```text
-docs/project-documentation.md
-docs/device-test-guide.md
-docs/device-flow-explanation.md
-docs/PROJECT_CONTEXT_DIGITAL_SIGNAGE.md
-docs/frontend-redesign-refactor.md
-```
-
-Pueden tener informacion historica, endpoints antiguos o encoding roto. Usarlos con cuidado.
-
-## 17. Comandos Del Proyecto
+## 17. Comandos del proyecto
 
 Instalar:
 
@@ -837,7 +734,7 @@ Backend dev:
 npm run dev:server
 ```
 
-Simulador agent:
+Simulador Agent:
 
 ```bash
 npm run dev:simulator
@@ -873,7 +770,7 @@ Servidor compilado:
 npm run server
 ```
 
-## 18. Reglas Operativas Importantes
+## 18. Reglas operativas importantes
 
 No desplegar a servidor publico sin aprobacion explicita:
 
@@ -885,107 +782,95 @@ No commitear:
 
 ```text
 .env
+server/.env
 runtime_data
 uploads
 dist
 server/dist
 ```
 
-Trabajo actual:
+Reglas del Agent:
 
-```text
-local first
-validar local
-deploy solo si el usuario lo pide
-```
+- No tocar `/device/*` sin decision explicita.
+- No cambiar contrato publico del Agent sin coordinar.
+- No hardcodear `HDMI-1` ni `HDMI-2`.
+- No mezclar pantallas y capturadoras.
+- No guardar capturadoras en `device_screens`.
 
-## 19. Gaps Actuales
+## 19. Gaps actuales
 
 Faltantes principales:
 
-- Auth real backend.
-- Login real contra API.
-- Password hashing.
-- Sesiones/JWT/refresh token.
-- Usuarios del sistema real.
-- Roles y permisos reales.
-- CRUD real de clientes.
-- CRUD real de sedes.
-- CRUD real de pantallas/agentes fuera de la fase device inicial.
-- Reemplazar mocks por API gradualmente.
-- Seguridad para Device Agent.
-- Token/API key por device.
+- Persistencia real de `capture_devices`.
+- Stale screens.
+- Stale capture devices.
+- Alertas por capturadora inactiva.
+- Device token/API key.
 - Assets con checksum/cache manifest.
 - Versionado de config.
-- Publicacion real de contenido.
-- Auditoria y logs de acciones de usuario.
+- Programacion real.
+- Incidencias reales.
+- Portal cliente real completo.
+- Multi-tenant y ownership granular de media.
+- Auditoria avanzada.
 
-## 20. Prioridades Recomendadas
+## 20. Prioridades recomendadas
 
 Orden recomendado:
 
 ```text
-1. Limpiar y mantener esta documentacion actualizada.
-2. Definir contrato final con Device Agent.
-3. Implementar auth real.
-4. Implementar Usuarios del sistema.
-5. Implementar roles/permisos base.
-6. CRUD real de clientes y sedes.
-7. Relacion usuarios -> cliente -> sedes.
-8. Reemplazar mocks por API modulo por modulo.
-9. Fortalecer devices con token/API key.
-10. Assets con checksum/version/cache manifest.
-11. Monitoreo avanzado de agents/displays.
+1. Mantener docs de contrato Agent actualizadas.
+2. Implementar backend de capabilities dinamico para screens + capture_devices.
+3. Modelar capture_devices separado de device_screens.
+4. Implementar stale screens sin borrar fisicamente.
+5. Implementar stale capture_devices sin borrar fisicamente.
+6. Mostrar alertas operativas en Admin.
+7. Fortalecer /device/* con token/API key.
+8. Assets con checksum/version/cache manifest.
+9. Programacion real.
+10. Incidencias reales.
 ```
 
-Para usuarios y permisos, no sobrecomplicar el MVP:
-
-```text
-roles fijos iniciales
-permisos por modulo
-client_id para limitar usuarios cliente
-location_ids opcional para segunda etapa
-```
-
-## 21. Estado Real Del Proyecto Hoy
+## 21. Estado real del proyecto hoy
 
 El proyecto esta en:
 
 ```text
-MVP tecnico funcional local
+MVP tecnico funcional local avanzado
 ```
 
 Ya existe:
 
-- UI admin/cliente razonablemente avanzada.
-- Backend modular funcionando.
-- PostgreSQL local con Knex.
-- Upload media.
-- Config/player.
-- Registro real de devices.
-- Activacion por enrollment code.
-- Pantallas detectadas.
-- Heartbeat basico.
-- Estados provisioning/identify_screens/ready.
-- Gestion basica de contenido por device.
-- Configuracion TV + publicidad basica.
-- Perfil visual de usuario.
-- Documentacion de arquitectura y device flow.
+- Auth real.
+- 2FA por correo.
+- PostgreSQL activo.
+- Usuarios reales.
+- Clientes reales.
+- Sedes reales.
+- Roles `admin_unitek` y `usuario_cliente`.
+- Dashboard admin con datos reales.
+- Agentes con datos reales.
+- Pantallas detectadas reales.
+- Contenido/media real.
+- Proteccion de rutas internas.
+- Proteccion para no borrar media usada.
+- Reglas backend para evitar `ready` sin cliente/sede/pantallas.
+- UX mejorada para `provisioning`, `identify_screens` y `ready`.
 
 Todavia no es:
 
 ```text
+produccion final
 SaaS multi-tenant completo
-produccion segura
-auth real
-permisos reales
-CRUD completo conectado a DB
+contrato Agent versionado formalmente
+monitoreo completo de hardware
+programacion/incidencias reales
 ```
 
 Resumen final:
 
 ```text
-La base tecnica ya esta.
-El siguiente salto importante es convertir demo/local en sistema real:
-auth, usuarios, roles, clientes/sedes reales y contrato final del agent.
+La base tecnica ya esta avanzada.
+El siguiente salto importante es consolidar el contrato Agent:
+capabilities dinamico, pantallas y capturadoras separadas, stale hardware seguro y alertas operativas.
 ```

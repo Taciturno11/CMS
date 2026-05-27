@@ -217,6 +217,9 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.integer("y").notNullable().defaultTo(0);
       table.integer("rotation").notNullable().defaultTo(0);
       table.boolean("is_confirmed").notNullable().defaultTo(false);
+      table.boolean("is_detected").notNullable().defaultTo(true);
+      table.timestamp("last_reported_at");
+      table.timestamp("missing_since");
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
       table.unique(["device_id", "output_name"]);
@@ -229,6 +232,46 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
         table.integer("rotation").notNullable().defaultTo(0);
       });
     }
+
+    const hasIsDetected = await db.schema.hasColumn("device_screens", "is_detected");
+    if (!hasIsDetected) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.boolean("is_detected").notNullable().defaultTo(true);
+      });
+    }
+
+    const hasLastReportedAt = await db.schema.hasColumn("device_screens", "last_reported_at");
+    if (!hasLastReportedAt) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.timestamp("last_reported_at");
+      });
+    }
+
+    const hasMissingSince = await db.schema.hasColumn("device_screens", "missing_since");
+    if (!hasMissingSince) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.timestamp("missing_since");
+      });
+    }
+  }
+
+  const hasDeviceCaptureDevices = await db.schema.hasTable("device_capture_devices");
+
+  if (!hasDeviceCaptureDevices) {
+    await db.schema.createTable("device_capture_devices", (table) => {
+      table.string("id").primary();
+      table.string("device_id").notNullable();
+      table.string("capture_id").notNullable();
+      table.string("device_path");
+      table.string("name");
+      table.boolean("is_detected").notNullable().defaultTo(true);
+      table.timestamp("last_reported_at");
+      table.timestamp("missing_since");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.unique(["device_id", "capture_id"]);
+      table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
+    });
   }
 
   const hasDeviceHeartbeats = await db.schema.hasTable("device_heartbeats");

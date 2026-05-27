@@ -34,6 +34,12 @@ export type DeviceScreenInput = {
   y: number;
 };
 
+export type DeviceCaptureDeviceInput = {
+  id: string;
+  device?: string;
+  name?: string;
+};
+
 export type DeviceScreenRecord = {
   id: string;
   device_id: string;
@@ -45,6 +51,22 @@ export type DeviceScreenRecord = {
   y: number;
   rotation: number;
   is_confirmed: boolean;
+  is_detected: boolean;
+  last_reported_at: string | null;
+  missing_since: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type DeviceCaptureDeviceRecord = {
+  id: string;
+  device_id: string;
+  capture_id: string;
+  device_path: string | null;
+  name: string | null;
+  is_detected: boolean;
+  last_reported_at: string | null;
+  missing_since: string | null;
   created_at: string;
   updated_at: string;
 };

@@ -4,6 +4,7 @@ import type {
   DeviceConfigPayload,
   DeviceConfigRequestRecord,
   DeviceContentAssignmentRecord,
+  DeviceCaptureDeviceRecord,
   DeviceRecord,
   DeviceScreenRecord,
   DeviceState,
@@ -25,6 +26,13 @@ type DeviceScreenUpsertInput = {
   height: number;
   x: number;
   y: number;
+};
+
+type DeviceCaptureDeviceUpsertInput = {
+  deviceId: string;
+  captureId: string;
+  devicePath?: string;
+  name?: string;
 };
 
 type DeviceScreenLayoutInput = {
@@ -145,6 +153,7 @@ export class DeviceRepository {
       await trx("device_tv_configs").where({ device_id: deviceId }).del();
       await trx("device_heartbeats").where({ device_id: deviceId }).del();
       await trx("device_screens").where({ device_id: deviceId }).del();
+      await trx("device_capture_devices").where({ device_id: deviceId }).del();
       await trx("device_events").where({ device_id: deviceId }).del();
       await trx("device_config_requests").where({ device_id: deviceId }).del();
       await trx("devices").where({ device_id: deviceId }).del();
@@ -161,11 +170,6 @@ export class DeviceRepository {
         state,
         updated_at: now,
       });
-
-      if (state === "identify_screens") {
-        await trx("device_content_assignments").where({ device_id: deviceId }).del();
-        await trx("device_screens").where({ device_id: deviceId }).del();
-      }
     });
 
     return this.findDeviceByDeviceId(deviceId);
@@ -222,46 +226,134 @@ export class DeviceRepository {
 
   async upsertDeviceScreens(deviceId: string, screens: DeviceScreenUpsertInput[]) {
     const now = new Date();
+    const reportedOutputs = screens.map((screen) => screen.outputName);
 
-    for (const screen of screens) {
-      const existing = await this.db<DeviceScreenRecord>("device_screens")
-        .where({ device_id: deviceId, output_name: screen.outputName })
-        .first();
-
-      if (existing) {
-        await this.db("device_screens")
+    await this.db.transaction(async (trx) => {
+      for (const screen of screens) {
+        const existing = await trx<DeviceScreenRecord>("device_screens")
           .where({ device_id: deviceId, output_name: screen.outputName })
-          .update({
-            resolution: screen.resolution,
-            width: screen.width,
-            height: screen.height,
-            x: screen.x,
-            y: screen.y,
-            updated_at: now,
-          });
-        continue;
+          .first();
+
+        if (existing) {
+          await trx("device_screens")
+            .where({ device_id: deviceId, output_name: screen.outputName })
+            .update({
+              resolution: screen.resolution,
+              width: screen.width,
+              height: screen.height,
+              x: screen.x,
+              y: screen.y,
+              is_detected: true,
+              last_reported_at: now,
+              missing_since: null,
+              updated_at: now,
+            });
+          continue;
+        }
+
+        await trx("device_screens").insert({
+          id: randomUUID(),
+          device_id: deviceId,
+          output_name: screen.outputName,
+          resolution: screen.resolution,
+          width: screen.width,
+          height: screen.height,
+          x: screen.x,
+          y: screen.y,
+          is_detected: true,
+          last_reported_at: now,
+          missing_since: null,
+          created_at: now,
+          updated_at: now,
+        });
       }
 
-      await this.db("device_screens").insert({
-        id: randomUUID(),
-        device_id: deviceId,
-        output_name: screen.outputName,
-        resolution: screen.resolution,
-        width: screen.width,
-        height: screen.height,
-        x: screen.x,
-        y: screen.y,
-      });
-    }
+      const missingQuery = trx("device_screens").where({ device_id: deviceId, is_detected: true });
+      if (reportedOutputs.length) {
+        missingQuery.whereNotIn("output_name", reportedOutputs);
+      }
 
-    await this.db("devices").where({ device_id: deviceId }).update({
-      last_seen_at: now,
-      updated_at: now,
+      await missingQuery.update({
+        is_detected: false,
+        missing_since: now,
+        updated_at: now,
+      });
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        last_seen_at: now,
+        updated_at: now,
+      });
+    });
+  }
+
+  async upsertDeviceCaptureDevices(deviceId: string, captureDevices: DeviceCaptureDeviceUpsertInput[]) {
+    const now = new Date();
+    const reportedCaptureIds = captureDevices.map((captureDevice) => captureDevice.captureId);
+
+    await this.db.transaction(async (trx) => {
+      for (const captureDevice of captureDevices) {
+        const existing = await trx<DeviceCaptureDeviceRecord>("device_capture_devices")
+          .where({ device_id: deviceId, capture_id: captureDevice.captureId })
+          .first();
+
+        if (existing) {
+          await trx("device_capture_devices")
+            .where({ device_id: deviceId, capture_id: captureDevice.captureId })
+            .update({
+              device_path: captureDevice.devicePath ?? null,
+              name: captureDevice.name ?? null,
+              is_detected: true,
+              last_reported_at: now,
+              missing_since: null,
+              updated_at: now,
+            });
+          continue;
+        }
+
+        await trx("device_capture_devices").insert({
+          id: randomUUID(),
+          device_id: deviceId,
+          capture_id: captureDevice.captureId,
+          device_path: captureDevice.devicePath ?? null,
+          name: captureDevice.name ?? null,
+          is_detected: true,
+          last_reported_at: now,
+          missing_since: null,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
+      const missingQuery = trx("device_capture_devices").where({ device_id: deviceId, is_detected: true });
+      if (reportedCaptureIds.length) {
+        missingQuery.whereNotIn("capture_id", reportedCaptureIds);
+      }
+
+      await missingQuery.update({
+        is_detected: false,
+        missing_since: now,
+        updated_at: now,
+      });
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        last_seen_at: now,
+        updated_at: now,
+      });
     });
   }
 
   async listDeviceScreens(deviceId: string) {
     return this.db<DeviceScreenRecord>("device_screens").where({ device_id: deviceId }).orderBy("output_name", "asc");
+  }
+
+  async listDetectedDeviceScreens(deviceId: string) {
+    return this.db<DeviceScreenRecord>("device_screens")
+      .where({ device_id: deviceId, is_detected: true })
+      .orderBy("output_name", "asc");
+  }
+
+  async listDeviceCaptureDevices(deviceId: string) {
+    return this.db<DeviceCaptureDeviceRecord>("device_capture_devices").where({ device_id: deviceId }).orderBy("capture_id", "asc");
   }
 
   async updateDeviceScreenRotation(deviceId: string, screenId: string, rotation: number) {

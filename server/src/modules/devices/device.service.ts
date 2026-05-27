@@ -1,9 +1,19 @@
 import type { DeviceRepository } from "./device.repository";
-import type { DeviceConfigPayload, DeviceRecord, DeviceScreenInput, DeviceState, DeviceTvConfigRecord, TvOverlayPosition, TvOverlayVisibilityMode } from "./device.types";
+import type {
+  DeviceCaptureDeviceInput,
+  DeviceConfigPayload,
+  DeviceRecord,
+  DeviceScreenInput,
+  DeviceState,
+  DeviceTvConfigRecord,
+  TvOverlayPosition,
+  TvOverlayVisibilityMode,
+} from "./device.types";
 
 type CapabilitiesPayload = {
   device_id: string;
-  screens: DeviceScreenInput[];
+  screens?: DeviceScreenInput[];
+  capture_devices?: DeviceCaptureDeviceInput[];
 };
 
 type StatusPayload = {
@@ -93,7 +103,7 @@ export class DeviceService {
     }
 
     if (device.state === "ready") {
-      const screens = await this.deviceRepository.listDeviceScreens(device.device_id);
+      const screens = await this.deviceRepository.listDetectedDeviceScreens(device.device_id);
 
       if (!screens.length || !(await this.hasValidDevicePlacement(device))) {
         return {
@@ -170,23 +180,37 @@ export class DeviceService {
       throw this.notFound("Device no registrado.");
     }
 
-    await this.deviceRepository.upsertDeviceScreens(
-      capabilities.device_id,
-      capabilities.screens.map((screen) => {
-        const dimensions = this.parseResolution(screen.resolution);
-        return {
-          deviceId: capabilities.device_id,
-          outputName: screen.output,
-          resolution: screen.resolution,
-          width: dimensions.width,
-          height: dimensions.height,
-          x: screen.x,
-          y: screen.y,
-        };
-      }),
-    );
+    if (capabilities.screens) {
+      await this.deviceRepository.upsertDeviceScreens(
+        capabilities.device_id,
+        capabilities.screens.map((screen) => {
+          const dimensions = this.parseResolution(screen.resolution);
+          return {
+            deviceId: capabilities.device_id,
+            outputName: screen.output,
+            resolution: screen.resolution,
+            width: dimensions.width,
+            height: dimensions.height,
+            x: screen.x,
+            y: screen.y,
+          };
+        }),
+      );
+    }
 
-    await this.deviceRepository.createEvent(capabilities.device_id, "device_capabilities", "Pantallas detectadas recibidas.", payload);
+    if (capabilities.capture_devices) {
+      await this.deviceRepository.upsertDeviceCaptureDevices(
+        capabilities.device_id,
+        capabilities.capture_devices.map((captureDevice) => ({
+          deviceId: capabilities.device_id,
+          captureId: captureDevice.id,
+          devicePath: captureDevice.device,
+          name: captureDevice.name,
+        })),
+      );
+    }
+
+    await this.deviceRepository.createEvent(capabilities.device_id, "device_capabilities", "Capabilities de hardware recibidas.", payload);
 
     return {
       status: "ok",
@@ -234,6 +258,7 @@ export class DeviceService {
       data: {
         ...device,
         screens: await this.deviceRepository.listDeviceScreens(device.device_id),
+        capture_devices: await this.deviceRepository.listDeviceCaptureDevices(device.device_id),
         content_assignments: await this.deviceRepository.listDeviceContentAssignments(device.device_id),
         tv_config: await this.deviceRepository.findDeviceTvConfig(device.device_id),
       },
@@ -286,7 +311,7 @@ export class DeviceService {
       const readyError = "No se puede marcar como listo sin cliente, sede y pantallas detectadas.";
       await this.assertValidDevicePlacement(currentDevice, readyError);
 
-      const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+      const screens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
       if (!screens.length) {
         throw this.badRequest(readyError);
       }
@@ -357,12 +382,12 @@ export class DeviceService {
       throw this.notFound("Device no encontrado.");
     }
 
-    const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const screens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
     const order = this.parseScreensOrderPayload(payload);
     const existingOutputs = new Set(screens.map((screen) => screen.output_name));
 
     if (order.length !== screens.length || order.some((outputName) => !existingOutputs.has(outputName))) {
-      throw this.badRequest("order debe incluir todas las pantallas del device.");
+      throw this.badRequest("order debe incluir todas las pantallas detectadas del device.");
     }
 
     const updatedScreens = await this.deviceRepository.updateDeviceScreensOrder(deviceId, order);
@@ -381,12 +406,12 @@ export class DeviceService {
       throw this.notFound("Device no encontrado.");
     }
 
-    const currentScreens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const currentScreens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
     const layout = this.parseScreensLayoutPayload(payload);
     const existingOutputs = new Set(currentScreens.map((screen) => screen.output_name));
 
     if (layout.length !== currentScreens.length || layout.some((screen) => !existingOutputs.has(screen.output_name))) {
-      throw this.badRequest("screens debe incluir todas las pantallas del device.");
+      throw this.badRequest("screens debe incluir todas las pantallas detectadas del device.");
     }
 
     const updatedScreens = await this.deviceRepository.updateDeviceScreensLayout(
@@ -418,7 +443,7 @@ export class DeviceService {
     }
 
     const parsed = this.parseContentAssignmentsPayload(payload);
-    const screens = await this.deviceRepository.listDeviceScreens(deviceId);
+    const screens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
 
     if (!screens.length) {
       throw this.badRequest("No se puede asignar contenido sin pantallas detectadas.");
@@ -570,19 +595,35 @@ export class DeviceService {
       throw this.badRequest("Payload debe ser un objeto JSON.");
     }
 
-    const body = payload as { device_id?: unknown; screens?: unknown };
+    const body = payload as { device_id?: unknown; screens?: unknown; capture_devices?: unknown };
 
     if (typeof body.device_id !== "string" || !body.device_id.trim()) {
       throw this.badRequest("device_id debe ser string no vacio.");
     }
 
-    if (!Array.isArray(body.screens)) {
+    if (body.screens !== undefined && !Array.isArray(body.screens)) {
       throw this.badRequest("screens debe ser array.");
+    }
+
+    if (body.capture_devices !== undefined && !Array.isArray(body.capture_devices)) {
+      throw this.badRequest("capture_devices debe ser array.");
+    }
+
+    const screens = body.screens?.map((screen) => this.parseScreenInput(screen));
+    const captureDevices = body.capture_devices?.map((captureDevice) => this.parseCaptureDeviceInput(captureDevice));
+
+    if (screens) {
+      this.assertUnique(screens.map((screen) => screen.output), "screens no debe contener outputs duplicados.");
+    }
+
+    if (captureDevices) {
+      this.assertUnique(captureDevices.map((captureDevice) => captureDevice.id), "capture_devices no debe contener ids duplicados.");
     }
 
     return {
       device_id: body.device_id.trim(),
-      screens: body.screens.map((screen) => this.parseScreenInput(screen)),
+      screens,
+      capture_devices: captureDevices,
     };
   }
 
@@ -610,6 +651,24 @@ export class DeviceService {
       resolution: item.resolution,
       x: item.x,
       y: item.y,
+    };
+  }
+
+  private parseCaptureDeviceInput(captureDevice: unknown): DeviceCaptureDeviceInput {
+    if (!captureDevice || typeof captureDevice !== "object" || Array.isArray(captureDevice)) {
+      throw this.badRequest("Cada capture_device debe ser objeto.");
+    }
+
+    const item = captureDevice as { id?: unknown; device?: unknown; name?: unknown };
+
+    if (typeof item.id !== "string" || !item.id.trim()) {
+      throw this.badRequest("capture_device.id debe ser string no vacio.");
+    }
+
+    return {
+      id: item.id.trim(),
+      device: typeof item.device === "string" && item.device.trim() ? item.device.trim() : undefined,
+      name: typeof item.name === "string" && item.name.trim() ? item.name.trim() : undefined,
     };
   }
 
@@ -874,6 +933,12 @@ export class DeviceService {
     return { width, height };
   }
 
+  private assertUnique(values: string[], message: string) {
+    if (new Set(values).size !== values.length) {
+      throw this.badRequest(message);
+    }
+  }
+
   private orderScreens<T extends { output_name: string; x: number; y: number }>(screens: T[]) {
     return [...screens].sort((first, second) => {
       if (first.y !== second.y) return first.y - second.y;
@@ -1046,8 +1111,7 @@ export class DeviceService {
 
   private generateEnrollmentCode() {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const segment = () =>
-      Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
+    const segment = () => Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
     return `${segment()}-${segment()}`;
   }
 

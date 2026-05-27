@@ -27,6 +27,9 @@ export type ScreenProjectionRow = {
   y: number | null;
   rotation: number | null;
   is_confirmed: boolean | null;
+  is_detected: boolean | null;
+  last_reported_at: string | null;
+  missing_since: string | null;
 };
 
 export type PublicDetectedScreen = {
@@ -41,6 +44,9 @@ export type PublicDetectedScreen = {
   position: string | null;
   relativeTo: string | null;
   isConfirmed: boolean;
+  isDetected: boolean;
+  lastReportedAt: string | null;
+  missingSince: string | null;
 };
 
 export type PublicDeviceScreensGroup = {
@@ -55,5 +61,6 @@ export type PublicDeviceScreensGroup = {
   locationName: string | null;
   lastSeenAt: string | null;
   screenCount: number;
+  detectedScreenCount: number;
   screens: PublicDetectedScreen[];
 };

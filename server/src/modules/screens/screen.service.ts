@@ -32,6 +32,7 @@ export class ScreenService {
           locationName: row.location_name,
           lastSeenAt: row.last_seen_at,
           screenCount: 0,
+          detectedScreenCount: 0,
           screens: [],
         };
 
@@ -48,8 +49,12 @@ export class ScreenService {
           position: null,
           relativeTo: null,
           isConfirmed: Boolean(row.is_confirmed),
+          isDetected: row.is_detected !== false,
+          lastReportedAt: row.last_reported_at,
+          missingSince: row.missing_since,
         });
         group.screenCount = group.screens.length;
+        group.detectedScreenCount = group.screens.filter((screen) => screen.isDetected).length;
       }
 
       groups.set(row.device_id, group);

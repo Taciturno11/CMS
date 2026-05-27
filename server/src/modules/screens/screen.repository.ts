@@ -30,6 +30,9 @@ export class ScreenRepository {
         "device_screens.y as y",
         "device_screens.rotation as rotation",
         "device_screens.is_confirmed as is_confirmed",
+        "device_screens.is_detected as is_detected",
+        "device_screens.last_reported_at as last_reported_at",
+        "device_screens.missing_since as missing_since",
       ])
       .orderBy("devices.created_at", "desc")
       .orderBy("device_screens.output_name", "asc");
