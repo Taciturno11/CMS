@@ -213,7 +213,7 @@ export class DeviceRepository {
     await this.db("devices").where({ enrollment_code: input.enrollmentCode }).update({
       client_id: input.clientId ?? device.client_id,
       location_id: input.locationId ?? device.location_id,
-      player_id: input.playerId ?? device.player_id,
+      player_id: input.name ?? input.playerId ?? device.player_id,
       business_model: input.businessModel ?? device.business_model,
       mode: input.mode ?? device.mode,
       state: "identify_screens",

@@ -61,7 +61,7 @@ function isOnline(lastSeenAt: string | null) {
 function getAgentStateLabel(device: Device, screenCount?: number) {
   if (device.state === "provisioning") return "Pendiente";
   if (device.state === "identify_screens" && screenCount && screenCount > 0) return "Pantallas detectadas";
-  if (device.state === "identify_screens") return "Detectando pantallas";
+  if (device.state === "identify_screens") return "Detectando";
   if (device.state === "ready" && screenCount === 0) return "Inconsistencia";
   return "Listo";
 }
@@ -189,6 +189,7 @@ const AgentCard = memo(function AgentCard({
   const canManageContent = device.state === "ready" && !hasScreenCountError && safeScreenCount > 0;
   const stateLabel = getAgentStateLabel(device, screenCount);
   const stateMessage = getAgentStateMessage(device, screenCount, hasScreenCountError);
+  const agentTitle = device.player_id?.trim() || "Agente sin nombre";
 
   return (
     <article
@@ -201,10 +202,22 @@ const AgentCard = memo(function AgentCard({
           <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
             <img className="h-7 w-7 object-contain" src="/computadora.webp" alt="" />
           </div>
-          <div className="min-w-0">
-            <h4 className="truncate text-lg font-extrabold text-slate-800">{device.enrollment_code || "Sin codigo"}</h4>
-            <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-mono text-[11px] text-slate-500">{device.device_id}</p>
+          <div className="min-w-0 space-y-1">
+            <h4 className="truncate text-lg font-extrabold text-slate-800">{agentTitle}</h4>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p className="truncate font-mono text-[10px] text-slate-500" title={device.enrollment_code || undefined}>
+                enrollment: {device.enrollment_code || "Sin codigo"}
+              </p>
+              {device.enrollment_code ? (
+                <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar enrollment" onClick={() => onCopy(device.enrollment_code)}>
+                  <Copy className="h-3 w-3" />
+                </button>
+              ) : null}
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <p className="truncate font-mono text-[10px] text-slate-400" title={device.device_id}>
+                ID: {device.device_id}
+              </p>
               <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => onCopy(device.device_id)}>
                 <Copy className="h-3 w-3" />
               </button>
@@ -341,6 +354,7 @@ export default function PlayersPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [enrollmentCode, setEnrollmentCode] = useState("");
+  const [isEnrollmentCodeReadOnly, setIsEnrollmentCodeReadOnly] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [selectedLocationId, setSelectedLocationId] = useState("");
   const [businessModel, setBusinessModel] = useState("menu_digital");
@@ -549,9 +563,9 @@ export default function PlayersPage() {
       setStatusMessage("Primero crea un cliente real.");
       return;
     }
-    if (device?.enrollment_code) {
-      setEnrollmentCode(device.enrollment_code);
-    }
+    setAgentName(device?.player_id ?? "");
+    setEnrollmentCode(device?.enrollment_code ?? "");
+    setIsEnrollmentCodeReadOnly(Boolean(device?.enrollment_code));
     setIsLinkDialogOpen(true);
   }
 
@@ -704,9 +718,27 @@ export default function PlayersPage() {
             </div>
 
             <div className="grid gap-3 px-5 py-4">
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Codigo</span>
-                <Input placeholder="BEBI-P6DJ" value={enrollmentCode} onChange={(event) => setEnrollmentCode(event.target.value.toUpperCase())} />
+              <div className="grid gap-2">
+                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
+                  <div className="grid gap-1.5">
+                  <span className="text-xs font-semibold text-slate-600">Codigo de vinculacion</span>
+                  <Input
+                    className={isEnrollmentCodeReadOnly ? "bg-slate-50 text-slate-500" : ""}
+                    placeholder="BEBI-P6DJ"
+                    readOnly={isEnrollmentCodeReadOnly}
+                    value={enrollmentCode}
+                    onChange={(event) => setEnrollmentCode(event.target.value.toUpperCase())}
+                  />
+                  <p className="min-h-8 text-xs font-medium leading-4 text-slate-500">
+                    {isEnrollmentCodeReadOnly ? "Codigo generado por el Agent. No se modifica desde el CMS." : "Codigo visible que muestra el Agent en pantalla."}
+                  </p>
+                </div>
+                  <div className="grid gap-1.5">
+                    <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
+                    <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
+                    <p className="min-h-8 text-xs font-medium leading-4 text-slate-500">Etiqueta para identificar este agente dentro del CMS.</p>
+                  </div>
+                </div>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
@@ -758,10 +790,6 @@ export default function PlayersPage() {
                 </div>
               </div>
 
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
-                <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
-              </div>
             </div>
 
             <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
