@@ -56,6 +56,10 @@ type ScreenDragPreview = {
   left: number;
   top: number;
 };
+type ScreenCell = {
+  col: number;
+  row: number;
+};
 
 const BOARD_CELL_WIDTH = 1920;
 const BOARD_CELL_HEIGHT = 1080;
@@ -63,8 +67,9 @@ const SCREEN_PREVIEW_WIDTH = 300;
 const SCREEN_PREVIEW_HEIGHT = 169;
 const SCREEN_LAYOUT_SCALE_X = BOARD_CELL_WIDTH / SCREEN_PREVIEW_WIDTH;
 const SCREEN_LAYOUT_SCALE_Y = BOARD_CELL_HEIGHT / SCREEN_PREVIEW_HEIGHT;
-const FINE_MOVE_STEP = 24;
-const MAGNET_SNAP_DISTANCE = 72;
+const WORKSPACE_MIN_WIDTH = 980;
+const WORKSPACE_MIN_HEIGHT = 520;
+const BASE_SCREEN_OUTPUT = "HDMI-1";
 const MOVE_DIRECTIONS: Array<{ value: MoveDirection; label: string; icon: string }> = [
   { value: "left", label: "Izquierda", icon: "keyboard_arrow_left" },
   { value: "right", label: "Derecha", icon: "keyboard_arrow_right" },
@@ -103,37 +108,164 @@ function getBoardBounds(screens: DeviceScreen[]) {
   };
 }
 
+function getScreenOrderName(outputName: string) {
+  const match = outputName.match(/(\d+)$/);
+  return {
+    number: match ? Number(match[1]) : Number.MAX_SAFE_INTEGER,
+    name: outputName,
+  };
+}
+
+function compareOutputName(first: string, second: string) {
+  const firstOrder = getScreenOrderName(first);
+  const secondOrder = getScreenOrderName(second);
+
+  if (firstOrder.number !== secondOrder.number) return firstOrder.number - secondOrder.number;
+  return firstOrder.name.localeCompare(secondOrder.name);
+}
+
+function isBaseOutput(outputName: string) {
+  return outputName.toUpperCase() === BASE_SCREEN_OUTPUT;
+}
+
+function sortScreensByAgentPosition(screens: DeviceScreen[]) {
+  return [...screens].sort((first, second) => first.y - second.y || first.x - second.x || compareOutputName(first.output_name, second.output_name));
+}
+
+function getCellKey(cell: ScreenCell) {
+  return `${cell.col}:${cell.row}`;
+}
+
+function getLayoutFromCell(cell: ScreenCell) {
+  return {
+    x: cell.col * BOARD_CELL_WIDTH,
+    y: cell.row * BOARD_CELL_HEIGHT,
+  };
+}
+
+function getCellFromLayout(position: { x: number; y: number }): ScreenCell {
+  return {
+    col: Math.max(0, Math.round(position.x / BOARD_CELL_WIDTH)),
+    row: Math.max(0, Math.round(position.y / BOARD_CELL_HEIGHT)),
+  };
+}
+
+function getNextFreeCell(occupiedCells: Set<string>): ScreenCell {
+  for (let row = 0; row < 20; row += 1) {
+    for (let col = 0; col < 20; col += 1) {
+      const candidate = { col, row };
+      if (!occupiedCells.has(getCellKey(candidate))) return candidate;
+    }
+  }
+
+  return { col: occupiedCells.size, row: 0 };
+}
+
 function normalizeScreenLayout(screens: DeviceScreen[]): DraftScreenLayout {
   const occupiedPositions = new Set<string>();
   const result: DraftScreenLayout = {};
+  const orderedScreens = sortScreensByAgentPosition(screens);
+  const baseScreen = screens.find((screen) => isBaseOutput(screen.output_name)) ?? orderedScreens[0];
 
-  screens.forEach((screen, index) => {
-    const normalizedPosition = {
-      x: Math.max(0, screen.x),
-      y: Math.max(0, screen.y),
-    };
-    const positionKey = `${normalizedPosition.x}:${normalizedPosition.y}`;
-    const fallbackPosition = { x: index * BOARD_CELL_WIDTH, y: 0 };
-    const position = occupiedPositions.has(positionKey) ? fallbackPosition : normalizedPosition;
+  if (!baseScreen) return result;
 
-    occupiedPositions.add(`${position.x}:${position.y}`);
-    result[screen.output_name] = position;
+  const uniqueX = [...new Set(screens.map((screen) => screen.x))].sort((first, second) => first - second);
+  const uniqueY = [...new Set(screens.map((screen) => screen.y))].sort((first, second) => first - second);
+  const baseCol = Math.max(0, uniqueX.indexOf(baseScreen.x));
+  const baseRow = Math.max(0, uniqueY.indexOf(baseScreen.y));
+
+  result[baseScreen.output_name] = getLayoutFromCell({ col: 0, row: 0 });
+  occupiedPositions.add(getCellKey({ col: 0, row: 0 }));
+
+  orderedScreens
+    .filter((screen) => screen.output_name !== baseScreen.output_name)
+    .forEach((screen) => {
+      const rawCol = uniqueX.indexOf(screen.x);
+      const rawRow = uniqueY.indexOf(screen.y);
+      const inferredCell = {
+        col: rawCol >= 0 ? rawCol - baseCol : 0,
+        row: rawRow >= 0 ? rawRow - baseRow : 0,
+      };
+      const needsFallback = inferredCell.col < 0 || inferredCell.row < 0 || occupiedPositions.has(getCellKey(inferredCell));
+      const cell = needsFallback ? getNextFreeCell(occupiedPositions) : inferredCell;
+      const position = getLayoutFromCell(cell);
+
+      occupiedPositions.add(getCellKey(cell));
+      result[screen.output_name] = position;
+    });
+
+  return result;
+}
+
+function normalizeDraftLayoutToBase(screens: DeviceScreen[], draftLayout: DraftScreenLayout): DraftScreenLayout {
+  const occupiedCells = new Set<string>();
+  const result: DraftScreenLayout = {};
+  const orderedScreens = [...screens].sort((first, second) => {
+    if (isBaseOutput(first.output_name)) return -1;
+    if (isBaseOutput(second.output_name)) return 1;
+    return compareOutputName(first.output_name, second.output_name);
+  });
+
+  orderedScreens.forEach((screen) => {
+    const draft = draftLayout[screen.output_name] ?? screen;
+    const preferredCell = isBaseOutput(screen.output_name) ? { col: 0, row: 0 } : getCellFromLayout(draft);
+    const needsFallback = occupiedCells.has(getCellKey(preferredCell)) || (!isBaseOutput(screen.output_name) && preferredCell.col === 0 && preferredCell.row === 0);
+    const cell = needsFallback ? getNextFreeCell(occupiedCells) : preferredCell;
+
+    occupiedCells.add(getCellKey(cell));
+    result[screen.output_name] = getLayoutFromCell(cell);
   });
 
   return result;
+}
+
+function getOccupiedCells(screens: DeviceScreen[], draftLayout: DraftScreenLayout) {
+  return screens.reduce<Map<string, string>>((result, screen) => {
+    const draft = draftLayout[screen.output_name] ?? screen;
+    result.set(getCellKey(getCellFromLayout(draft)), screen.output_name);
+    return result;
+  }, new Map());
+}
+
+function getCellFromVisualPosition(position: { left: number; top: number }, bounds: { maxCol: number; maxRow: number }): ScreenCell {
+  return {
+    col: Math.min(Math.max(0, Math.round(position.left / SCREEN_PREVIEW_WIDTH)), bounds.maxCol),
+    row: Math.min(Math.max(0, Math.round(position.top / SCREEN_PREVIEW_HEIGHT)), bounds.maxRow),
+  };
+}
+
+function normalizeVisualPositionToCell(position: { left: number; top: number }, bounds: { maxCol: number; maxRow: number }) {
+  return getVisualPositionFromLayout(getLayoutFromCell(getCellFromVisualPosition(position, bounds)));
+}
+
+function moveScreenInLayout(screens: DeviceScreen[], draftLayout: DraftScreenLayout, outputName: string, targetCell: ScreenCell) {
+  if (isBaseOutput(outputName) || (targetCell.col === 0 && targetCell.row === 0)) {
+    return { layout: draftLayout, moved: false, reason: `${BASE_SCREEN_OUTPUT} es la pantalla base.` };
+  }
+
+  const currentScreen = screens.find((screen) => screen.output_name === outputName);
+  if (!currentScreen) return { layout: draftLayout, moved: false, reason: "Pantalla no encontrada." };
+
+  const currentCell = getCellFromLayout(draftLayout[outputName] ?? currentScreen);
+  const occupiedCells = getOccupiedCells(screens, draftLayout);
+  const targetOutput = occupiedCells.get(getCellKey(targetCell));
+  const nextLayout = { ...draftLayout, [outputName]: getLayoutFromCell(targetCell) };
+
+  if (targetOutput && targetOutput !== outputName) {
+    if (isBaseOutput(targetOutput)) {
+      return { layout: draftLayout, moved: false, reason: `${BASE_SCREEN_OUTPUT} es la pantalla base.` };
+    }
+
+    nextLayout[targetOutput] = getLayoutFromCell(currentCell);
+  }
+
+  return { layout: nextLayout, moved: true, reason: "" };
 }
 
 function getVisualPositionFromLayout(position: { x: number; y: number }) {
   return {
     left: Math.max(0, position.x / SCREEN_LAYOUT_SCALE_X),
     top: Math.max(0, position.y / SCREEN_LAYOUT_SCALE_Y),
-  };
-}
-
-function getLayoutPositionFromVisual(position: { left: number; top: number }) {
-  return {
-    x: Math.round(Math.max(0, position.left) * SCREEN_LAYOUT_SCALE_X),
-    y: Math.round(Math.max(0, position.top) * SCREEN_LAYOUT_SCALE_Y),
   };
 }
 
@@ -146,7 +278,7 @@ function formatDate(value: string | null) {
 }
 
 function getToastTone(message: string) {
-  return /^(No se pudo|Reubica|Coloca|Selecciona)/.test(message) ? "error" : "success";
+  return /^(No se pudo|Reubica|Coloca|Selecciona|HDMI-1)/.test(message) ? "error" : "success";
 }
 
 function getBlockedStateCopy(device: DeviceDetail) {
@@ -322,12 +454,12 @@ export default function DeviceContentPage() {
         x: draftScreenLayout[screen.output_name]?.x ?? screen.x,
         y: draftScreenLayout[screen.output_name]?.y ?? screen.y,
       }))
-      .sort((first, second) => first.y - second.y || first.x - second.x || first.output_name.localeCompare(second.output_name));
+      .sort((first, second) => first.y - second.y || first.x - second.x || compareOutputName(first.output_name, second.output_name));
   }, [detectedScreens, device, draftScreenLayout]);
   const freeLayoutMetrics = useMemo(() => {
     const positions = new Map<string, { left: number; top: number }>();
-    let width = 980;
-    let height = 520;
+    let width = WORKSPACE_MIN_WIDTH;
+    let height = WORKSPACE_MIN_HEIGHT;
 
     layoutScreens.forEach((screen) => {
       const { left, top } = getVisualPositionFromLayout({ x: screen.x, y: screen.y });
@@ -407,59 +539,34 @@ export default function DeviceContentPage() {
       return;
     }
 
-    const currentPosition = draftScreenLayout[selectedScreen.output_name] ?? selectedScreen;
-    const currentVisualPosition = getVisualPositionFromLayout(currentPosition);
-    const nextVisualPosition = {
-      left: currentVisualPosition.left + (direction === "left" ? -FINE_MOVE_STEP : direction === "right" ? FINE_MOVE_STEP : 0),
-      top: currentVisualPosition.top + (direction === "top" ? -FINE_MOVE_STEP : direction === "bottom" ? FINE_MOVE_STEP : 0),
+    const currentCell = getCellFromLayout(draftScreenLayout[selectedScreen.output_name] ?? selectedScreen);
+    const targetCell = {
+      col: currentCell.col + (direction === "left" ? -1 : direction === "right" ? 1 : 0),
+      row: currentCell.row + (direction === "top" ? -1 : direction === "bottom" ? 1 : 0),
     };
 
-    setDraftScreenLayout((current) => ({
-      ...current,
-      [selectedScreen.output_name]: getLayoutPositionFromVisual(nextVisualPosition),
-    }));
-  }
+    if (targetCell.col < 0 || targetCell.row < 0) {
+      setStatusMessage(`${BASE_SCREEN_OUTPUT} es la pantalla base.`);
+      return;
+    }
 
-  function getMagnetizedVisualPosition(outputName: string, position: { left: number; top: number }, bounds: { maxLeft: number; maxTop: number }) {
-    const candidates = layoutScreens
-      .filter((screen) => screen.output_name !== outputName)
-      .flatMap((screen) => {
-        const screenPosition = freeLayoutMetrics.positions.get(screen.output_name);
-        if (!screenPosition) return [];
+    const result = moveScreenInLayout(detectedScreens, draftScreenLayout, selectedScreen.output_name, targetCell);
+    if (!result.moved) {
+      setStatusMessage(result.reason);
+      return;
+    }
 
-        return [
-          { left: screenPosition.left - SCREEN_PREVIEW_WIDTH, top: screenPosition.top },
-          { left: screenPosition.left + SCREEN_PREVIEW_WIDTH, top: screenPosition.top },
-          { left: screenPosition.left, top: screenPosition.top - SCREEN_PREVIEW_HEIGHT },
-          { left: screenPosition.left, top: screenPosition.top + SCREEN_PREVIEW_HEIGHT },
-        ];
-      })
-      .filter((candidate) => candidate.left >= 0 && candidate.top >= 0 && candidate.left <= bounds.maxLeft && candidate.top <= bounds.maxTop)
-      .filter((candidate) => {
-        return !layoutScreens.some((screen) => {
-          if (screen.output_name === outputName) return false;
-          const screenPosition = freeLayoutMetrics.positions.get(screen.output_name);
-          if (!screenPosition) return false;
-          return Math.abs(screenPosition.left - candidate.left) < 2 && Math.abs(screenPosition.top - candidate.top) < 2;
-        });
-      })
-      .map((candidate) => ({
-        ...candidate,
-        distance: Math.hypot(candidate.left - position.left, candidate.top - position.top),
-      }))
-      .sort((first, second) => first.distance - second.distance);
-
-    const nearest = candidates[0];
-    if (!nearest || nearest.distance > MAGNET_SNAP_DISTANCE) return position;
-
-    return {
-      left: nearest.left,
-      top: nearest.top,
-    };
+    setDraftScreenLayout(result.layout);
+    setStatusMessage("Layout pendiente. Presiona Guardar layout.");
   }
 
   function handleScreenDragStart(event: PointerEvent<HTMLDivElement>, screen: DeviceScreen) {
     if (event.button !== 0) return;
+    if (isBaseOutput(screen.output_name)) {
+      setSelectedTargetKey(screen.output_name);
+      setStatusMessage(`${BASE_SCREEN_OUTPUT} es la pantalla base.`);
+      return;
+    }
 
     const canvas = compositionCanvasRef.current;
     const position = freeLayoutMetrics.positions.get(screen.output_name);
@@ -487,9 +594,13 @@ export default function DeviceContentPage() {
     const rect = canvas.getBoundingClientRect();
     const maxLeft = Math.max(0, canvas.clientWidth - SCREEN_PREVIEW_WIDTH);
     const maxTop = Math.max(0, canvas.clientHeight - SCREEN_PREVIEW_HEIGHT);
+    const maxCol = Math.max(0, Math.floor(maxLeft / SCREEN_PREVIEW_WIDTH));
+    const maxRow = Math.max(0, Math.floor(maxTop / SCREEN_PREVIEW_HEIGHT));
     const nextLeft = Math.min(Math.max(0, event.clientX - rect.left + canvas.scrollLeft - dragState.offsetX), maxLeft);
     const nextTop = Math.min(Math.max(0, event.clientY - rect.top + canvas.scrollTop - dragState.offsetY), maxTop);
-    const nextPosition = getMagnetizedVisualPosition(dragState.outputName, { left: nextLeft, top: nextTop }, { maxLeft, maxTop });
+    const nextPosition = isBaseOutput(dragState.outputName)
+      ? getVisualPositionFromLayout(getLayoutFromCell({ col: 0, row: 0 }))
+      : normalizeVisualPositionToCell({ left: nextLeft, top: nextTop }, { maxCol, maxRow });
 
     screenDragRef.current = { ...dragState, currentLeft: nextPosition.left, currentTop: nextPosition.top };
     setScreenDragPreview({ outputName: dragState.outputName, left: nextPosition.left, top: nextPosition.top });
@@ -499,10 +610,22 @@ export default function DeviceContentPage() {
     const dragState = screenDragRef.current;
     if (!dragState) return;
 
-    setDraftScreenLayout((current) => ({
-      ...current,
-      [dragState.outputName]: getLayoutPositionFromVisual({ left: dragState.currentLeft, top: dragState.currentTop }),
-    }));
+    const targetCell = getCellFromVisualPosition(
+      { left: dragState.currentLeft, top: dragState.currentTop },
+      {
+        maxCol: Math.max(0, Math.floor(((compositionCanvasRef.current?.clientWidth ?? WORKSPACE_MIN_WIDTH) - SCREEN_PREVIEW_WIDTH) / SCREEN_PREVIEW_WIDTH)),
+        maxRow: Math.max(0, Math.floor(((compositionCanvasRef.current?.clientHeight ?? WORKSPACE_MIN_HEIGHT) - SCREEN_PREVIEW_HEIGHT) / SCREEN_PREVIEW_HEIGHT)),
+      },
+    );
+    const result = moveScreenInLayout(detectedScreens, draftScreenLayout, dragState.outputName, targetCell);
+
+    if (result.moved) {
+      setDraftScreenLayout(result.layout);
+      setStatusMessage("Layout pendiente. Presiona Guardar layout.");
+    } else if (result.reason) {
+      setStatusMessage(result.reason);
+    }
+
     setScreenDragPreview(null);
     screenDragRef.current = null;
   }
@@ -513,18 +636,12 @@ export default function DeviceContentPage() {
     const saved = await updateDeviceScreensLayout(
       device.device_id,
       (() => {
-        const nextScreens = detectedScreens.map((screen) => ({
-          output_name: screen.output_name,
-          x: draftScreenLayout[screen.output_name]?.x ?? screen.x,
-          y: draftScreenLayout[screen.output_name]?.y ?? screen.y,
-        }));
-        const minX = Math.min(...nextScreens.map((screen) => screen.x));
-        const minY = Math.min(...nextScreens.map((screen) => screen.y));
+        const normalizedLayout = normalizeDraftLayoutToBase(detectedScreens, draftScreenLayout);
 
-        return nextScreens.map((screen) => ({
-          ...screen,
-          x: screen.x - minX,
-          y: screen.y - minY,
+        return detectedScreens.map((screen) => ({
+          output_name: screen.output_name,
+          x: normalizedLayout[screen.output_name]?.x ?? 0,
+          y: normalizedLayout[screen.output_name]?.y ?? 0,
         }));
       })(),
     );
@@ -790,7 +907,7 @@ export default function DeviceContentPage() {
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
                     <MaterialIcon className="text-base">open_with</MaterialIcon>
-                    Arrastra las pantallas para organizarlas
+                    HDMI-1 es la base. Las demas pantallas se acomodan por celdas logicas.
                   </span>
                   {missingScreensWithContent.length || configuredCapture?.is_detected === false ? (
                     <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800">Revisar hardware</span>
@@ -869,7 +986,6 @@ export default function DeviceContentPage() {
                             <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
                             {screen.output_name}
                           </span>
-                          <span className="absolute bottom-2 right-2 rounded bg-black/65 px-2 py-1 text-[10px] font-semibold text-white/75">{screen.resolution}</span>
                           <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 p-1 text-white/80 opacity-0 transition group-hover:opacity-100">
                             <MaterialIcon className="text-sm">drag_pan</MaterialIcon>
                           </span>
@@ -931,7 +1047,7 @@ export default function DeviceContentPage() {
                     </label>
 
                     <div className="grid gap-1.5">
-                      <span className="text-xs font-bold text-slate-700">Ajuste fino de posicion</span>
+                      <span className="text-xs font-bold text-slate-700">Mover pantalla</span>
                       <div className="grid grid-cols-4 gap-2">
                         {MOVE_DIRECTIONS.map((direction) => (
                           <button
@@ -956,7 +1072,7 @@ export default function DeviceContentPage() {
                       Quitar contenido
                     </button>
                     <p className="text-xs font-medium leading-5 text-slate-500">
-                      Al arrastrar, la pantalla se acomoda automaticamente a la izquierda, derecha, arriba o abajo de otra.
+                      El movimiento usa celdas logicas. HDMI-1 se mantiene como origen del layout.
                     </p>
                   </div>
                 </div>
