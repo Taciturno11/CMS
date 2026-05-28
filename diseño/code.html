@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Unitek CMS - Gestión de Pantallas</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "on-primary": "#ffffff",
+                        "unitek-blue-vibrant": "#0066CC",
+                        "secondary-fixed-dim": "#49d7f4",
+                        "on-secondary-fixed": "#001f26",
+                        "on-surface": "#191c1d",
+                        "error": "#ba1a1a",
+                        "on-primary-container": "#abc8ff",
+                        "secondary": "#006879",
+                        "surface-tint": "#1b5eaf",
+                        "surface-container-highest": "#e1e3e4",
+                        "primary-fixed-dim": "#a9c7ff",
+                        "on-error-container": "#93000a",
+                        "on-secondary-fixed-variant": "#004e5b",
+                        "text-muted": "#6C757D",
+                        "primary-container": "#0052a3",
+                        "tertiary-fixed": "#83fc8e",
+                        "secondary-container": "#54e0fd",
+                        "surface-container-low": "#f3f4f5",
+                        "surface-container-lowest": "#ffffff",
+                        "background": "#f8f9fa",
+                        "inverse-surface": "#2e3132",
+                        "on-tertiary-container": "#67df75",
+                        "text-main": "#212529",
+                        "surface": "#f8f9fa",
+                        "on-error": "#ffffff",
+                        "surface-container-high": "#e7e8e9",
+                        "surface-variant": "#e1e3e4",
+                        "surface-container": "#edeeef",
+                        "surface-bright": "#f8f9fa",
+                        "tertiary-container": "#006120",
+                        "on-tertiary-fixed-variant": "#00531a",
+                        "inverse-on-surface": "#f0f1f2",
+                        "tertiary": "#004715",
+                        "on-tertiary-fixed": "#002106",
+                        "outline": "#727783",
+                        "inverse-primary": "#a9c7ff",
+                        "outline-variant": "#c2c6d3",
+                        "on-secondary-container": "#006170",
+                        "surface-border": "#E9ECEF",
+                        "error-container": "#ffdad6",
+                        "on-primary-fixed": "#001b3d",
+                        "on-secondary": "#ffffff",
+                        "tertiary-fixed-dim": "#66df75",
+                        "primary": "#003b79",
+                        "on-surface-variant": "#424751",
+                        "on-primary-fixed-variant": "#00468c",
+                        "surface-dim": "#d9dadb",
+                        "on-background": "#191c1d",
+                        "on-tertiary": "#ffffff",
+                        "primary-fixed": "#d6e3ff",
+                        "secondary-fixed": "#a8edff"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.125rem",
+                        "lg": "0.25rem",
+                        "xl": "0.5rem",
+                        "full": "0.75rem"
+                    },
+                    "spacing": {
+                        "base": "4px",
+                        "stack-lg": "32px",
+                        "container-margin": "24px",
+                        "stack-sm": "8px",
+                        "stack-md": "16px",
+                        "gutter": "16px"
+                    },
+                    "fontFamily": {
+                        "headline-sm": ["Inter"],
+                        "body-md": ["Inter"],
+                        "label-md": ["Inter"],
+                        "headline-md": ["Inter"],
+                        "body-lg": ["Inter"],
+                        "headline-lg": ["Inter"],
+                        "headline-lg-mobile": ["Inter"],
+                        "label-sm": ["Inter"]
+                    },
+                    "fontSize": {
+                        "headline-sm": ["20px", { "lineHeight": "28px", "fontWeight": "600" }],
+                        "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+                        "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.05em", "fontWeight": "600" }],
+                        "headline-md": ["24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+                        "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+                        "headline-lg": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+                        "headline-lg-mobile": ["26px", { "lineHeight": "32px", "fontWeight": "700" }],
+                        "label-sm": ["11px", { "lineHeight": "14px", "fontWeight": "500" }]
+                    }
+                }
+            }
+        }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8f9fa; color: #212529; margin: 0; padding: 0; display: flex; height: 100vh; overflow: hidden; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .fill-icon { font-variation-settings: 'FILL' 1; }
+        
+        .grid-bg {
+            background-size: 40px 40px;
+            background-image: 
+                linear-gradient(to right, rgba(0,0,0,0.05) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(0,0,0,0.05) 1px, transparent 1px);
+        }
+        
+        .draggable-screen {
+            cursor: grab;
+            transition: box-shadow 0.2s ease, transform 0.2s ease;
+        }
+        .draggable-screen:active {
+            cursor: grabbing;
+            transform: scale(1.02);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            z-index: 50;
+        }
+    </style>
+</head>
+<body class="bg-background text-text-main flex h-screen overflow-hidden">
+<!-- SideNavBar -->
+<aside class="w-[260px] h-screen sticky left-0 top-0 border-r border-surface-border bg-surface-container-lowest flex flex-col hidden md:flex z-40 shadow-[1px_0_4px_rgba(0,0,0,0.02)]">
+<div class="px-container-margin py-stack-lg border-b border-surface-border">
+<h1 class="font-headline-sm text-headline-sm font-bold text-unitek-blue-vibrant tracking-tight">Unitek CMS</h1>
+<p class="font-label-sm text-label-sm text-text-muted mt-1 uppercase tracking-wider">Enterprise Signage</p>
+</div>
+<nav class="flex-1 py-stack-md flex flex-col gap-1 px-4 overflow-y-auto">
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span class="font-body-md text-body-md font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="business_center">business_center</span>
+<span class="font-body-md text-body-md font-medium">Clients</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="location_on">location_on</span>
+<span class="font-body-md text-body-md font-medium">Sites</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="group">group</span>
+<span class="font-body-md text-body-md font-medium">Users</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="support_agent">support_agent</span>
+<span class="font-body-md text-body-md font-medium">Agents</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-unitek-blue-vibrant bg-blue-50/50 border-l-4 border-unitek-blue-vibrant font-semibold shadow-[inset_1px_0_0_rgba(0,102,204,0.1)]" href="#">
+<span class="material-symbols-outlined fill-icon" data-icon="monitor">monitor</span>
+<span class="font-body-md text-body-md">Screens</span>
+</a>
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="perm_media">perm_media</span>
+<span class="font-body-md text-body-md font-medium">Content</span>
+</a>
+<div class="mt-auto pt-4 border-t border-surface-border">
+<a class="flex items-center gap-stack-md px-4 py-3 rounded-md text-text-muted hover:bg-surface-container transition-colors" href="#">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+<span class="font-body-md text-body-md font-medium">Settings</span>
+</a>
+</div>
+</nav>
+</aside>
+<!-- Main Content Area -->
+<main class="flex-1 flex flex-col h-screen overflow-y-auto w-full relative">
+<!-- TopAppBar -->
+<header class="h-16 w-full sticky top-0 z-30 bg-surface-container-lowest border-b border-surface-border shadow-[0_2px_10px_rgba(0,0,0,0.02)] flex items-center justify-between px-8 backdrop-blur-sm bg-white/90">
+<div class="flex flex-col">
+<span class="font-label-sm text-label-sm text-unitek-blue-vibrant uppercase tracking-widest font-bold">Dashboard Administrador</span>
+<h2 class="font-headline-md text-headline-md text-text-main leading-tight">Pantallas</h2>
+</div>
+<div class="flex items-center gap-6">
+<div class="flex items-center gap-2 bg-green-50 px-3 py-1.5 rounded-full border border-green-100">
+<span class="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.4)] animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-green-700 uppercase tracking-wide">Gestión Activa</span>
+</div>
+<div class="h-8 w-px bg-surface-border mx-2"></div>
+<div class="flex items-center gap-4">
+<button class="text-text-muted hover:text-unitek-blue-vibrant transition-colors relative">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+<span class="absolute top-0 right-0 w-2 h-2 bg-red-500 rounded-full border border-white"></span>
+</button>
+<button class="text-text-muted hover:text-unitek-blue-vibrant transition-colors">
+<span class="material-symbols-outlined" data-icon="help_outline">help_outline</span>
+</button>
+<div class="flex items-center gap-3 ml-2 pl-4 border-l border-surface-border cursor-pointer hover:opacity-80 transition-opacity">
+<div class="w-9 h-9 rounded-full bg-primary-container text-white flex items-center justify-center font-bold text-sm shadow-sm">
+                            AU
+                        </div>
+<div class="flex flex-col hidden sm:flex">
+<span class="font-body-md text-body-md font-semibold text-text-main leading-tight">Admin Unitek</span>
+<span class="font-label-sm text-label-sm text-text-muted">System Admin</span>
+</div>
+</div>
+</div>
+</div>
+</header>
+<div class="p-8 max-w-[1440px] mx-auto w-full flex flex-col gap-6 h-full">
+<!-- Main Workspace Area -->
+<div class="flex flex-col gap-6 items-start h-full pb-8">
+<!-- Top Canvas: Screen Layout Composition -->
+<div class="w-full bg-surface-container-lowest rounded-xl border border-surface-border shadow-sm overflow-hidden flex flex-col flex-1 min-h-[500px]">
+<div class="p-4 border-b border-surface-border flex justify-between items-center bg-surface-bright/50 shrink-0">
+<div class="flex items-center gap-3">
+<span class="px-3 py-1 bg-surface-container-high rounded-full font-label-md text-label-md text-text-main border border-surface-border">4 pantallas</span>
+<span class="font-body-md text-body-md text-text-muted">27/05/26, 7:57 p.m.</span>
+</div>
+<div class="flex gap-3">
+<div class="flex items-center gap-2 bg-surface px-3 py-1.5 rounded-full border border-surface-border">
+<span class="material-symbols-outlined text-text-muted text-[18px]" data-icon="drag_indicator">drag_indicator</span>
+<span class="font-label-sm text-label-sm text-text-muted">Arrastra las pantallas para organizarlas</span>
+</div>
+<button class="bg-unitek-blue-vibrant hover:bg-primary-container text-white px-5 py-2 rounded-lg font-body-md text-body-md font-semibold transition-colors shadow-sm flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px]" data-icon="save">save</span>
+                            Guardar layout
+                        </button>
+</div>
+</div>
+<div class="flex-1 grid-bg bg-surface-container relative flex items-center justify-center p-8 overflow-auto">
+<!-- Layout Wrapper for Screens -->
+<div class="relative w-full h-full min-h-[600px] min-w-[800px]">
+<!-- Screen 2 (Top Left, Unselected) -->
+<div class="draggable-screen absolute top-[10%] left-[10%] w-[320px] aspect-video bg-inverse-surface rounded-lg shadow-md overflow-hidden group">
+<div class="absolute inset-0 flex items-center justify-center opacity-30">
+<span class="material-symbols-outlined text-white text-6xl" data-icon="image">image</span>
+</div>
+<div class="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-1 rounded text-white font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-green-400"></span> HDMI-2
+                                </div>
+<div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 backdrop-blur-md p-1 rounded text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="drag_pan">drag_pan</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/70 px-2 py-1 rounded text-white/80 font-label-sm text-[10px]">1920x1080</div>
+<div class="absolute inset-0 border-2 border-transparent group-hover:border-white/20 rounded-lg transition-colors pointer-events-none"></div>
+</div>
+<!-- Screen 1 (Top Right, Selected) -->
+<div class="draggable-screen absolute top-[10%] left-[45%] w-[320px] aspect-video bg-black rounded-lg shadow-lg overflow-hidden ring-4 ring-unitek-blue-vibrant ring-offset-2 ring-offset-surface-container z-10 group">
+<img alt="Burger Menu Content" class="w-full h-full object-cover opacity-90" data-alt="A highly stylized, mouth-watering digital menu board featuring gourmet burgers. The layout is modern and split into dark, rich cinematic zones highlighting the textures of the meat, melting cheese, and fresh lettuce. The lighting is dramatic, warm, and professional, mimicking high-end food photography used in modern fast-casual dining establishments. Clean, bold typography overlays the imagery for prices and item names." src="https://lh3.googleusercontent.com/aida-public/AB6AXuAL_xjLHB6YVpSJrQu6lbFp5cCi9YRDuoQWe60X63uW_pdHiWkEaTXsuLXXtgHkYOsI8Pvk0C8jcFFKUc6yuMRC36vGV1mwGxqH6gQFVfTfFU_6RlMhp-AAJA-z7Lrq9vqNCRCGkUM4z2Ty9eks1HsVq1-bCVJ1VCWZVTtV_J-G6zhawbIRYC1n2pKTOlOEBRGO3xNO8XC8-lgJrXneCT7JRhEPvkQVZf8TYocpy4-wtejl9JMa924j6WC9sz3KFFPz0DbVcLUcMbs"/>
+<div class="absolute top-2 left-2 bg-unitek-blue-vibrant/90 backdrop-blur-md px-2 py-1 rounded text-white font-label-sm text-label-sm flex items-center gap-1 shadow-sm border border-blue-400/30">
+<span class="w-2 h-2 rounded-full bg-white animate-pulse"></span> HDMI-1
+                                </div>
+<div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 backdrop-blur-md p-1 rounded text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="drag_pan">drag_pan</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/70 px-2 py-1 rounded text-white/80 font-label-sm text-[10px]">1920x1080</div>
+</div>
+<!-- Screen 3 (Bottom Left, Unselected) -->
+<div class="draggable-screen absolute top-[55%] left-[10%] w-[320px] aspect-video bg-inverse-surface rounded-lg shadow-md overflow-hidden group">
+<div class="absolute inset-0 flex items-center justify-center opacity-30">
+<span class="material-symbols-outlined text-white text-6xl" data-icon="videocam">videocam</span>
+</div>
+<div class="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-1 rounded text-white font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-green-400"></span> HDMI-3
+                                </div>
+<div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 backdrop-blur-md p-1 rounded text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="drag_pan">drag_pan</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/70 px-2 py-1 rounded text-white/80 font-label-sm text-[10px]">1920x1080</div>
+<div class="absolute inset-0 border-2 border-transparent group-hover:border-white/20 rounded-lg transition-colors pointer-events-none"></div>
+</div>
+<!-- Screen 4 (Bottom Right, Unselected) -->
+<div class="draggable-screen absolute top-[55%] left-[45%] w-[320px] aspect-video bg-inverse-surface rounded-lg shadow-md overflow-hidden group">
+<div class="absolute inset-0 flex items-center justify-center opacity-30">
+<span class="material-symbols-outlined text-white text-6xl" data-icon="movie">movie</span>
+</div>
+<div class="absolute top-2 left-2 bg-black/60 backdrop-blur-md px-2 py-1 rounded text-white font-label-sm text-label-sm flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-green-400"></span> HDMI-4
+                                </div>
+<div class="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity bg-black/60 backdrop-blur-md p-1 rounded text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="drag_pan">drag_pan</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/70 px-2 py-1 rounded text-white/80 font-label-sm text-[10px]">1920x1080</div>
+<div class="absolute inset-0 border-2 border-transparent group-hover:border-white/20 rounded-lg transition-colors pointer-events-none"></div>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Row: Inspector Panel -->
+<div class="w-full bg-surface-container-lowest rounded-xl border border-surface-border shadow-sm flex flex-col shrink-0">
+<div class="p-5 border-b border-surface-border flex justify-between items-start bg-surface-bright/30 rounded-t-xl">
+<div>
+<h3 class="font-headline-sm text-headline-sm text-text-main flex items-center gap-2">
+<span class="material-symbols-outlined text-unitek-blue-vibrant" data-icon="monitor">monitor</span>
+                                HDMI-1
+                            </h3>
+<p class="font-label-sm text-label-sm text-text-muted mt-1">Configuración de pantalla</p>
+</div>
+<span class="px-2.5 py-1 bg-green-50 text-green-700 border border-green-200 rounded text-[10px] font-bold tracking-wider uppercase">Detectada</span>
+</div>
+<div class="p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 items-start">
+<!-- Properties -->
+<div class="bg-surface-container-low rounded-lg p-4 border border-surface-border flex flex-col gap-3">
+<div class="flex justify-between items-center pb-2 border-b border-surface-border/50">
+<span class="font-label-md text-label-md text-text-muted">Resolución</span>
+<span class="font-body-md text-body-md font-semibold text-text-main">1920x1080</span>
+</div>
+<div class="flex justify-between items-center pt-1">
+<span class="font-label-md text-label-md text-text-muted">Contenido</span>
+<span class="font-body-md text-body-md font-medium text-unitek-blue-vibrant truncate max-w-[150px]" title="menu-hamburguesas.png">menu-hamburguesas.png</span>
+</div>
+</div>
+<!-- Rotation Control -->
+<div class="flex flex-col gap-2">
+<label class="font-label-md text-label-md text-text-main flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-text-muted" data-icon="screen_rotation">screen_rotation</span>
+                                Rotación
+                            </label>
+<div class="relative">
+<select class="w-full appearance-none bg-surface border border-surface-border rounded-lg py-2.5 pl-4 pr-10 font-body-md text-body-md text-text-main focus:outline-none focus:ring-2 focus:ring-unitek-blue-vibrant/50 focus:border-unitek-blue-vibrant transition-all shadow-sm">
+<option value="0">0 grados (Horizontal)</option>
+<option value="90">90 grados (Vertical)</option>
+<option value="180">180 grados</option>
+<option value="270">270 grados</option>
+</select>
+<span class="material-symbols-outlined absolute right-3 top-1/2 -translate-y-1/2 text-text-muted pointer-events-none" data-icon="expand_more">expand_more</span>
+</div>
+</div>
+<!-- Actions -->
+<div class="flex flex-col gap-3">
+<button class="w-full bg-blue-50 text-unitek-blue-vibrant border border-blue-200 hover:bg-blue-100 py-2.5 rounded-lg font-body-md text-body-md font-semibold transition-colors flex items-center justify-center gap-2" onclick="document.getElementById('content-catalog').classList.remove('hidden')">
+<span class="material-symbols-outlined text-[18px]" data-icon="imagesmode">imagesmode</span>
+                                Escoger contenido
+                            </button>
+<button class="w-full bg-red-50 text-error border border-red-100 hover:bg-red-100 py-2.5 rounded-lg font-body-md text-body-md font-medium transition-colors flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-[18px]" data-icon="delete_outline">delete_outline</span>
+                                Quitar contenido
+                            </button>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Content Catalog Modal -->
+<div class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" id="content-catalog">
+<div class="bg-surface-container-lowest rounded-xl border border-surface-border shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col overflow-hidden">
+<!-- Modal Header -->
+<div class="px-6 py-4 border-b border-surface-border flex justify-between items-center bg-surface-bright">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-text-main">Catálogo de Contenido</h2>
+<p class="font-label-sm text-label-sm text-text-muted mt-1">Selecciona el contenido a reproducir en HDMI-1</p>
+</div>
+<button class="text-text-muted hover:text-text-main transition-colors p-1 rounded-full hover:bg-surface-container" onclick="document.getElementById('content-catalog').classList.add('hidden')">
+<span class="material-symbols-outlined" data-icon="close">close</span>
+</button>
+</div>
+<!-- Search and Filters -->
+<div class="p-4 border-b border-surface-border bg-surface flex items-center gap-4">
+<div class="relative flex-1">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-text-muted" data-icon="search">search</span>
+<input class="w-full pl-10 pr-4 py-2 bg-surface-container-lowest border border-surface-border rounded-lg font-body-md text-body-md text-text-main focus:outline-none focus:ring-2 focus:ring-unitek-blue-vibrant/50 focus:border-unitek-blue-vibrant transition-all" placeholder="Buscar imágenes o videos..." type="text"/>
+</div>
+<select class="appearance-none bg-surface-container-lowest border border-surface-border rounded-lg py-2 pl-4 pr-10 font-body-md text-body-md text-text-main focus:outline-none focus:ring-2 focus:ring-unitek-blue-vibrant/50 transition-all shadow-sm">
+<option value="all">Todo el contenido</option>
+<option value="images">Imágenes</option>
+<option value="videos">Videos</option>
+</select>
+</div>
+<!-- Gallery -->
+<div class="p-6 overflow-y-auto flex-1 grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+<!-- Item 1 (Selected) -->
+<div class="relative rounded-lg border-2 border-unitek-blue-vibrant overflow-hidden group cursor-pointer shadow-sm">
+<div class="aspect-video bg-black relative">
+<img alt="Menu" class="w-full h-full object-cover opacity-90" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAL_xjLHB6YVpSJrQu6lbFp5cCi9YRDuoQWe60X63uW_pdHiWkEaTXsuLXXtgHkYOsI8Pvk0C8jcFFKUc6yuMRC36vGV1mwGxqH6gQFVfTfFU_6RlMhp-AAJA-z7Lrq9vqNCRCGkUM4z2Ty9eks1HsVq1-bCVJ1VCWZVTtV_J-G6zhawbIRYC1n2pKTOlOEBRGO3xNO8XC8-lgJrXneCT7JRhEPvkQVZf8TYocpy4-wtejl9JMa924j6WC9sz3KFFPz0DbVcLUcMbs"/>
+<div class="absolute top-2 right-2 bg-black/60 p-1 rounded backdrop-blur-sm text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="image">image</span>
+</div>
+</div>
+<div class="p-3 bg-surface-container-lowest">
+<p class="font-label-md text-label-md text-text-main truncate" title="menu-hamburguesas.png">menu-hamburguesas.png</p>
+<p class="font-label-sm text-[10px] text-text-muted mt-1">1920x1080 • 2.4 MB</p>
+</div>
+<div class="absolute top-2 left-2 w-5 h-5 bg-unitek-blue-vibrant rounded-full flex items-center justify-center text-white">
+<span class="material-symbols-outlined text-[14px]" data-icon="check">check</span>
+</div>
+</div>
+<!-- Item 2 -->
+<div class="relative rounded-lg border border-surface-border overflow-hidden group cursor-pointer hover:border-unitek-blue-vibrant/50 transition-colors">
+<div class="aspect-video bg-surface-container-high relative flex items-center justify-center">
+<span class="material-symbols-outlined text-text-muted text-4xl" data-icon="movie">movie</span>
+<div class="absolute top-2 right-2 bg-black/40 p-1 rounded backdrop-blur-sm text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="videocam">videocam</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/60 px-1.5 py-0.5 rounded text-white font-label-sm text-[10px]">0:30</div>
+</div>
+<div class="p-3 bg-surface-container-lowest">
+<p class="font-label-md text-label-md text-text-main truncate" title="promo-verano.mp4">promo-verano.mp4</p>
+<p class="font-label-sm text-[10px] text-text-muted mt-1">1080x1920 • 15 MB</p>
+</div>
+</div>
+<!-- Item 3 -->
+<div class="relative rounded-lg border border-surface-border overflow-hidden group cursor-pointer hover:border-unitek-blue-vibrant/50 transition-colors">
+<div class="aspect-video bg-surface-container-high relative flex items-center justify-center">
+<span class="material-symbols-outlined text-text-muted text-4xl" data-icon="image">image</span>
+<div class="absolute top-2 right-2 bg-black/40 p-1 rounded backdrop-blur-sm text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="image">image</span>
+</div>
+</div>
+<div class="p-3 bg-surface-container-lowest">
+<p class="font-label-md text-label-md text-text-main truncate" title="oferta-dia.jpg">oferta-dia.jpg</p>
+<p class="font-label-sm text-[10px] text-text-muted mt-1">1920x1080 • 1.1 MB</p>
+</div>
+</div>
+<!-- Item 4 -->
+<div class="relative rounded-lg border border-surface-border overflow-hidden group cursor-pointer hover:border-unitek-blue-vibrant/50 transition-colors">
+<div class="aspect-video bg-surface-container-high relative flex items-center justify-center">
+<span class="material-symbols-outlined text-text-muted text-4xl" data-icon="movie">movie</span>
+<div class="absolute top-2 right-2 bg-black/40 p-1 rounded backdrop-blur-sm text-white">
+<span class="material-symbols-outlined text-[16px]" data-icon="videocam">videocam</span>
+</div>
+<div class="absolute bottom-2 right-2 bg-black/60 px-1.5 py-0.5 rounded text-white font-label-sm text-[10px]">1:15</div>
+</div>
+<div class="p-3 bg-surface-container-lowest">
+<p class="font-label-md text-label-md text-text-main truncate" title="institucional-2026.mp4">institucional-2026.mp4</p>
+<p class="font-label-sm text-[10px] text-text-muted mt-1">3840x2160 • 45 MB</p>
+</div>
+</div>
+</div>
+<!-- Modal Footer -->
+<div class="px-6 py-4 border-t border-surface-border bg-surface-bright flex justify-end gap-3">
+<button class="px-4 py-2 border border-surface-border rounded-lg text-text-main font-body-md font-medium hover:bg-surface-container transition-colors" onclick="document.getElementById('content-catalog').classList.add('hidden')">
+                Cancelar
+            </button>
+<button class="px-6 py-2 bg-unitek-blue-vibrant text-white rounded-lg font-body-md font-semibold hover:bg-primary-container transition-colors shadow-sm">
+                Seleccionar
+            </button>
+</div>
+</div>
+</div>
+</main>
+</body></html>
