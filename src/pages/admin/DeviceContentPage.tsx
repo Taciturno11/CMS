@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Select from "../../components/ui/Select";
+import Toast from "../../components/ui/Toast";
 import { getDevice, updateDeviceContent, updateDeviceScreen, updateDeviceScreensLayout, updateDeviceTvConfig } from "../../features/devices/deviceApi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
@@ -43,16 +43,19 @@ const defaultTvForm: TvFormState = {
 };
 
 type DraftScreenLayout = Record<string, { x: number; y: number }>;
-type DragState = {
-  outputName: string;
-  pointerId: number;
-  startClientX: number;
-  startClientY: number;
-  startX: number;
-  startY: number;
-  workspaceWidth: number;
-  workspaceHeight: number;
-};
+type BoardPresetValue = "2x2" | "3x3" | "4x4" | "5x5" | "custom";
+type BoardCell = { row: number; col: number };
+
+const BOARD_CELL_WIDTH = 1920;
+const BOARD_CELL_HEIGHT = 1080;
+const MAX_CUSTOM_BOARD_SIZE = 8;
+const BOARD_PRESETS: Array<{ value: BoardPresetValue; label: string; rows: number; cols: number }> = [
+  { value: "2x2", label: "2x2", rows: 2, cols: 2 },
+  { value: "3x3", label: "3x3", rows: 3, cols: 3 },
+  { value: "4x4", label: "4x4", rows: 4, cols: 4 },
+  { value: "5x5", label: "5x5", rows: 5, cols: 5 },
+  { value: "custom", label: "Personalizado", rows: 3, cols: 3 },
+];
 
 function getContentTargetLabels(device: DeviceDetail) {
   if (device.mode === "videowall") {
@@ -74,8 +77,8 @@ function getBoardBounds(screens: DeviceScreen[]) {
   if (!screens.length) return { minX: 0, minY: 0, width: 1920, height: 1080 };
   const minX = Math.min(...screens.map((screen) => screen.x));
   const minY = Math.min(...screens.map((screen) => screen.y));
-  const maxX = Math.max(...screens.map((screen) => screen.x + screen.width));
-  const maxY = Math.max(...screens.map((screen) => screen.y + screen.height));
+  const maxX = Math.max(...screens.map((screen) => screen.x + (screen.width > 0 ? screen.width : 1920)));
+  const maxY = Math.max(...screens.map((screen) => screen.y + (screen.height > 0 ? screen.height : 1080)));
 
   return {
     minX,
@@ -85,26 +88,60 @@ function getBoardBounds(screens: DeviceScreen[]) {
   };
 }
 
-function getWorkspaceSize(screens: DeviceScreen[]) {
-  if (!screens.length) return { width: 1920, height: 1080 };
-
-  const maxScreenWidth = Math.max(...screens.map((screen) => screen.width), 1920);
-  const maxScreenHeight = Math.max(...screens.map((screen) => screen.height), 1080);
-  const bounds = getBoardBounds(screens);
-  const freeSlots = Math.max(3, screens.length + 2);
-  const originX = maxScreenWidth * Math.max(1, screens.length - 1);
-  const originY = maxScreenHeight * Math.max(1, screens.length - 1);
-
+function getCellFromPosition(position: { x: number; y: number }): BoardCell {
   return {
-    originX,
-    originY,
-    width: Math.max(bounds.width + originX * 2, maxScreenWidth * freeSlots),
-    height: Math.max(bounds.height + originY * 2, maxScreenHeight * freeSlots),
+    col: Math.round(position.x / BOARD_CELL_WIDTH),
+    row: Math.round(position.y / BOARD_CELL_HEIGHT),
   };
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
+function getPositionFromCell(cell: BoardCell) {
+  return {
+    x: cell.col * BOARD_CELL_WIDTH,
+    y: cell.row * BOARD_CELL_HEIGHT,
+  };
+}
+
+function getGridKey(col: number, row: number) {
+  return `${col}:${row}`;
+}
+
+function isCellInsideBoard(cell: BoardCell, rows: number, cols: number) {
+  return cell.row >= 0 && cell.col >= 0 && cell.row < rows && cell.col < cols;
+}
+
+function normalizeScreenLayout(screens: DeviceScreen[], rows: number, cols: number): DraftScreenLayout {
+  const occupiedCells = new Set<string>();
+  const result: DraftScreenLayout = {};
+
+  screens.forEach((screen, index) => {
+    const currentCell = getCellFromPosition({ x: screen.x, y: screen.y });
+    let targetCell = isCellInsideBoard(currentCell, rows, cols) && !occupiedCells.has(getGridKey(currentCell.col, currentCell.row))
+      ? currentCell
+      : null;
+
+    if (!targetCell) {
+      for (let row = 0; row < rows; row += 1) {
+        for (let col = 0; col < cols; col += 1) {
+          const key = getGridKey(col, row);
+          if (!occupiedCells.has(key)) {
+            targetCell = { row, col };
+            break;
+          }
+        }
+        if (targetCell) break;
+      }
+    }
+
+    if (!targetCell) {
+      targetCell = { row: Math.min(rows - 1, Math.floor(index / cols)), col: Math.min(cols - 1, index % cols) };
+    }
+
+    occupiedCells.add(getGridKey(targetCell.col, targetCell.row));
+    result[screen.output_name] = getPositionFromCell(targetCell);
+  });
+
+  return result;
 }
 
 function formatDate(value: string | null) {
@@ -115,22 +152,8 @@ function formatDate(value: string | null) {
   }).format(new Date(value));
 }
 
-function snapScreenPosition(screen: DeviceScreen, screens: DeviceScreen[]) {
-  const otherScreens = screens.filter((item) => item.output_name !== screen.output_name);
-  if (!otherScreens.length) return { x: 0, y: 0 };
-
-  const candidates = otherScreens.flatMap((target) => [
-    { x: target.x + target.width, y: target.y },
-    { x: target.x - screen.width, y: target.y },
-    { x: target.x, y: target.y + target.height },
-    { x: target.x, y: target.y - screen.height },
-  ]);
-
-  return candidates.reduce((closest, candidate) => {
-    const closestDistance = Math.hypot(screen.x - closest.x, screen.y - closest.y);
-    const candidateDistance = Math.hypot(screen.x - candidate.x, screen.y - candidate.y);
-    return candidateDistance < closestDistance ? candidate : closest;
-  }, candidates[0]);
+function getToastTone(message: string) {
+  return /^(No se pudo|Reubica|Coloca|Selecciona)/.test(message) ? "error" : "success";
 }
 
 function getBlockedStateCopy(device: DeviceDetail) {
@@ -179,7 +202,6 @@ export default function DeviceContentPage() {
   const navigate = useNavigate();
   const { deviceId = "" } = useParams();
   const [searchParams] = useSearchParams();
-  const boardRef = useRef<HTMLDivElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const [device, setDevice] = useState<DeviceDetail | null>(null);
@@ -188,9 +210,12 @@ export default function DeviceContentPage() {
   const [draftContentByTarget, setDraftContentByTarget] = useState<Record<string, string>>({});
   const [draftScreenLayout, setDraftScreenLayout] = useState<DraftScreenLayout>({});
   const [favoriteMediaUrls, setFavoriteMediaUrls] = useState<string[]>([]);
-  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [boardPreset, setBoardPreset] = useState<BoardPresetValue>("3x3");
+  const [customRows, setCustomRows] = useState(3);
+  const [customCols, setCustomCols] = useState(3);
   const [tvForm, setTvForm] = useState<TvFormState>(defaultTvForm);
   const [statusMessage, setStatusMessage] = useState("");
+  const [isStatusLeaving, setIsStatusLeaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
   const decodedDeviceId = decodeURIComponent(deviceId);
@@ -199,6 +224,21 @@ export default function DeviceContentPage() {
   const detectedScreens = useMemo(() => (device ? getDetectedScreens(device) : []), [device]);
   const missingScreens = useMemo(() => device?.screens.filter((screen) => screen.is_detected === false) ?? [], [device]);
   const bounds = useMemo(() => getBoardBounds(detectedScreens), [detectedScreens]);
+  const boardSize = useMemo(() => {
+    const preset = BOARD_PRESETS.find((item) => item.value === boardPreset);
+    return {
+      rows: boardPreset === "custom" ? customRows : preset?.rows ?? 3,
+      cols: boardPreset === "custom" ? customCols : preset?.cols ?? 3,
+    };
+  }, [boardPreset, customRows, customCols]);
+  const boardCells = useMemo(
+    () =>
+      Array.from({ length: boardSize.rows * boardSize.cols }, (_, index) => ({
+        row: Math.floor(index / boardSize.cols),
+        col: index % boardSize.cols,
+      })),
+    [boardSize],
+  );
   const contentTargets = useMemo(() => (device ? getContentTargetLabels(device) : []), [device]);
   const missingScreensWithContent = useMemo(() => {
     if (!device) return [];
@@ -221,6 +261,28 @@ export default function DeviceContentPage() {
   useEffect(() => {
     void refresh();
   }, [decodedDeviceId]);
+
+  useEffect(() => {
+    if (!statusMessage) return;
+    setIsStatusLeaving(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsStatusLeaving(true);
+    }, 2800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [statusMessage]);
+
+  useEffect(() => {
+    if (!statusMessage || !isStatusLeaving) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setStatusMessage("");
+      setIsStatusLeaving(false);
+    }, 240);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [statusMessage, isStatusLeaving]);
 
   useEffect(() => {
     if (!device?.tv_config) {
@@ -270,12 +332,8 @@ export default function DeviceContentPage() {
         return result;
       }, {}),
     );
-    setDraftScreenLayout(
-      device.screens.reduce<DraftScreenLayout>((result, screen) => {
-        result[screen.output_name] = { x: screen.x, y: screen.y };
-        return result;
-      }, {}),
-    );
+    const nextScreenLayout = normalizeScreenLayout(getDetectedScreens(device), 3, 3);
+    setDraftScreenLayout(nextScreenLayout);
   }, [device?.device_id, device?.content_assignments, device?.screens]);
 
   const layoutScreens = useMemo(() => {
@@ -288,7 +346,15 @@ export default function DeviceContentPage() {
       }))
       .sort((first, second) => first.y - second.y || first.x - second.x || first.output_name.localeCompare(second.output_name));
   }, [detectedScreens, device, draftScreenLayout]);
-  const draftWorkspace = useMemo(() => getWorkspaceSize(detectedScreens), [detectedScreens]);
+  const screenByCellKey = useMemo(() => {
+    const result = new Map<string, DeviceScreen>();
+    layoutScreens.forEach((screen) => {
+      const cell = getCellFromPosition({ x: screen.x, y: screen.y });
+      result.set(getGridKey(cell.col, cell.row), screen);
+    });
+    return result;
+  }, [layoutScreens]);
+  const placedScreenKeys = useMemo(() => new Set(layoutScreens.map((screen) => screen.output_name)), [layoutScreens]);
 
   function getContentValue(targetKey: string) {
     return draftContentByTarget[targetKey] || "";
@@ -349,61 +415,71 @@ export default function DeviceContentPage() {
       return;
     }
 
-    setStatusMessage("Rotacion actualizada.");
     setDevice(await getDevice(device.device_id));
   }
 
-  function startScreenDrag(screen: DeviceScreen, event: PointerEvent<HTMLDivElement>) {
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setSelectedTargetKey(screen.output_name);
-    setDragState({
-      outputName: screen.output_name,
-      pointerId: event.pointerId,
-      startClientX: event.clientX,
-      startClientY: event.clientY,
-      startX: draftScreenLayout[screen.output_name]?.x ?? screen.x,
-      startY: draftScreenLayout[screen.output_name]?.y ?? screen.y,
-      workspaceWidth: draftWorkspace.width,
-      workspaceHeight: draftWorkspace.height,
-    });
+  function canUseBoardSize(rows: number, cols: number) {
+    return Object.values(draftScreenLayout).every((position) => isCellInsideBoard(getCellFromPosition(position), rows, cols));
   }
 
-  function moveScreenDrag(event: PointerEvent<HTMLDivElement>) {
-    if (!dragState || !device || !boardRef.current || event.pointerId !== dragState.pointerId) return;
+  function handleBoardPresetChange(value: string) {
+    const nextPreset = value as BoardPresetValue;
+    const preset = BOARD_PRESETS.find((item) => item.value === nextPreset);
+    const nextRows = nextPreset === "custom" ? customRows : preset?.rows ?? 3;
+    const nextCols = nextPreset === "custom" ? customCols : preset?.cols ?? 3;
 
-    const board = boardRef.current.getBoundingClientRect();
-    const screen = layoutScreens.find((item) => item.output_name === dragState.outputName);
-    if (!screen) return;
+    if (!canUseBoardSize(nextRows, nextCols)) {
+      setStatusMessage("Reubica pantallas fuera del nuevo tablero antes de reducirlo.");
+      return;
+    }
 
-    const scaleX = dragState.workspaceWidth / Math.max(board.width, 1);
-    const scaleY = dragState.workspaceHeight / Math.max(board.height, 1);
-    const nextX = clamp(Math.round(dragState.startX + (event.clientX - dragState.startClientX) * scaleX), -draftWorkspace.originX, dragState.workspaceWidth - draftWorkspace.originX - screen.width);
-    const nextY = clamp(Math.round(dragState.startY + (event.clientY - dragState.startClientY) * scaleY), -draftWorkspace.originY, dragState.workspaceHeight - draftWorkspace.originY - screen.height);
+    setBoardPreset(nextPreset);
+  }
+
+  function handleCustomBoardSize(nextRows: number, nextCols: number) {
+    const rows = Math.min(Math.max(nextRows, 1), MAX_CUSTOM_BOARD_SIZE);
+    const cols = Math.min(Math.max(nextCols, 1), MAX_CUSTOM_BOARD_SIZE);
+
+    if (!canUseBoardSize(rows, cols)) {
+      setStatusMessage("Reubica pantallas fuera del nuevo tablero antes de reducirlo.");
+      return;
+    }
+
+    setCustomRows(rows);
+    setCustomCols(cols);
+  }
+
+  function isAdjacentToPlacedScreen(cell: BoardCell, outputName: string) {
+    const otherCells = layoutScreens
+      .filter((screen) => screen.output_name !== outputName)
+      .map((screen) => getCellFromPosition({ x: screen.x, y: screen.y }));
+
+    if (!otherCells.length) return true;
+
+    return otherCells.some((placedCell) => Math.abs(placedCell.row - cell.row) + Math.abs(placedCell.col - cell.col) === 1);
+  }
+
+  function handlePlaceScreen(cell: BoardCell) {
+    if (!selectedTargetKey) {
+      setStatusMessage("Selecciona una pantalla disponible.");
+      return;
+    }
+
+    const occupiedScreen = screenByCellKey.get(getGridKey(cell.col, cell.row));
+    if (occupiedScreen && occupiedScreen.output_name !== selectedTargetKey) {
+      setSelectedTargetKey(occupiedScreen.output_name);
+      return;
+    }
+
+    if (!isAdjacentToPlacedScreen(cell, selectedTargetKey)) {
+      setStatusMessage("Coloca la pantalla junto a otra pantalla ya ubicada.");
+      return;
+    }
 
     setDraftScreenLayout((current) => ({
       ...current,
-      [dragState.outputName]: {
-        x: nextX,
-        y: nextY,
-      },
+      [selectedTargetKey]: getPositionFromCell(cell),
     }));
-    setStatusMessage("Layout pendiente. Guarda el layout para actualizar el JSON del agente.");
-  }
-
-  function stopScreenDrag(event: PointerEvent<HTMLDivElement>) {
-    if (dragState && event.pointerId === dragState.pointerId) {
-      const draggedScreen = layoutScreens.find((screen) => screen.output_name === dragState.outputName);
-      if (draggedScreen) {
-        const snapped = snapScreenPosition(draggedScreen, layoutScreens);
-        setDraftScreenLayout((current) => ({
-          ...current,
-          [dragState.outputName]: snapped,
-        }));
-        setStatusMessage("Pantalla acoplada. Guarda el layout para actualizar el JSON del agente.");
-      }
-      setDragState(null);
-    }
   }
 
   async function handleSaveScreenLayout() {
@@ -473,6 +549,15 @@ export default function DeviceContentPage() {
   }
 
   const selectedTarget = contentTargets.find((target) => target.key === selectedTargetKey);
+  const selectedScreen = layoutScreens.find((screen) => screen.output_name === selectedTargetKey) ?? null;
+  const selectedContentItem = selectedTargetKey ? getContentItem(selectedTargetKey) : undefined;
+  const detectedCaptureDevices = device?.capture_devices.filter((captureDevice) => captureDevice.is_detected !== false) ?? [];
+  const missingCaptureDevices = device?.capture_devices.filter((captureDevice) => captureDevice.is_detected === false) ?? [];
+  const latestHardwareReport = device
+    ? [...device.screens.map((screen) => screen.last_reported_at), ...device.capture_devices.map((captureDevice) => captureDevice.last_reported_at)]
+        .filter((value): value is string => Boolean(value))
+        .sort((first, second) => new Date(second).getTime() - new Date(first).getTime())[0] ?? null
+    : null;
   const hasDraftChanges = device
     ? contentTargets.some((target) => {
         const savedValue = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.content_url || "";
@@ -604,9 +689,16 @@ export default function DeviceContentPage() {
       <input ref={imageInputRef} className="hidden" type="file" accept="image/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
       <input ref={videoInputRef} className="hidden" type="file" accept="video/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
 
-      {statusMessage ? <p className="text-sm font-medium text-slate-600">{statusMessage}</p> : null}
+      {statusMessage ? (
+        <Toast
+          message={statusMessage}
+          tone={getToastTone(statusMessage)}
+          isLeaving={isStatusLeaving}
+          onClose={() => setIsStatusLeaving(true)}
+        />
+      ) : null}
 
-      <Card>
+      <div className="hidden">
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <h3 className="font-semibold text-slate-950">Estado de pantallas</h3>
@@ -658,14 +750,28 @@ export default function DeviceContentPage() {
             </div>
           </div>
         </div>
-      </Card>
+      </div>
 
       <div className="grid gap-5">
-        <Card className="p-0">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 px-4 py-3">
-            <div>
+        <Card className="p-0 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+            <div className="min-w-0">
               <h3 className="font-semibold text-slate-950">Pizarra de pantallas</h3>
-              <p className="mt-1 text-sm text-slate-500">Ordena las pantallas como deben llegar en el JSON del agente.</p>
+              <p className="mt-1 text-sm text-slate-500">Ordena la posicion fisica de las salidas HDMI.</p>
+            </div>
+            <div className="flex flex-1 flex-wrap items-center justify-center gap-1.5 text-xs">
+              <span className="rounded-full bg-emerald-50 px-2 py-1 font-bold text-emerald-700">{detectedScreens.length} pantallas</span>
+              {missingScreens.length ? <span className="rounded-full bg-amber-50 px-2 py-1 font-bold text-amber-700">{missingScreens.length} no detectadas</span> : null}
+              {device.business_model === "tv_publicidad" || device.mode === "tv_live" ? (
+                <span className="rounded-full bg-slate-100 px-2 py-1 font-bold text-slate-500">
+                  {device.capture_devices.length ? `${detectedCaptureDevices.length} capturadoras` : "Sin capturadoras"}
+                </span>
+              ) : null}
+              {missingCaptureDevices.length ? <span className="rounded-full bg-amber-50 px-2 py-1 font-bold text-amber-700">{missingCaptureDevices.length} cap. no detectadas</span> : null}
+              {latestHardwareReport ? <span className="rounded-full bg-slate-100 px-2 py-1 font-semibold text-slate-500">{formatDate(latestHardwareReport)}</span> : null}
+              {missingScreensWithContent.length || configuredCapture?.is_detected === false ? (
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 font-bold text-amber-800">Revisar hardware</span>
+              ) : null}
             </div>
             {device.mode === "individual" ? (
               <Button variant="primary" disabled={!hasScreenLayoutChanges} onClick={handleSaveScreenLayout}>
@@ -675,8 +781,8 @@ export default function DeviceContentPage() {
             ) : null}
           </div>
 
-          <div className="p-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-100 p-4">
+          <div className="p-3">
+            <div className="rounded-lg bg-slate-100 p-3">
               {device.mode === "tv_live" ? (
                 <div className="grid aspect-video min-h-[320px] place-items-center rounded-xl bg-slate-950 text-white shadow-inner">
                   <div className="text-center">
@@ -686,101 +792,194 @@ export default function DeviceContentPage() {
                   </div>
                 </div>
               ) : device.mode === "individual" ? (
-                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
-                  <div
-                    ref={boardRef}
-                    className="relative mx-auto w-full touch-none select-none overflow-hidden rounded-2xl border border-slate-300 bg-[#cfd4db] shadow-inner"
-                    style={{
-                      aspectRatio: `${draftWorkspace.width} / ${draftWorkspace.height}`,
-                      maxHeight: "54vh",
-                      backgroundImage:
-                        "linear-gradient(rgba(71,85,105,0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(71,85,105,0.16) 1px, transparent 1px), linear-gradient(135deg, #d7dbe1, #bec6d0)",
-                      backgroundSize: "48px 48px, 48px 48px, 100% 100%",
-                    }}
-                    onPointerMove={moveScreenDrag}
-                    onPointerUp={stopScreenDrag}
-                    onPointerCancel={stopScreenDrag}
-                  >
-                    {layoutScreens.map((screen) => {
-                      const content = getContentItem(screen.output_name);
-                      const left = ((screen.x + draftWorkspace.originX) / draftWorkspace.width) * 100;
-                      const top = ((screen.y + draftWorkspace.originY) / draftWorkspace.height) * 100;
-                      const width = (screen.width / draftWorkspace.width) * 100;
-                      const height = (screen.height / draftWorkspace.height) * 100;
-
-                      return (
-                        <div
+                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+                  <div className="grid content-start gap-3">
+                    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                      <span className="mr-1 text-xs font-bold uppercase tracking-wide text-slate-500">Pantallas disponibles</span>
+                      {detectedScreens.map((screen) => (
+                        <button
                           key={screen.id}
-                          className={`absolute rounded-lg border bg-white p-1 shadow-[0_12px_28px_rgba(15,23,42,0.18)] transition ${
-                            selectedTargetKey === screen.output_name ? "border-blue-400 ring-4 ring-blue-500/15" : "border-slate-200 hover:border-blue-200"
+                          className={`rounded-md border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                            selectedTargetKey === screen.output_name
+                              ? "border-blue-300 bg-blue-50 text-blue-700"
+                              : "border-slate-200 bg-white text-slate-700 hover:border-blue-200"
                           }`}
-                          style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+                          type="button"
+                          onClick={() => setSelectedTargetKey(screen.output_name)}
                         >
-                          <div
-                            className="relative h-full cursor-grab overflow-hidden rounded-lg border border-slate-700 bg-slate-900 active:cursor-grabbing"
-                            onPointerDown={(event) => startScreenDrag(screen, event)}
-                          >
-                            {content?.type === "image" ? <img className="h-full w-full object-cover" style={{ transform: `rotate(${screen.rotation || 0}deg)` }} src={content.url} alt="" /> : null}
-                            {content?.type === "video" ? <video className="h-full w-full object-cover" style={{ transform: `rotate(${screen.rotation || 0}deg)` }} src={content.url} muted loop autoPlay playsInline /> : null}
-                            {!content ? (
-                              <div className="grid h-full place-items-center text-center text-white">
-                                <div>
-                                  <MaterialIcon className="text-3xl text-slate-400">connected_tv</MaterialIcon>
-                                  <p className="mt-1 text-sm font-semibold">{screen.output_name}</p>
-                                  <p className="mt-0.5 text-xs text-slate-400">{screen.resolution}</p>
-                                </div>
-                              </div>
-                            ) : null}
-                            <span className="absolute left-1.5 top-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-semibold text-white">{screen.output_name}</span>
-                            <span className="absolute bottom-1.5 right-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold text-slate-100">
-                              x:{screen.x} y:{screen.y} / {screen.rotation || 0}deg
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <aside className="grid content-start gap-2 rounded-xl border border-slate-200 bg-white p-3">
-                    <div>
-                      <h4 className="text-sm font-semibold text-slate-950">Pantallas HDMI</h4>
-                      <p className="mt-1 text-xs text-slate-500">Selecciona una pantalla y asigna contenido desde la galeria.</p>
+                          {screen.output_name}
+                          {placedScreenKeys.has(screen.output_name) ? <span className="ml-1 text-[10px] font-bold text-emerald-600">ubicada</span> : null}
+                        </button>
+                      ))}
                     </div>
-                    {layoutScreens.map((screen) => {
-                      const content = getContentItem(screen.output_name);
-                      return (
-                        <div
-                          key={screen.id}
-                          className={`grid gap-2 rounded-lg border p-2 transition ${
-                            selectedTargetKey === screen.output_name ? "border-blue-300 bg-blue-50" : "border-slate-200 bg-slate-50 hover:border-blue-200"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-3">
-                            <button className="text-sm font-bold text-blue-700 hover:text-blue-800" type="button" onClick={() => setSelectedTargetKey(screen.output_name)}>
-                              {screen.output_name}
-                            </button>
-                            <span className="rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">{screen.rotation || 0}deg</span>
-                          </div>
-                          <p className="truncate text-sm text-slate-600">{content?.name || "Sin contenido"}</p>
-                          <label className="grid gap-1.5">
-                            <span className="text-xs font-semibold text-slate-600">Rotacion</span>
-                            <Select
-                              value={String(screen.rotation || 0)}
-                              options={[
-                                { value: "0", label: "0 grados" },
-                                { value: "90", label: "90 grados" },
-                                { value: "180", label: "180 grados" },
-                                { value: "270", label: "270 grados" },
-                              ]}
-                              onChange={(value) => handleRotationChange(screen.id, value)}
+
+                    <div className="flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 bg-white p-2">
+                      <label className="grid gap-1">
+                        <span className="text-xs font-semibold text-slate-600">Tablero</span>
+                        <Select
+                          value={boardPreset}
+                          options={BOARD_PRESETS.map((preset) => ({ value: preset.value, label: preset.label }))}
+                          onChange={handleBoardPresetChange}
+                        />
+                      </label>
+                      {boardPreset === "custom" ? (
+                        <>
+                          <label className="grid gap-1">
+                            <span className="text-xs font-semibold text-slate-600">Filas</span>
+                            <input
+                              className="h-10 w-20 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-300"
+                              type="number"
+                              min={1}
+                              max={MAX_CUSTOM_BOARD_SIZE}
+                              value={customRows}
+                              onChange={(event) => handleCustomBoardSize(Number(event.target.value) || 1, customCols)}
                             />
                           </label>
-                          <button className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-200 hover:text-blue-700" type="button" onClick={() => setSelectedTargetKey(screen.output_name)}>
+                          <label className="grid gap-1">
+                            <span className="text-xs font-semibold text-slate-600">Columnas</span>
+                            <input
+                              className="h-10 w-20 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-900 outline-none focus:border-blue-300"
+                              type="number"
+                              min={1}
+                              max={MAX_CUSTOM_BOARD_SIZE}
+                              value={customCols}
+                              onChange={(event) => handleCustomBoardSize(customRows, Number(event.target.value) || 1)}
+                            />
+                          </label>
+                        </>
+                      ) : null}
+                    </div>
+
+                    <div
+                      className="grid gap-2 overflow-auto rounded-xl border border-slate-300 bg-[#d3d8df] p-2 shadow-inner"
+                      style={{
+                        gridTemplateColumns: `repeat(${boardSize.cols}, minmax(0, 1fr))`,
+                        maxHeight: "64vh",
+                      }}
+                    >
+                      {boardCells.map((cell) => {
+                        const screen = screenByCellKey.get(getGridKey(cell.col, cell.row));
+                        const content = screen ? getContentItem(screen.output_name) : undefined;
+                        const isSelected = Boolean(screen && selectedTargetKey === screen.output_name);
+
+                        return (
+                          <button
+                            key={getGridKey(cell.col, cell.row)}
+                            className={`group grid aspect-video min-h-20 overflow-hidden rounded-lg border text-left transition ${
+                              isSelected
+                                ? "border-blue-400 bg-blue-50 ring-2 ring-blue-500/20"
+                                : screen
+                                  ? "border-slate-300 bg-white hover:border-blue-200"
+                                  : "border-dashed border-slate-400/70 bg-white/35 hover:border-blue-300 hover:bg-blue-50/50"
+                            }`}
+                            type="button"
+                            onClick={() => {
+                              if (screen) {
+                                setSelectedTargetKey(screen.output_name);
+                                return;
+                              }
+                              handlePlaceScreen(cell);
+                            }}
+                          >
+                            {screen ? (
+                              <div className="grid h-full grid-rows-[1fr_auto] p-1.5">
+                                <div className="relative overflow-hidden rounded-md border border-slate-800 bg-slate-950 shadow-sm">
+                                  {content?.type === "image" ? <img className="h-full w-full object-cover" src={content.url} alt="" /> : null}
+                                  {content?.type === "video" ? <video className="h-full w-full object-cover" src={content.url} muted loop autoPlay playsInline /> : null}
+                                  {!content ? (
+                                    <div className="grid h-full place-items-center text-center text-white">
+                                      <div>
+                                        <MaterialIcon className="text-2xl text-slate-500">connected_tv</MaterialIcon>
+                                        <p className="mt-0.5 text-xs font-semibold">Sin contenido</p>
+                                      </div>
+                                    </div>
+                                  ) : null}
+                                  <span className="absolute left-1.5 top-1.5 rounded bg-black/65 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                                    {screen.output_name}
+                                  </span>
+                                  <span className="absolute bottom-1.5 right-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-semibold text-slate-100">
+                                    {screen.rotation || 0}deg
+                                  </span>
+                                </div>
+                                <div className="flex items-center justify-between gap-2 px-1 pt-1.5 text-[11px] font-bold text-slate-600">
+                                  <span>{screen.resolution}</span>
+                                  <span>F{cell.row + 1} C{cell.col + 1}</span>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="grid h-full place-items-center text-center text-xs font-bold text-slate-500">
+                                <span>F{cell.row + 1} C{cell.col + 1}</span>
+                              </div>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <aside className="grid content-start gap-3 rounded-lg border border-slate-200 bg-white p-3 shadow-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h4 className="truncate text-sm font-semibold text-slate-950">{selectedScreen?.output_name || "Selecciona una pantalla"}</h4>
+                        <p className="mt-1 text-xs text-slate-500">Selecciona una pantalla y asigna contenido desde la galeria.</p>
+                      </div>
+                      {selectedScreen ? (
+                        <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${selectedScreen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+                          {selectedScreen.is_detected === false ? "No detectada" : "Detectada"}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {selectedScreen ? (
+                      <>
+                        <div className="grid gap-2 rounded-lg border border-slate-100 bg-slate-50 p-2 text-xs font-semibold text-slate-600">
+                          <div className="flex justify-between gap-3">
+                            <span>Resolucion</span>
+                            <span className="font-mono text-slate-900">{selectedScreen.resolution}</span>
+                          </div>
+                          <div className="flex justify-between gap-3">
+                            <span>Contenido</span>
+                            <span className="min-w-0 truncate text-right text-slate-900">{selectedContentItem?.name || "Sin contenido"}</span>
+                          </div>
+                        </div>
+
+                        <label className="grid gap-1.5">
+                          <span className="text-xs font-semibold text-slate-600">Rotacion</span>
+                          <Select
+                            value={String(selectedScreen.rotation || 0)}
+                            options={[
+                              { value: "0", label: "0 grados" },
+                              { value: "90", label: "90 grados" },
+                              { value: "180", label: "180 grados" },
+                              { value: "270", label: "270 grados" },
+                            ]}
+                            onChange={(value) => handleRotationChange(selectedScreen.id, value)}
+                          />
+                        </label>
+
+                        <div className="grid grid-cols-2 gap-2">
+                          <button className="rounded-md border border-blue-200 bg-blue-50 px-2 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100" type="button" onClick={() => setStatusMessage("Elige contenido desde la galeria multimedia.")}>
                             Escoger contenido
                           </button>
+                          <button className="rounded-md border border-red-100 bg-red-50 px-2 py-1.5 text-xs font-bold text-red-700 hover:bg-red-100" type="button" disabled={!selectedContentItem} onClick={() => handleClearContent(selectedScreen.output_name)}>
+                            Quitar contenido
+                          </button>
                         </div>
-                      );
-                    })}
+
+                        <div className="flex flex-wrap gap-1.5 border-t border-slate-100 pt-3">
+                          {layoutScreens.map((screen) => (
+                            <button
+                              key={screen.id}
+                              className={`rounded-md border px-2 py-1 text-xs font-bold transition ${selectedTargetKey === screen.output_name ? "border-blue-300 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:border-blue-200"}`}
+                              type="button"
+                              onClick={() => setSelectedTargetKey(screen.output_name)}
+                            >
+                              {screen.output_name}
+                            </button>
+                          ))}
+                        </div>
+                      </>
+                    ) : null}
                   </aside>
                 </div>
               ) : (
@@ -1003,11 +1202,11 @@ export default function DeviceContentPage() {
           </Card>
         ) : null}
 
-        <Card>
-          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <Card className="p-4 shadow-sm">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="font-semibold text-slate-950">Galeria multimedia</h3>
-              <p className="mt-1 text-sm text-slate-500">
+              <p className="mt-0.5 text-sm text-slate-500">
                 Selecciona un HDMI en el panel lateral y luego elige el contenido.
               </p>
             </div>
@@ -1027,7 +1226,7 @@ export default function DeviceContentPage() {
             </div>
           </div>
 
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Destino seleccionado</span>
             <span className="rounded-md bg-white px-2.5 py-1 text-sm font-bold text-blue-700">{selectedTarget?.label || "Sin destino"}</span>
             {selectedTargetKey ? (
@@ -1038,15 +1237,15 @@ export default function DeviceContentPage() {
           </div>
 
           {hasDraftChanges ? (
-            <p className="mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
+            <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
               Hay cambios pendientes. Presiona Transmitir para enviarlos al agente.
             </p>
           ) : null}
 
           {mediaItems.length ? (
-            <div className="grid gap-5">
+            <div className="grid gap-4">
               {galleryGroups.map((group) => (
-                <section key={group.title} className="grid gap-3">
+                <section key={group.title} className="grid gap-2">
                   <div className="flex items-center gap-2">
                     <MaterialIcon className="text-base text-blue-600">{group.icon}</MaterialIcon>
                     <h4 className="text-sm font-bold text-slate-950">{group.title}</h4>
@@ -1054,7 +1253,7 @@ export default function DeviceContentPage() {
                   </div>
 
                   {group.items.length ? (
-                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                       {group.items.map((item) => {
                         const isAssigned = selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
                         const isFavorite = favoriteMediaUrls.includes(item.url);
@@ -1088,7 +1287,7 @@ export default function DeviceContentPage() {
                                 {item.type === "image" ? <img className="h-full w-full object-cover transition group-hover:scale-[1.02]" src={item.url} alt="" /> : null}
                                 {item.type === "video" ? <video className="h-full w-full object-cover" src={item.url} muted loop playsInline /> : null}
                               </div>
-                              <div className="flex items-center justify-between gap-2 p-3">
+                              <div className="flex items-center justify-between gap-2 p-2.5">
                                 <div className="min-w-0">
                                   <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
                                   <p className="mt-0.5 text-xs font-medium text-slate-500">{item.type === "video" ? "Video" : "Imagen"}</p>
