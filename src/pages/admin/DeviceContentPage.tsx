@@ -63,12 +63,13 @@ type ScreenDragState = {
 const BOARD_CELL_WIDTH = 1920;
 const BOARD_CELL_HEIGHT = 1080;
 const DRAG_SNAP_THRESHOLD = 36;
-const SCREEN_PREVIEW_MAX_WIDTH = 420;
-const SCREEN_PREVIEW_FLOOR_WIDTH = 96;
+const SCREEN_PREVIEW_MAX_WIDTH = 900;
+const SCREEN_PREVIEW_FLOOR_WIDTH = 300;
 const WORKSPACE_MIN_HEIGHT = 640;
 const WORKSPACE_VISIBLE_MIN_HEIGHT = 620;
 const WORKSPACE_HEADER_OFFSET = 86;
 const WORKSPACE_EDGE_PADDING = 16;
+const GAP_BETWEEN_SCREENS = 8;
 const MOVE_DIRECTIONS: Array<{ value: MoveDirection; label: string; icon: string }> = [
   { value: "left", label: "Izquierda", icon: "keyboard_arrow_left" },
   { value: "right", label: "Derecha", icon: "keyboard_arrow_right" },
@@ -395,6 +396,7 @@ export default function DeviceContentPage() {
   const [draftContentByTarget, setDraftContentByTarget] = useState<Record<string, string>>({});
   const [draftScreenLayout, setDraftScreenLayout] = useState<DraftScreenLayout>({});
   const [isEditingDistribution, setIsEditingDistribution] = useState(false);
+  const [hasPendingLayoutSave, setHasPendingLayoutSave] = useState(false);
 
   useEffect(() => {
     const element = workspaceRef.current;
@@ -414,6 +416,8 @@ export default function DeviceContentPage() {
   const [isStatusLeaving, setIsStatusLeaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [screenDragState, setScreenDragState] = useState<ScreenDragState | null>(null);
+  const [galleryTab, setGalleryTab] = useState<"favorites" | "images" | "videos">("images");
+  const [isTransmitting, setIsTransmitting] = useState(false);
 
   const decodedDeviceId = decodeURIComponent(deviceId);
   const returnToScreens = searchParams.get("from") === "screens";
@@ -516,6 +520,7 @@ export default function DeviceContentPage() {
     );
     const nextScreenLayout = normalizeScreenLayout(getDetectedScreens(device));
     setDraftScreenLayout(nextScreenLayout);
+    setHasPendingLayoutSave(false);
   }, [device?.device_id, device?.content_assignments, device?.screens]);
 
   const layoutScreens = useMemo(() => {
@@ -538,6 +543,8 @@ export default function DeviceContentPage() {
     if (!cells.length) {
       return {
         positions,
+        groupWidth: 0,
+        groupHeight: 0,
         width: "100%",
         height: WORKSPACE_VISIBLE_MIN_HEIGHT,
         previewWidth: SCREEN_PREVIEW_MAX_WIDTH,
@@ -554,29 +561,29 @@ export default function DeviceContentPage() {
     const availableWidth = Math.max(360, workspaceWidth || 0);
     const usableWidth = Math.max(280, availableWidth - WORKSPACE_EDGE_PADDING * 2);
     const usableHeight = Math.max(320, WORKSPACE_VISIBLE_MIN_HEIGHT - WORKSPACE_HEADER_OFFSET - WORKSPACE_EDGE_PADDING);
-    const horizontalPreviewLimit = usableWidth / Math.max(1, columnCount);
-    const verticalPreviewLimit = (usableHeight / Math.max(1, rowCount)) * (16 / 9);
+    const totalGapX = Math.max(0, columnCount - 1) * GAP_BETWEEN_SCREENS;
+    const totalGapY = Math.max(0, rowCount - 1) * GAP_BETWEEN_SCREENS;
+    const horizontalPreviewLimit = (usableWidth - totalGapX) / Math.max(1, columnCount);
+    const verticalPreviewLimit = ((usableHeight - totalGapY) / Math.max(1, rowCount)) * (16 / 9);
     const previewLimit = Math.floor(Math.min(horizontalPreviewLimit, verticalPreviewLimit));
     const previewWidth = Math.max(
       SCREEN_PREVIEW_FLOOR_WIDTH,
       Math.min(SCREEN_PREVIEW_MAX_WIDTH, previewLimit),
     );
     const previewHeight = Math.round((previewWidth * 9) / 16);
-    const groupWidth = columnCount * previewWidth;
-    const groupHeight = rowCount * previewHeight;
-    const offsetX = Math.max(WORKSPACE_EDGE_PADDING, Math.round((availableWidth - groupWidth) / 2));
-    const offsetY = Math.max(WORKSPACE_HEADER_OFFSET, Math.round(WORKSPACE_HEADER_OFFSET + (usableHeight - groupHeight) / 2));
+    const groupWidth = columnCount * previewWidth + totalGapX;
+    const groupHeight = rowCount * previewHeight + totalGapY;
 
     cells.forEach(({ outputName, cell }) => {
-      const left = offsetX + (cell.col - minCol) * previewWidth;
-      const top = offsetY + (cell.row - minRow) * previewHeight;
+      const localX = (cell.col - minCol) * (previewWidth + GAP_BETWEEN_SCREENS);
+      const localY = (cell.row - minRow) * (previewHeight + GAP_BETWEEN_SCREENS);
 
-      positions.set(outputName, { left, top });
+      positions.set(outputName, { left: localX, top: localY });
     });
-    const lowestTop = Math.max(...[...positions.values()].map((position) => position.top));
-    const height = Math.max(WORKSPACE_MIN_HEIGHT, lowestTop + previewHeight + WORKSPACE_EDGE_PADDING);
 
-    return { positions, width: "100%", height, previewWidth, previewHeight };
+    const height = Math.max(WORKSPACE_MIN_HEIGHT, WORKSPACE_HEADER_OFFSET + groupHeight + WORKSPACE_EDGE_PADDING * 2);
+
+    return { positions, groupWidth, groupHeight, width: "100%", height, previewWidth, previewHeight };
   }, [layoutScreens, workspaceWidth]);
   const hasUnconfirmedScreens = detectedScreens.some((screen) => !screen.is_confirmed);
   function getContentValue(targetKey: string) {
@@ -597,7 +604,23 @@ export default function DeviceContentPage() {
   }
 
   async function handleTransmitContent() {
-    if (!device) return;
+    if (!device || isTransmitting) return;
+
+    if (device.state !== "ready") {
+      setStatusMessage("El agente todavía no está listo para transmitir.");
+      return;
+    }
+
+    const detectedScreensList = getDetectedScreens(device);
+    if (!detectedScreensList.length) {
+      setStatusMessage("No hay pantallas detectadas para transmitir.");
+      return;
+    }
+
+    if (hasPendingLayoutSave) {
+      setStatusMessage("Confirma la distribución antes de transmitir.");
+      return;
+    }
 
     const validTargets = new Set(contentTargets.map((target) => target.key));
     const assignments = Object.entries(draftContentByTarget)
@@ -615,14 +638,31 @@ export default function DeviceContentPage() {
       })
       .filter((assignment): assignment is NonNullable<typeof assignment> => Boolean(assignment));
 
-    const saved = await updateDeviceContent(device.device_id, { assignments });
-    if (!saved) {
-      setStatusMessage("No se pudo guardar el contenido.");
+    if (!assignments.length) {
+      setStatusMessage("Asigna contenido a al menos una pantalla antes de transmitir.");
       return;
     }
 
-    setStatusMessage("Contenido transmitido.");
+    const allTargetsHaveContent = contentTargets.every((target) =>
+      assignments.some((a) => a.target_key === target.key),
+    );
+
+    if (!allTargetsHaveContent) {
+      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitirá el contenido disponible.");
+    }
+
+    setIsTransmitting(true);
+
+    const saved = await updateDeviceContent(device.device_id, { assignments });
+    if (!saved) {
+      setStatusMessage("No se pudo guardar el contenido.");
+      setIsTransmitting(false);
+      return;
+    }
+
     setDevice(await getDevice(device.device_id));
+    setIsTransmitting(false);
+    setStatusMessage("Configuración transmitida. El agente la recibirá al consultar su configuración.");
   }
 
   function handleClearContent(targetKey: string) {
@@ -654,6 +694,7 @@ export default function DeviceContentPage() {
     }
 
     setDraftScreenLayout(result.layout);
+    setHasPendingLayoutSave(true);
     setStatusMessage("Layout pendiente. Presiona Guardar layout.");
   }
 
@@ -737,12 +778,14 @@ export default function DeviceContentPage() {
     setStatusMessage("Layout de pantallas guardado.");
     setDevice(await getDevice(device.device_id));
     setIsEditingDistribution(false);
+    setHasPendingLayoutSave(false);
   }
 
   function handleCancelDistributionEdit() {
     if (!device) return;
     setDraftScreenLayout(normalizeScreenLayout(getDetectedScreens(device)));
     setIsEditingDistribution(false);
+    setHasPendingLayoutSave(false);
   }
 
   function handleRestoreDetectedDistribution() {
@@ -801,29 +844,6 @@ export default function DeviceContentPage() {
         return (draftContentByTarget[target.key] || "") !== savedValue;
       })
     : false;
-  const galleryGroups = [
-    {
-      title: "Favoritos",
-      icon: "star",
-      items: mediaItems.filter((item) => favoriteMediaUrls.includes(item.url)),
-    },
-    {
-      title: "Imagenes",
-      icon: "image",
-      items: mediaItems.filter((item) => item.type === "image"),
-    },
-    {
-      title: "Videos",
-      icon: "movie",
-      items: mediaItems.filter((item) => item.type === "video"),
-    },
-    {
-      title: "Promociones",
-      icon: "campaign",
-      items: mediaItems.filter((item) => /promo|promocion|publicidad|banner/i.test(item.name)),
-    },
-  ];
-
   if (isLoading) {
     return <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">Cargando pizarra...</p>;
   }
@@ -1043,10 +1063,16 @@ export default function DeviceContentPage() {
                           </>
                         ) : (
                           <>
-                            <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" onClick={handleSaveScreenLayout}>
-                              <MaterialIcon className="text-base">task_alt</MaterialIcon>
-                              Confirmar
+                            <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
+                              <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
+                              {isTransmitting ? "Transmitiendo..." : "Transmitir"}
                             </Button>
+                            {hasPendingLayoutSave ? (
+                              <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" onClick={handleSaveScreenLayout}>
+                                <MaterialIcon className="text-base">task_alt</MaterialIcon>
+                                Confirmar
+                              </Button>
+                            ) : null}
                             <Button className="px-2.5 py-1.5 text-[11px]" onClick={() => setIsEditingDistribution(true)}>
                               Editar
                             </Button>
@@ -1060,63 +1086,95 @@ export default function DeviceContentPage() {
                       </div>
                     </div>
                     <div className="pointer-events-none absolute inset-0 rounded-xl border border-slate-300/50 bg-white/10" />
-                    {layoutScreens.map((screen) => {
-                      const position = freeLayoutMetrics.positions.get(screen.output_name) ?? { left: 0, top: 0 };
-                      const content = getContentItem(screen.output_name);
-                      const isSelected = selectedTargetKey === screen.output_name;
-                      const dragState = screenDragState?.outputName === screen.output_name ? screenDragState : null;
-                      const isDragging = Boolean(dragState);
-                      const placeholderIcon = content?.type === "video" ? "videocam" : "image";
+                    <div
+                      className="flex items-center justify-center"
+                      style={{
+                        minHeight: Math.max(
+                          WORKSPACE_VISIBLE_MIN_HEIGHT - WORKSPACE_HEADER_OFFSET,
+                          freeLayoutMetrics.groupHeight + WORKSPACE_EDGE_PADDING * 2,
+                        ),
+                      }}
+                    >
+                      <div
+                        className="relative"
+                        style={{
+                          width: freeLayoutMetrics.groupWidth,
+                          height: freeLayoutMetrics.groupHeight,
+                        }}
+                      >
+                        {layoutScreens.map((screen) => {
+                          const position = freeLayoutMetrics.positions.get(screen.output_name) ?? { left: 0, top: 0 };
+                          const content = getContentItem(screen.output_name);
+                          const isSelected = selectedTargetKey === screen.output_name;
+                          const dragState = screenDragState?.outputName === screen.output_name ? screenDragState : null;
+                          const isDragging = Boolean(dragState);
+                          const placeholderIcon = content?.type === "video" ? "videocam" : "image";
 
-                      return (
-                        <div
-                          key={screen.id}
-                          className={`group absolute block overflow-hidden rounded-lg bg-slate-900 text-left shadow-[0_18px_38px_rgba(15,23,42,0.20)] ${
-                            isSelected
-                              ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100"
-                              : "ring-1 ring-slate-900/10 hover:ring-2 hover:ring-blue-300"
-                          } ${isEditingDistribution ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isDragging ? "scale-[0.98] opacity-80" : ""} transition`}
-                          role="button"
-                          tabIndex={0}
-                          style={{
-                            left: position.left,
-                            top: position.top,
-                            width: freeLayoutMetrics.previewWidth,
-                            height: freeLayoutMetrics.previewHeight,
-                            touchAction: "none",
-                            transform: dragState ? `translate(${dragState.deltaX}px, ${dragState.deltaY}px) scale(1.03)` : undefined,
-                            zIndex: isDragging ? 20 : isSelected ? 10 : 1,
-                          }}
-                          onPointerDown={(event) => handleScreenPointerDown(event, screen.output_name)}
-                          onPointerMove={handleScreenPointerMove}
-                          onPointerUp={handleScreenPointerUp}
-                          onPointerCancel={clearScreenDrag}
-                          onLostPointerCapture={clearScreenDrag}
-                          onClick={() => setSelectedTargetKey(screen.output_name)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") setSelectedTargetKey(screen.output_name);
-                          }}
-                        >
-                          {content?.type === "image" ? <img className="h-full w-full object-cover opacity-95" src={content.url} alt="" draggable={false} /> : null}
-                          {content?.type === "video" ? <video className="h-full w-full object-cover opacity-95" src={content.url} muted loop autoPlay playsInline /> : null}
-                          {!content ? (
-                            <div className="absolute inset-0 grid place-items-center text-white/35">
-                              <MaterialIcon className="text-5xl">{placeholderIcon}</MaterialIcon>
+                          return (
+                            <div
+                              key={screen.id}
+                              className={`group absolute block overflow-hidden rounded-lg bg-slate-900 text-left shadow-[0_18px_38px_rgba(15,23,42,0.20)] ${
+                                isSelected
+                                  ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100"
+                                  : "ring-1 ring-slate-900/10 hover:ring-2 hover:ring-blue-300"
+                              } ${isEditingDistribution ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isDragging ? "scale-[0.98] opacity-80" : ""} transition`}
+                              role="button"
+                              tabIndex={0}
+                              style={{
+                                left: position.left,
+                                top: position.top,
+                                width: freeLayoutMetrics.previewWidth,
+                                height: freeLayoutMetrics.previewHeight,
+                                touchAction: "none",
+                                transform: `${dragState ? `translate(${dragState.deltaX}px, ${dragState.deltaY}px) scale(1.03) ` : ""}rotate(${screen.rotation || 0}deg)`,
+                                transformOrigin: "center center",
+                                zIndex: isDragging ? 20 : isSelected ? 10 : 1,
+                              }}
+                              onPointerDown={(event) => handleScreenPointerDown(event, screen.output_name)}
+                              onPointerMove={handleScreenPointerMove}
+                              onPointerUp={handleScreenPointerUp}
+                              onPointerCancel={clearScreenDrag}
+                              onLostPointerCapture={clearScreenDrag}
+                              onClick={() => setSelectedTargetKey(screen.output_name)}
+                              onKeyDown={(event) => {
+                                if (event.key === "Enter" || event.key === " ") setSelectedTargetKey(screen.output_name);
+                              }}
+                            >
+                              <div
+                                className="h-full w-full"
+                                style={{
+                                  transform: `rotate(${screen.rotation || 0}deg)`,
+                                  transformOrigin: "center center",
+                                  width: screen.rotation === 90 || screen.rotation === 270 ? freeLayoutMetrics.previewHeight : freeLayoutMetrics.previewWidth,
+                                  height: screen.rotation === 90 || screen.rotation === 270 ? freeLayoutMetrics.previewWidth : freeLayoutMetrics.previewHeight,
+                                  position: "absolute",
+                                  left: screen.rotation === 90 || screen.rotation === 270 ? Math.round((freeLayoutMetrics.previewWidth - freeLayoutMetrics.previewHeight) / 2) : 0,
+                                  top: screen.rotation === 90 || screen.rotation === 270 ? Math.round((freeLayoutMetrics.previewHeight - freeLayoutMetrics.previewWidth) / 2) : 0,
+                                }}
+                              >
+                                {content?.type === "image" ? <img className="h-full w-full object-cover opacity-95" src={content.url} alt="" draggable={false} /> : null}
+                                {content?.type === "video" ? <video className="h-full w-full object-cover opacity-95" src={content.url} muted loop autoPlay playsInline /> : null}
+                                {!content ? (
+                                  <div className="absolute inset-0 grid place-items-center text-white/35">
+                                    <MaterialIcon className="text-5xl">{placeholderIcon}</MaterialIcon>
+                                  </div>
+                                ) : null}
+                              </div>
+                              <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm ${isSelected ? "bg-blue-600/90" : "bg-black/60"}`}>
+                                <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
+                                {screen.output_name}
+                              </span>
+                              {isEditingDistribution ? (
+                                <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 px-2 py-1 text-[10px] font-bold text-white/80 opacity-0 transition group-hover:opacity-100">
+                                  Arrastra
+                                </span>
+                              ) : null}
+                              <span className="pointer-events-none absolute inset-0 rounded-lg border border-white/0 transition group-hover:border-white/20" />
                             </div>
-                          ) : null}
-                          <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm ${isSelected ? "bg-blue-600/90" : "bg-black/60"}`}>
-                            <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
-                            {screen.output_name}
-                          </span>
-                          {isEditingDistribution ? (
-                            <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 px-2 py-1 text-[10px] font-bold text-white/80 opacity-0 transition group-hover:opacity-100">
-                              Arrastra
-                            </span>
-                          ) : null}
-                          <span className="pointer-events-none absolute inset-0 rounded-lg border border-white/0 transition group-hover:border-white/20" />
-                        </div>
-                      );
-                    })}
+                          );
+                        })}
+                      </div>
+                    </div>
                   </div>
                 ) : (
                   <div className="grid min-h-[360px] place-items-center rounded-lg border border-dashed border-slate-300 bg-white/45 text-center text-sm font-semibold text-slate-600">
@@ -1447,119 +1505,113 @@ export default function DeviceContentPage() {
         ) : null}
 
         <Card className="p-4 shadow-sm">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h3 className="font-semibold text-slate-950">Galeria multimedia</h3>
-              <p className="mt-0.5 text-sm text-slate-500">
-                Selecciona un HDMI en el panel lateral y luego elige el contenido.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="primary" disabled={!hasDraftChanges} onClick={handleTransmitContent}>
-                <MaterialIcon className="text-base">cast</MaterialIcon>
-                Transmitir
-              </Button>
-              <Button onClick={() => imageInputRef.current?.click()}>
-                <MaterialIcon className="text-base">image</MaterialIcon>
-                Imagen
-              </Button>
-              <Button onClick={() => videoInputRef.current?.click()}>
-                <MaterialIcon className="text-base">movie</MaterialIcon>
-                Video
-              </Button>
-            </div>
+          <div className="mb-3">
+            <h3 className="font-semibold text-slate-950">Galeria multimedia</h3>
           </div>
 
-          <div className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-            <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">Destino seleccionado</span>
-            <span className="rounded-md bg-white px-2.5 py-1 text-sm font-bold text-blue-700">{selectedTarget?.label || "Sin destino"}</span>
-            {selectedTargetKey ? (
-              <button className="ml-auto rounded-md px-3 py-1.5 text-sm font-semibold text-red-700 hover:bg-red-50" type="button" onClick={() => handleClearContent(selectedTargetKey)}>
-                Quitar contenido
+          <div className="mb-3 flex gap-1.5">
+            {[
+              { key: "favorites" as const, label: "Favoritos", icon: "star" },
+              { key: "images" as const, label: "Imagenes", icon: "image" },
+              { key: "videos" as const, label: "Videos", icon: "movie" },
+            ].map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
+                  galleryTab === tab.key
+                    ? "border-blue-200 bg-blue-50 text-blue-700"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
+                }`}
+                onClick={() => setGalleryTab(tab.key)}
+              >
+                <MaterialIcon className="text-sm">{tab.icon}</MaterialIcon>
+                {tab.label}
+                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
+                  {tab.key === "favorites"
+                    ? favoriteMediaUrls.length
+                    : mediaItems.filter((item) => tab.key === "images" ? item.type === "image" : item.type === "video").length}
+                </span>
               </button>
-            ) : null}
+            ))}
           </div>
 
-          {hasDraftChanges ? (
-            <p className="mb-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
-              Hay cambios pendientes. Presiona Transmitir para enviarlos al agente.
-            </p>
-          ) : null}
+          {(() => {
+            const activeItems = galleryTab === "favorites"
+              ? mediaItems.filter((item) => favoriteMediaUrls.includes(item.url))
+              : galleryTab === "images"
+              ? mediaItems.filter((item) => item.type === "image")
+              : mediaItems.filter((item) => item.type === "video");
 
-          {mediaItems.length ? (
-            <div className="grid gap-4">
-              {galleryGroups.map((group) => (
-                <section key={group.title} className="grid gap-2">
-                  <div className="flex items-center gap-2">
-                    <MaterialIcon className="text-base text-blue-600">{group.icon}</MaterialIcon>
-                    <h4 className="text-sm font-bold text-slate-950">{group.title}</h4>
-                    <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">{group.items.length}</span>
-                  </div>
+            if (!activeItems.length) {
+              return (
+                <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">
+                  No hay contenido en {galleryTab === "favorites" ? "favoritos" : galleryTab === "images" ? "imagenes" : "videos"}.
+                </div>
+              );
+            }
 
-                  {group.items.length ? (
-                    <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                      {group.items.map((item) => {
-                        const isAssigned = selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
-                        const isFavorite = favoriteMediaUrls.includes(item.url);
+            return (
+              <div className="flex gap-3 overflow-x-auto pb-2">
+                {activeItems.map((item) => {
+                  const isAssigned = selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
+                  const isFavorite = galleryTab !== "favorites" && favoriteMediaUrls.includes(item.url);
 
-                        return (
-                          <article
-                            key={`${group.title}-${item.url}`}
-                            className={`group relative overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:border-blue-300 hover:shadow-md ${
-                              isAssigned ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"
-                            }`}
-                          >
+                  return (
+                    <article
+                      key={`${galleryTab}-${item.url}`}
+                      className={`group w-52 shrink-0 overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:border-blue-300 hover:shadow-md ${
+                        isAssigned ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"
+                      }`}
+                    >
+                      <button
+                        className="block w-full text-left"
+                        type="button"
+                        onClick={() => {
+                          if (!selectedTargetKey) {
+                            setStatusMessage("Selecciona una pantalla antes de asignar contenido.");
+                            return;
+                          }
+                          handleContentChange(selectedTargetKey, item.url);
+                        }}
+                      >
+                        <div className="aspect-video overflow-hidden bg-slate-900">
+                          {item.type === "image" ? <img className="h-full w-full object-cover transition group-hover:scale-[1.02]" src={item.url} alt="" /> : null}
+                          {item.type === "video" ? <video className="h-full w-full object-cover" src={item.url} muted loop playsInline /> : null}
+                        </div>
+                        <div className="flex items-center justify-between gap-1 p-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-semibold text-slate-900">{item.name}</p>
+                            <p className="mt-0.5 text-[10px] font-medium text-slate-500">{item.type === "video" ? "Video" : "Imagen"}</p>
+                          </div>
+                          {galleryTab !== "favorites" ? (
                             <button
-                              className={`absolute right-2 top-2 z-10 grid h-8 w-8 place-items-center rounded-full border text-sm shadow-sm transition ${
-                                isFavorite ? "border-amber-200 bg-amber-100 text-amber-600" : "border-white/70 bg-black/45 text-white hover:bg-black/60"
-                              }`}
                               type="button"
-                              onClick={() => toggleFavoriteMedia(item.url)}
+                              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs transition ${
+                                isFavorite ? "text-amber-500" : "text-slate-300 hover:text-amber-400"
+                              }`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavoriteMedia(item.url);
+                              }}
                               title={isFavorite ? "Quitar de favoritos" : "Agregar a favoritos"}
                             >
-                              <MaterialIcon className="text-base">{isFavorite ? "star" : "star_border"}</MaterialIcon>
+                              <MaterialIcon className="text-sm">{isFavorite ? "star" : "star_border"}</MaterialIcon>
                             </button>
-
-                            <button
-                              className="block w-full text-left"
-                              type="button"
-                              onClick={() => {
-                                if (selectedTargetKey) handleContentChange(selectedTargetKey, item.url);
-                              }}
-                            >
-                              <div className="aspect-video overflow-hidden bg-slate-900">
-                                {item.type === "image" ? <img className="h-full w-full object-cover transition group-hover:scale-[1.02]" src={item.url} alt="" /> : null}
-                                {item.type === "video" ? <video className="h-full w-full object-cover" src={item.url} muted loop playsInline /> : null}
-                              </div>
-                              <div className="flex items-center justify-between gap-2 p-2.5">
-                                <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-slate-900">{item.name}</p>
-                                  <p className="mt-0.5 text-xs font-medium text-slate-500">{item.type === "video" ? "Video" : "Imagen"}</p>
-                                </div>
-                                <span className={`rounded px-2 py-1 text-xs font-semibold ${isAssigned ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-600"}`}>
-                                  {isAssigned ? "Seleccionado" : selectedTarget?.label || "Elegir"}
-                                </span>
-                              </div>
-                            </button>
-                          </article>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">Sin contenido en esta seccion.</div>
-                  )}
-                </section>
-              ))}
-            </div>
-          ) : (
-            <div className="grid min-h-40 place-items-center rounded-lg border border-dashed border-slate-300 bg-slate-50 text-center">
-              <div>
-                <MaterialIcon className="text-4xl text-slate-400">perm_media</MaterialIcon>
-                <p className="mt-2 text-sm font-semibold text-slate-700">Todavia no hay archivos cargados</p>
-                <p className="mt-1 text-sm text-slate-500">Sube una imagen o video para asignarlo a una pantalla.</p>
+                          ) : null}
+                        </div>
+                      </button>
+                      <div className="border-t border-slate-100 px-2 py-1">
+                        <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${isAssigned ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
+                          {isAssigned ? (selectedTarget?.label || "Asignado") : "Elegir"}
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </Card>
       </div>
     </section>
