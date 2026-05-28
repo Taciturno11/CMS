@@ -144,7 +144,7 @@ Nota: si el codigo actual responde solo `{ "state": "identify_screens" }`, debe 
 }
 ```
 
-Nota: el runtime actual puede devolver `mode: "menu"` por compatibilidad. No cambiarlo sin validar impacto con el Agent.
+Nota: `mode: "menu"` fue una compatibilidad antigua del runtime. El contrato actual confirmado con el Agent usa `mode: "individual"` para `menu_digital` individual. No confundir `business_model: "menu_digital"` con `mode: "individual"`.
 
 ### ready: videowall
 

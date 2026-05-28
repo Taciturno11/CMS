@@ -34,6 +34,10 @@ export class DeviceController {
     res.json(await this.deviceService.deleteDevice(String(req.params.deviceId)));
   };
 
+  unlinkDevice = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.unlinkDevice(String(req.params.deviceId)));
+  };
+
   activateDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.activateDevice(req.body));
   };

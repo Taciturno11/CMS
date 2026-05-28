@@ -39,6 +39,7 @@ type UpdateDeviceDetailsPayload = {
   locationId?: string;
   businessModel?: string;
   mode?: string;
+  name?: string;
 };
 
 type ContentAssignmentPayload = {
@@ -159,7 +160,7 @@ export class DeviceService {
       return {
         state: "ready",
         business_model: device.business_model,
-        mode: "menu",
+        mode: "individual",
         layout: {
           order: orderedScreens.map((screen) => screen.output_name),
           screens: this.buildAgentScreensObject(orderedScreens, (screen) => toContent(screen.output_name)),
@@ -271,6 +272,23 @@ export class DeviceService {
     if (!device) {
       throw this.notFound("Device no encontrado.");
     }
+
+    return {
+      status: "ok",
+      data: device,
+    };
+  }
+
+  async unlinkDevice(deviceId: string) {
+    const device = await this.deviceRepository.unlinkDevice(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    await this.deviceRepository.createEvent(deviceId, "device_unlink", "Device desvinculado desde CMS.", {
+      state: "provisioning",
+    });
 
     return {
       status: "ok",
@@ -745,6 +763,7 @@ export class DeviceService {
       location_id?: unknown;
       business_model?: unknown;
       mode?: unknown;
+      name?: unknown;
     };
 
     const businessModel = typeof body.business_model === "string" ? body.business_model.trim() : undefined;
@@ -771,6 +790,7 @@ export class DeviceService {
       locationId: this.parseOptionalString(body.location_id, "location_id debe ser string no vacio."),
       businessModel,
       mode,
+      name: this.parseOptionalString(body.name, "name debe ser string no vacio."),
     };
   }
 

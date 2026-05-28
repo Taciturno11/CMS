@@ -43,7 +43,7 @@ Request propuesto:
 {
   "device_id": "uuid-del-agent",
   "state": "ready",
-  "mode": "menu",
+  "mode": "individual",
   "agent_version": "0.1.0",
   "local_ip": "192.168.1.20",
   "screens": [

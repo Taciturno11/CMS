@@ -436,13 +436,13 @@ ready
 
 ahi si debe venir configuracion completa o endpoint para descargarla.
 
-Formato actual acordado con el desarrollador del agent para menu digital:
+Formato actual acordado con el desarrollador del agent para menu digital individual:
 
 ```json
 {
   "state": "ready",
   "business_model": "menu_digital",
-  "mode": "menu",
+  "mode": "individual",
   "layout": {
     "order": ["HDMI-1", "HDMI-2"],
     "screens": {
@@ -470,6 +470,8 @@ Formato actual acordado con el desarrollador del agent para menu digital:
 ```
 
 `source` es el nombre del archivo para `image` o `video`. El agent resuelve internamente como descargarlo o encontrarlo en cache.
+
+Nota: `mode: "menu"` fue compatibilidad antigua. El contrato actual confirmado con el Agent usa `mode: "individual"` para `business_model: "menu_digital"`.
 
 ### El Modo Es Del Agent, No De Cada Pantalla
 

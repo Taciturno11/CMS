@@ -33,15 +33,15 @@ export function NavItem({ icon, label, active = false, collapsed = false, onClic
 
 export function StatusBadge({ children, tone = "neutral" }) {
   const tones = {
-    neutral: "bg-slate-100 text-slate-600",
-    sky: "bg-sky-100 text-sky-700",
-    success: "bg-emerald-100 text-emerald-700",
-    warning: "bg-amber-100 text-amber-700",
-    dark: "bg-slate-950 text-white",
+    neutral: "border-slate-200 bg-slate-100 text-slate-600",
+    sky: "border-sky-200 bg-sky-100 text-sky-700",
+    success: "border-emerald-200 bg-emerald-100 text-emerald-700",
+    warning: "border-amber-200 bg-amber-100 text-amber-700",
+    dark: "border-slate-800 bg-slate-950 text-white",
   };
 
   return (
-    <span className={`app-status-badge inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] ${tones[tone]}`}>
+    <span className={`app-status-badge inline-flex rounded-full border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] ${tones[tone]}`}>
       {children}
     </span>
   );

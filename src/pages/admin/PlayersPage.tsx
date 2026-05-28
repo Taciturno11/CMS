@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, RotateCcw, Trash2, Tv } from "lucide-react";
+import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, Trash2, Tv, Unlink2 } from "lucide-react";
 import { memo, useRef } from "react";
 import type { LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
@@ -10,7 +10,7 @@ import Input from "../../components/ui/Input";
 import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import { listClients, type Client } from "../../features/clients/clientApi";
-import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
+import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, unlinkDevice, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
 import type { Device, DeviceState } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 import { listDetectedScreens } from "../../features/screens/screenApi";
@@ -22,8 +22,10 @@ const AGENTS_REFRESH_INTERVAL_MS = 5000;
 type AgentHardwareStats = {
   detectedScreens: number;
   missingScreens: number;
+  screenResolutions: string[];
   detectedCaptures: number;
   missingCaptures: number;
+  hasCaptureReport: boolean;
   configuredCaptureMissing: boolean;
 };
 
@@ -37,12 +39,6 @@ const stateCardStyles: Record<DeviceState, string> = {
   provisioning: "hover:border-amber-300",
   identify_screens: "hover:border-sky-300",
   ready: "hover:border-emerald-300",
-};
-
-const statePriority: Record<DeviceState, number> = {
-  provisioning: 1,
-  identify_screens: 2,
-  ready: 3,
 };
 
 function formatDate(value: string | null) {
@@ -60,7 +56,7 @@ function isOnline(lastSeenAt: string | null) {
 
 function getAgentStateLabel(device: Device, screenCount?: number) {
   if (device.state === "provisioning") return "Pendiente";
-  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "Pantallas detectadas";
+  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "Detectadas";
   if (device.state === "identify_screens") return "Detectando";
   if (device.state === "ready" && screenCount === 0) return "Inconsistencia";
   return "Listo";
@@ -68,15 +64,26 @@ function getAgentStateLabel(device: Device, screenCount?: number) {
 
 function getAgentStateMessage(device: Device, screenCount?: number, hasScreenCountError = false) {
   if (hasScreenCountError) return "No se pudo verificar pantallas detectadas.";
-  if (device.state === "provisioning") return "Falta vincular este agente a un cliente y una sede.";
-  if (device.state === "identify_screens" && screenCount && screenCount > 0) {
-    return "Hay pantallas detectadas. Confirma el agente para habilitar contenido.";
-  }
+  if (device.state === "provisioning") return "";
+  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "";
   if (device.state === "identify_screens") return "Esperando reporte HDMI del agente.";
   if (device.state === "ready" && screenCount === 0) {
-    return "Inconsistencia: listo, pero sin pantallas detectadas.";
+    return "Inconsistencia: agente listo sin pantallas detectadas.";
   }
-  return "Listo para gestionar contenido.";
+  return "";
+}
+
+function getBusinessModelLabel(value: string) {
+  if (value === "tv_publicidad") return "TV + publicidad";
+  if (value === "menu_digital") return "Menu digital";
+  return value || "Modelo no definido";
+}
+
+function getModeLabel(value: string) {
+  if (value === "individual") return "Individual";
+  if (value === "videowall") return "Videowall";
+  if (value === "tv_live") return "TV live";
+  return value || "Modo no definido";
 }
 
 function deviceSignature(device: Device) {
@@ -88,6 +95,7 @@ function deviceSignature(device: Device) {
     device.location_id,
     device.business_model,
     device.mode,
+    device.player_id,
     device.last_seen_at,
     device.updated_at,
   ].join("|");
@@ -112,7 +120,7 @@ function hardwareStatsSignature(stats: Record<string, AgentHardwareStats>) {
     .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
     .map(
       ([deviceId, item]) =>
-        `${deviceId}:${item.detectedScreens}:${item.missingScreens}:${item.detectedCaptures}:${item.missingCaptures}:${item.configuredCaptureMissing ? 1 : 0}`,
+        `${deviceId}:${item.detectedScreens}:${item.missingScreens}:${item.screenResolutions.join(",")}:${item.detectedCaptures}:${item.missingCaptures}:${item.hasCaptureReport ? 1 : 0}:${item.configuredCaptureMissing ? 1 : 0}`,
     )
     .join(";");
 }
@@ -128,14 +136,17 @@ function AgentActionButton({
   children: string;
   icon: LucideIcon;
   onClick: () => void;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "success" | "warning" | "danger";
   disabled?: boolean;
   title?: string;
 }) {
-  const styles =
-    variant === "primary"
-      ? "bg-[#00607A] text-white hover:bg-[#004d63]"
-      : "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]";
+  const styles = {
+    primary: "bg-[#00607A] text-white hover:bg-[#004d63]",
+    secondary: "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]",
+    success: "border border-emerald-300 bg-emerald-100 text-emerald-800 shadow-sm hover:border-emerald-400 hover:bg-emerald-200",
+    warning: "border border-amber-300 bg-amber-100 text-amber-800 shadow-sm hover:border-amber-400 hover:bg-amber-200",
+    danger: "border border-red-300 bg-red-100 text-red-800 shadow-sm hover:border-red-400 hover:bg-red-200",
+  }[variant];
 
   return (
     <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled} title={title}>
@@ -149,9 +160,11 @@ type AgentCardProps = {
   device: Device;
   online: boolean;
   screenCount?: number;
+  screenResolutions: string[];
   missingScreenCount: number;
   detectedCaptureCount: number;
   missingCaptureCount: number;
+  hasCaptureReport: boolean;
   configuredCaptureMissing: boolean;
   hasScreenCountError: boolean;
   clientName: string;
@@ -159,19 +172,21 @@ type AgentCardProps = {
   onCopy: (value: string) => void;
   onLink: (device: Device) => void;
   onEdit: (device: Device) => void;
+  onUnlink: (device: Device) => void;
   onConfirm: (deviceId: string) => void;
   onViewScreens: (deviceId: string) => void;
   onManageContent: (deviceId: string) => void;
-  onRefresh: () => void;
 };
 
 const AgentCard = memo(function AgentCard({
   device,
   online,
   screenCount,
+  screenResolutions,
   missingScreenCount,
   detectedCaptureCount,
   missingCaptureCount,
+  hasCaptureReport,
   configuredCaptureMissing,
   hasScreenCountError,
   clientName,
@@ -179,14 +194,18 @@ const AgentCard = memo(function AgentCard({
   onCopy,
   onLink,
   onEdit,
+  onUnlink,
   onConfirm,
   onViewScreens,
   onManageContent,
-  onRefresh,
 }: AgentCardProps) {
   const safeScreenCount = screenCount ?? 0;
   const canConfirmScreens = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount > 0;
   const canManageContent = device.state === "ready" && !hasScreenCountError && safeScreenCount > 0;
+  const canReviewScreens = !hasScreenCountError && (safeScreenCount > 0 || device.state === "ready");
+  const isDetectingHardware = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount === 0;
+  const usesCaptureMode = device.business_model === "tv_publicidad" || device.mode === "tv_live";
+  const shouldShowCaptureStats = device.state === "provisioning" || usesCaptureMode || hasCaptureReport;
   const stateLabel = getAgentStateLabel(device, screenCount);
   const stateMessage = getAgentStateMessage(device, screenCount, hasScreenCountError);
   const agentTitle = device.player_id?.trim() || "Agente sin nombre";
@@ -205,7 +224,7 @@ const AgentCard = memo(function AgentCard({
           <div className="min-w-0 space-y-1">
             <h4 className="truncate text-lg font-extrabold text-slate-800">{agentTitle}</h4>
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-mono text-[10px] text-slate-500" title={device.enrollment_code || undefined}>
+              <p className="truncate font-mono text-[10px] font-bold text-slate-600" title={device.enrollment_code || undefined}>
                 enrollment: {device.enrollment_code || "Sin codigo"}
               </p>
               {device.enrollment_code ? (
@@ -215,7 +234,7 @@ const AgentCard = memo(function AgentCard({
               ) : null}
             </div>
             <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-mono text-[10px] text-slate-400" title={device.device_id}>
+              <p className="truncate font-mono text-[10px] font-bold text-slate-500" title={device.device_id}>
                 ID: {device.device_id}
               </p>
               <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => onCopy(device.device_id)}>
@@ -225,7 +244,20 @@ const AgentCard = memo(function AgentCard({
           </div>
         </div>
         <div className="grid shrink-0 justify-items-end gap-1 text-right">
-          <StatusBadge tone={device.state === "ready" && safeScreenCount === 0 ? "warning" : stateTones[device.state]}>{stateLabel}</StatusBadge>
+          <StatusBadge tone={device.state === "ready" && safeScreenCount === 0 ? "warning" : stateTones[device.state]}>
+            {isDetectingHardware ? (
+              <span className="inline-flex items-center gap-1">
+                <span>{stateLabel}</span>
+                <span className="agent-detecting-dots" aria-hidden="true">
+                  <span>.</span>
+                  <span>.</span>
+                  <span>.</span>
+                </span>
+              </span>
+            ) : (
+              stateLabel
+            )}
+          </StatusBadge>
           <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500" title={online ? "Conectado recientemente" : "Sin conexion reciente"}>
             <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
             {online ? "Online" : "Offline"}
@@ -235,14 +267,25 @@ const AgentCard = memo(function AgentCard({
       </div>
 
       {device.state !== "provisioning" ? (
-        <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-          <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
-            <Building2 className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{clientName}</span>
+        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.75fr)]">
+          <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
+              <Building2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{clientName}</span>
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">{locationName}</span>
+            </div>
           </div>
-          <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
-            <MapPin className="h-3.5 w-3.5 shrink-0" />
-            <span className="truncate">{locationName}</span>
+
+          <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
+            <span className="truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-600">
+              {getBusinessModelLabel(device.business_model)}
+            </span>
+            <span className="truncate text-xs font-semibold text-slate-500">
+              {getModeLabel(device.mode)}
+            </span>
           </div>
         </div>
       ) : null}
@@ -254,15 +297,49 @@ const AgentCard = memo(function AgentCard({
         </div>
         {!hasScreenCountError ? (
           <div className="grid gap-1 text-[11px] font-semibold text-slate-600">
-            <span className="text-emerald-700">{safeScreenCount} {safeScreenCount === 1 ? "pantalla detectada" : "pantallas detectadas"}</span>
+            <div className="flex min-w-0 items-start justify-between gap-2">
+              <div className="grid min-w-0 gap-1">
+                <span className="min-w-0 truncate text-emerald-700">{safeScreenCount} {safeScreenCount === 1 ? "pantalla detectada" : "pantallas detectadas"}</span>
+                {screenResolutions.length ? (
+                  <div className="flex min-w-0 flex-wrap gap-1.5">
+                    {screenResolutions.map((resolution, index) => (
+                      <span
+                        key={`${resolution}-${index}`}
+                        className="max-w-[86px] truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600"
+                        title={resolution}
+                      >
+                        {resolution}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+              {canReviewScreens ? (
+                <button
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-extrabold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
+                  type="button"
+                  onClick={() => onViewScreens(device.device_id)}
+                  title="Revisar pantallas detectadas"
+                >
+                  <Monitor className="h-3 w-3" />
+                  Revisar
+                </button>
+              ) : null}
+            </div>
             {missingScreenCount > 0 ? <span className="text-amber-700">{missingScreenCount} {missingScreenCount === 1 ? "pantalla no detectada" : "pantallas no detectadas"}</span> : null}
-            <span className="text-emerald-700">{detectedCaptureCount} {detectedCaptureCount === 1 ? "capturadora detectada" : "capturadoras detectadas"}</span>
-            {missingCaptureCount > 0 ? <span className="text-amber-700">{missingCaptureCount === 1 ? "Capturadora no detectada" : `${missingCaptureCount} capturadoras no detectadas`}</span> : null}
+            {shouldShowCaptureStats ? (
+              <>
+                <span className="text-emerald-700">{detectedCaptureCount} {detectedCaptureCount === 1 ? "capturadora detectada" : "capturadoras detectadas"}</span>
+                {missingCaptureCount > 0 ? <span className="text-amber-700">{missingCaptureCount === 1 ? "Capturadora no detectada" : `${missingCaptureCount} capturadoras no detectadas`}</span> : null}
+              </>
+            ) : null}
           </div>
         ) : null}
-        <p className={`font-semibold leading-5 ${hasScreenCountError || (device.state === "ready" && safeScreenCount === 0) ? "text-amber-700" : device.state === "ready" ? "text-emerald-700" : "text-slate-500"}`}>
-          {stateMessage}
-        </p>
+        {stateMessage ? (
+          <p className={`font-semibold leading-5 ${hasScreenCountError || (device.state === "ready" && safeScreenCount === 0) ? "text-amber-700" : device.state === "ready" ? "text-emerald-700" : "text-slate-500"}`}>
+            {stateMessage}
+          </p>
+        ) : null}
         {configuredCaptureMissing ? (
           <p className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] font-bold leading-4 text-amber-800">
             La capturadora configurada no fue detectada.
@@ -270,39 +347,33 @@ const AgentCard = memo(function AgentCard({
         ) : null}
       </div>
 
+      {device.state === "provisioning" ? (
+        <p className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
+          Falta vincular este agente a un cliente y una sede.
+        </p>
+      ) : null}
+
       <div className="mt-auto flex flex-col gap-3">
         <div className="flex flex-wrap gap-2">
           {device.state === "provisioning" ? (
-            <>
-              <AgentActionButton variant="primary" icon={Link2} onClick={() => onLink(device)}>
-                Vincular
-              </AgentActionButton>
-              {device.client_id || device.location_id ? (
-                <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
-                  Editar vinculo
-                </AgentActionButton>
-              ) : null}
-            </>
+            <AgentActionButton variant="primary" icon={Link2} onClick={() => onLink(device)}>
+              Vincular
+            </AgentActionButton>
           ) : null}
           {device.state === "identify_screens" ? (
             <>
-              <AgentActionButton
-                variant="primary"
-                icon={CheckCircle2}
-                onClick={() => onConfirm(device.device_id)}
-                disabled={!canConfirmScreens}
-                title={!canConfirmScreens ? "No puedes confirmar este agente hasta que reporte al menos una pantalla." : undefined}
-              >
-                Confirmar pantallas
+              {canConfirmScreens ? (
+                <>
+                  <AgentActionButton variant="success" icon={CheckCircle2} onClick={() => onConfirm(device.device_id)}>
+                    Confirmar pantallas
+                  </AgentActionButton>
+                </>
+              ) : null}
+              <AgentActionButton variant="warning" icon={PencilLine} onClick={() => onEdit(device)}>
+                Editar
               </AgentActionButton>
-              <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
-                Revisar pantallas
-              </AgentActionButton>
-              <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
-                Editar vinculo
-              </AgentActionButton>
-              <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
-                Actualizar
+              <AgentActionButton variant="danger" icon={Unlink2} onClick={() => onUnlink(device)}>
+                Desvincular
               </AgentActionButton>
             </>
           ) : null}
@@ -313,14 +384,8 @@ const AgentCard = memo(function AgentCard({
                   Gestionar contenido
                 </AgentActionButton>
               ) : null}
-              <AgentActionButton icon={Monitor} onClick={() => onViewScreens(device.device_id)}>
-                Ver pantallas
-              </AgentActionButton>
-              <AgentActionButton icon={PencilLine} onClick={() => onEdit(device)}>
-                Editar vinculo
-              </AgentActionButton>
-              <AgentActionButton icon={RotateCcw} onClick={onRefresh}>
-                Actualizar
+              <AgentActionButton variant="warning" icon={PencilLine} onClick={() => onEdit(device)}>
+                Editar
               </AgentActionButton>
             </>
           ) : null}
@@ -334,9 +399,11 @@ function areAgentCardPropsEqual(previous: AgentCardProps, next: AgentCardProps) 
   return (
     previous.online === next.online &&
     previous.screenCount === next.screenCount &&
+    previous.screenResolutions.join("|") === next.screenResolutions.join("|") &&
     previous.missingScreenCount === next.missingScreenCount &&
     previous.detectedCaptureCount === next.detectedCaptureCount &&
     previous.missingCaptureCount === next.missingCaptureCount &&
+    previous.hasCaptureReport === next.hasCaptureReport &&
     previous.configuredCaptureMissing === next.configuredCaptureMissing &&
     previous.hasScreenCountError === next.hasScreenCountError &&
     previous.clientName === next.clientName &&
@@ -366,6 +433,7 @@ export default function PlayersPage() {
   const [selectedFilterLocationId, setSelectedFilterLocationId] = useState("all");
   const [isLinkDialogOpen, setIsLinkDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [deviceToUnlink, setDeviceToUnlink] = useState<Device | null>(null);
   const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
   const [editingDeviceId, setEditingDeviceId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -419,14 +487,11 @@ export default function PlayersPage() {
           .some((value) => String(value).toLowerCase().includes(normalizedSearch));
       })
       .sort((first, second) => {
-        const priorityDiff = statePriority[first.state] - statePriority[second.state];
-        if (priorityDiff !== 0) return priorityDiff;
+        const firstCreatedAt = new Date(first.registered_at || first.created_at).getTime();
+        const secondCreatedAt = new Date(second.registered_at || second.created_at).getTime();
+        if (firstCreatedAt !== secondCreatedAt) return secondCreatedAt - firstCreatedAt;
 
-        const firstOnline = isOnline(first.last_seen_at);
-        const secondOnline = isOnline(second.last_seen_at);
-        if (firstOnline !== secondOnline) return firstOnline ? 1 : -1;
-
-        return new Date(second.updated_at).getTime() - new Date(first.updated_at).getTime();
+        return first.device_id.localeCompare(second.device_id);
       });
   }, [activeFilter, agentSearch, clientById, devices, locationById, selectedFilterClientId, selectedFilterLocationId]);
   const devicesPagination = usePagination(visibleDevices, [activeFilter, agentSearch, selectedFilterClientId, selectedFilterLocationId]);
@@ -478,15 +543,18 @@ export default function PlayersPage() {
         const nextHardwareStats = details.reduce<Record<string, AgentHardwareStats>>((result, detail) => {
           if (!detail) return result;
 
+          const detectedScreens = detail.screens.filter((screen) => screen.is_detected !== false);
           const detectedCaptures = detail.capture_devices.filter((captureDevice) => captureDevice.is_detected !== false);
           const missingCaptures = detail.capture_devices.filter((captureDevice) => captureDevice.is_detected === false);
           const inputSource = detail.tv_config?.input_source;
 
           result[detail.device_id] = {
-            detectedScreens: detail.screens.filter((screen) => screen.is_detected !== false).length,
+            detectedScreens: detectedScreens.length,
             missingScreens: detail.screens.filter((screen) => screen.is_detected === false).length,
+            screenResolutions: detectedScreens.map((screen) => screen.resolution).filter(Boolean),
             detectedCaptures: detectedCaptures.length,
             missingCaptures: missingCaptures.length,
+            hasCaptureReport: detail.capture_devices.length > 0,
             configuredCaptureMissing: Boolean(inputSource && detail.capture_devices.some((captureDevice) => captureDevice.capture_id === inputSource && captureDevice.is_detected === false)),
           };
 
@@ -583,6 +651,7 @@ export default function PlayersPage() {
     setSelectedLocationId(nextLocationId);
     setBusinessModel(nextBusinessModel);
     setMode(nextMode);
+    setAgentName(device.player_id ?? "");
     setIsEditDialogOpen(true);
   }
 
@@ -629,6 +698,7 @@ export default function PlayersPage() {
       location_id: selectedLocationId,
       business_model: businessModel,
       mode,
+      name: agentName.trim() || undefined,
     });
 
     if (!updated) {
@@ -636,6 +706,7 @@ export default function PlayersPage() {
       return;
     }
 
+    setAgentName("");
     setIsEditDialogOpen(false);
     setStatusMessage("Detalle del agente actualizado.");
     await refreshDevices();
@@ -651,6 +722,19 @@ export default function PlayersPage() {
 
     setStatusMessage("Agente eliminado.");
     setDeviceToDelete(null);
+    await refreshDevices();
+  }
+
+  async function handleUnlinkDevice() {
+    if (!deviceToUnlink) return;
+    const unlinked = await unlinkDevice(deviceToUnlink.device_id);
+    if (!unlinked) {
+      setStatusMessage("No se pudo desvincular el agente.");
+      return;
+    }
+
+    setStatusMessage("Agente desvinculado. Volvio a pendiente.");
+    setDeviceToUnlink(null);
     await refreshDevices();
   }
 
@@ -821,6 +905,11 @@ export default function PlayersPage() {
             </div>
 
             <div className="grid gap-3 px-5 py-4">
+              <div className="grid gap-1.5">
+                <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
+                <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <span className="text-xs font-semibold text-slate-600">Cliente</span>
@@ -917,6 +1006,41 @@ export default function PlayersPage() {
         </div>
       ) : null}
 
+      {deviceToUnlink ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
+          <div className="w-full max-w-[460px] rounded-lg border border-slate-200 bg-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
+              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
+                <Unlink2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="font-semibold text-slate-950">Desvincular agente</h3>
+                <p className="mt-1 text-sm leading-5 text-slate-500">
+                  El agente volvera a pendiente. Se quitara su cliente, sede, nombre interno, pantallas detectadas y configuracion de contenido.
+                </p>
+              </div>
+            </div>
+
+            <div className="px-5 py-4">
+              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
+                {deviceToUnlink.player_id || deviceToUnlink.enrollment_code || "Agente sin nombre"}
+              </p>
+              <p className="mt-2 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{deviceToUnlink.device_id}</p>
+              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
+                No se elimina el agente ni su historial. El Agent podra vincularse nuevamente con el mismo enrollment code.
+              </p>
+            </div>
+
+            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
+              <Button onClick={() => setDeviceToUnlink(null)}>Cancelar</Button>
+              <Button variant="danger" onClick={() => void handleUnlinkDevice()}>
+                Desvincular agente
+              </Button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <div className="grid gap-4">
           <div className="mb-4 grid gap-3 rounded-xl border border-slate-300 bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.08)] md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px_auto] xl:items-end">
             <div className="grid gap-1.5">
@@ -997,9 +1121,11 @@ export default function PlayersPage() {
                     device={device}
                     online={online}
                     screenCount={screenCountsError ? undefined : screenCountsByDeviceId[device.device_id] ?? 0}
+                    screenResolutions={hardwareStatsByDeviceId[device.device_id]?.screenResolutions ?? []}
                     missingScreenCount={hardwareStatsByDeviceId[device.device_id]?.missingScreens ?? 0}
                     detectedCaptureCount={hardwareStatsByDeviceId[device.device_id]?.detectedCaptures ?? 0}
                     missingCaptureCount={hardwareStatsByDeviceId[device.device_id]?.missingCaptures ?? 0}
+                    hasCaptureReport={hardwareStatsByDeviceId[device.device_id]?.hasCaptureReport ?? false}
                     configuredCaptureMissing={hardwareStatsByDeviceId[device.device_id]?.configuredCaptureMissing ?? false}
                     hasScreenCountError={Boolean(screenCountsError)}
                     clientName={clientName}
@@ -1007,12 +1133,12 @@ export default function PlayersPage() {
                     onCopy={(value) => void navigator.clipboard?.writeText(value)}
                     onLink={openLinkDialog}
                     onEdit={openEditDialog}
+                    onUnlink={setDeviceToUnlink}
                     onConfirm={(deviceId) => {
                       void updateDeviceState(deviceId, "ready").then((updated) => updated && refreshDevices());
                     }}
                     onViewScreens={(deviceId) => navigate(`/admin/screens?deviceId=${encodeURIComponent(deviceId)}`)}
                     onManageContent={(deviceId) => navigate(`/admin/screens/device/${encodeURIComponent(deviceId)}`)}
-                    onRefresh={() => void refreshDevices()}
                   />
                 );
                 })}

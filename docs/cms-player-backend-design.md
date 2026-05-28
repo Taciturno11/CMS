@@ -134,8 +134,8 @@ location_id
 device_id              uuid enviado por agent
 enrollment_code        codigo visible tipo BEBI-P6DJ
 state                  provisioning | identify_screens | ready
-business_model         digital_menu | videowall | tv_publicidad
-mode                   menu | videowall | tv_live
+business_model         menu_digital | tv_publicidad
+mode                   individual | videowall | tv_live
 agent_version
 os_info
 local_ip
@@ -197,7 +197,7 @@ Distribucion confirmada desde CMS.
 id
 device_id
 name
-mode                   menu | videowall | tv_live
+mode                   individual | videowall | tv_live
 version
 status                 draft | published
 created_at
@@ -415,13 +415,13 @@ Agent reproduce
 Agent manda heartbeat
 ```
 
-Contrato actual acordado para `GET /device/config` en modo menu digital:
+Contrato actual acordado para `GET /device/config` en modo menu digital individual:
 
 ```json
 {
   "state": "ready",
   "business_model": "menu_digital",
-  "mode": "menu",
+  "mode": "individual",
   "layout": {
     "order": ["HDMI-1", "HDMI-2"],
     "screens": {
@@ -462,7 +462,9 @@ content.source
   El agent ya sabe resolver ese source contra su configuracion/cache.
 
 mode
-  Para menu digital individual se responde "menu" porque asi lo consume el agent.
+  Para menu digital individual se responde "individual".
+  "menu" fue compatibilidad antigua del runtime y ya no es el contrato vigente.
+  No confundir business_model "menu_digital" con mode "individual".
 ```
 
 ## 8. Sistema De Layouts

@@ -85,8 +85,8 @@ Si esta listo:
 ```json
 {
   "state": "ready",
-  "business_model": "digital_menu",
-  "mode": "menu",
+  "business_model": "menu_digital",
+  "mode": "individual",
   "config_version": 1,
   "layout": {
     "screens": [],
@@ -137,7 +137,7 @@ Request:
 {
   "device_id": "49ab7e05-c44e-453b-863e-47cac2775593",
   "state": "ready",
-  "mode": "menu",
+  "mode": "individual",
   "agent_version": "0.1.0",
   "local_ip": "192.168.1.20"
 }

@@ -17,6 +17,7 @@ export function createDeviceAdminRouter(databaseService: DatabaseService) {
   router.post("/activate", asyncHandler(deviceController.activateDevice));
   router.get("/:deviceId", asyncHandler(deviceController.getDevice));
   router.delete("/:deviceId", asyncHandler(deviceController.deleteDevice));
+  router.post("/:deviceId/unlink", asyncHandler(deviceController.unlinkDevice));
   router.patch("/:deviceId/details", asyncHandler(deviceController.updateDeviceDetails));
   router.put("/:deviceId/screens/layout", asyncHandler(deviceController.updateDeviceScreensLayout));
   router.put("/:deviceId/screens/order", asyncHandler(deviceController.updateDeviceScreensOrder));

@@ -72,6 +72,7 @@ type DeviceDetailsUpdateInput = {
   locationId?: string;
   businessModel?: string;
   mode?: string;
+  name?: string;
 };
 
 type DeviceTvConfigInput = {
@@ -162,6 +163,35 @@ export class DeviceRepository {
     return existing;
   }
 
+  async unlinkDevice(deviceId: string) {
+    const existing = await this.findDeviceByDeviceId(deviceId);
+
+    if (!existing) {
+      return null;
+    }
+
+    const now = new Date();
+
+    await this.db.transaction(async (trx) => {
+      await trx("device_content_assignments").where({ device_id: deviceId }).del();
+      await trx("device_tv_configs").where({ device_id: deviceId }).del();
+      await trx("device_screens").where({ device_id: deviceId }).del();
+      await trx("device_capture_devices").where({ device_id: deviceId }).del();
+      await trx("devices").where({ device_id: deviceId }).update({
+        state: "provisioning",
+        client_id: null,
+        location_id: null,
+        player_id: null,
+        business_model: "menu_digital",
+        mode: "individual",
+        activated_at: null,
+        updated_at: now,
+      });
+    });
+
+    return this.findDeviceByDeviceId(deviceId);
+  }
+
   async updateDeviceState(deviceId: string, state: DeviceState) {
     const now = new Date();
 
@@ -189,6 +219,7 @@ export class DeviceRepository {
       await trx("devices").where({ device_id: deviceId }).update({
         client_id: input.clientId ?? device.client_id,
         location_id: input.locationId ?? device.location_id,
+        player_id: input.name ?? device.player_id,
         business_model: input.businessModel ?? device.business_model,
         mode: nextMode,
         updated_at: now,

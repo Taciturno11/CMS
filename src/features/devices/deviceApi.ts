@@ -36,6 +36,16 @@ export async function deleteDevice(deviceId: string) {
   return payload?.data ?? null;
 }
 
+export async function unlinkDevice(deviceId: string) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/unlink`, {
+    method: "POST",
+    headers: buildAuthHeaders(),
+  });
+
+  const payload = await parseJson<{ status: string; data: Device }>(response);
+  return payload?.data ?? null;
+}
+
 export async function activateDevice(enrollmentCode: string) {
   return activateDeviceWithDetails({ enrollment_code: enrollmentCode });
 }
@@ -82,6 +92,7 @@ export type UpdateDeviceDetailsPayload = {
   location_id?: string;
   business_model?: string;
   mode?: string;
+  name?: string;
 };
 
 export async function updateDeviceDetails(deviceId: string, payload: UpdateDeviceDetailsPayload) {
