@@ -155,7 +155,7 @@ export class DeviceService {
         };
       }
 
-      const orderedScreens = this.orderScreens(screens);
+      const orderedScreens = this.orderAgentScreens(screens);
 
       return {
         state: "ready",
@@ -967,19 +967,28 @@ export class DeviceService {
     });
   }
 
+  private orderAgentScreens<T extends { output_name: string; x: number; y: number }>(screens: T[]) {
+    return [...screens].sort((first, second) => {
+      if (first.output_name === "HDMI-1") return -1;
+      if (second.output_name === "HDMI-1") return 1;
+      if (first.y !== second.y) return first.y - second.y;
+      if (first.x !== second.x) return first.x - second.x;
+      return first.output_name.localeCompare(second.output_name);
+    });
+  }
+
   private buildAgentScreensObject<T extends { output_name: string; x: number; y: number; rotation?: number }>(
     screens: T[],
     getContent: (screen: T) => { type: string; source: string } | null,
   ) {
     return screens.reduce<Record<string, { rotation: number; position: string | null; relative_to: string | null; content: { type: string; source: string } | null }>>(
       (result, screen, index) => {
-        const previousScreen = screens[index - 1];
-        const relativePosition = previousScreen ? this.getRelativePosition(previousScreen, screen) : null;
+        const relativeLink = this.getRelativeScreenLink(screens, screen, index);
 
         result[screen.output_name] = {
           rotation: typeof screen.rotation === "number" ? screen.rotation : 0,
-          position: relativePosition,
-          relative_to: previousScreen?.output_name ?? null,
+          position: relativeLink.position,
+          relative_to: relativeLink.relativeTo,
           content: getContent(screen),
         };
 
@@ -987,6 +996,46 @@ export class DeviceService {
       },
       {},
     );
+  }
+
+  private getRelativeScreenLink<T extends { output_name: string; x: number; y: number }>(screens: T[], current: T, index: number) {
+    if (index === 0) {
+      return { position: null, relativeTo: null };
+    }
+
+    const left = screens
+      .filter((screen) => screen.output_name !== current.output_name && screen.y === current.y && screen.x < current.x)
+      .sort((first, second) => second.x - first.x)[0];
+    if (left) {
+      return { position: "right", relativeTo: left.output_name };
+    }
+
+    const above = screens
+      .filter((screen) => screen.output_name !== current.output_name && screen.x === current.x && screen.y < current.y)
+      .sort((first, second) => second.y - first.y)[0];
+    if (above) {
+      return { position: "below", relativeTo: above.output_name };
+    }
+
+    const right = screens
+      .filter((screen) => screen.output_name !== current.output_name && screen.y === current.y && screen.x > current.x)
+      .sort((first, second) => first.x - second.x)[0];
+    if (right) {
+      return { position: "left", relativeTo: right.output_name };
+    }
+
+    const below = screens
+      .filter((screen) => screen.output_name !== current.output_name && screen.x === current.x && screen.y > current.y)
+      .sort((first, second) => first.y - second.y)[0];
+    if (below) {
+      return { position: "top", relativeTo: below.output_name };
+    }
+
+    const previousScreen = screens[index - 1];
+    return {
+      position: this.getRelativePosition(previousScreen, current),
+      relativeTo: previousScreen.output_name,
+    };
   }
 
   private getRelativePosition(previous: { x: number; y: number }, current: { x: number; y: number }) {

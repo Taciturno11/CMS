@@ -215,6 +215,8 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.integer("height").notNullable();
       table.integer("x").notNullable().defaultTo(0);
       table.integer("y").notNullable().defaultTo(0);
+      table.integer("detected_x").notNullable().defaultTo(0);
+      table.integer("detected_y").notNullable().defaultTo(0);
       table.integer("rotation").notNullable().defaultTo(0);
       table.boolean("is_confirmed").notNullable().defaultTo(false);
       table.boolean("is_detected").notNullable().defaultTo(true);
@@ -231,6 +233,22 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       await db.schema.alterTable("device_screens", (table) => {
         table.integer("rotation").notNullable().defaultTo(0);
       });
+    }
+
+    const hasDetectedX = await db.schema.hasColumn("device_screens", "detected_x");
+    if (!hasDetectedX) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.integer("detected_x").notNullable().defaultTo(0);
+      });
+      await db("device_screens").update({ detected_x: db.ref("x") });
+    }
+
+    const hasDetectedY = await db.schema.hasColumn("device_screens", "detected_y");
+    if (!hasDetectedY) {
+      await db.schema.alterTable("device_screens", (table) => {
+        table.integer("detected_y").notNullable().defaultTo(0);
+      });
+      await db("device_screens").update({ detected_y: db.ref("y") });
     }
 
     const hasIsDetected = await db.schema.hasColumn("device_screens", "is_detected");

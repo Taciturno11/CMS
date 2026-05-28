@@ -9,6 +9,8 @@ export type DeviceScreen = {
   height: number;
   x: number;
   y: number;
+  detected_x?: number;
+  detected_y?: number;
   rotation: number;
   is_confirmed: boolean;
   is_detected: boolean;

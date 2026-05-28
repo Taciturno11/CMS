@@ -266,14 +266,24 @@ export class DeviceRepository {
           .first();
 
         if (existing) {
+          const hardwareChanged =
+            existing.resolution !== screen.resolution ||
+            existing.width !== screen.width ||
+            existing.height !== screen.height ||
+            existing.detected_x !== screen.x ||
+            existing.detected_y !== screen.y;
+
           await trx("device_screens")
             .where({ device_id: deviceId, output_name: screen.outputName })
             .update({
               resolution: screen.resolution,
               width: screen.width,
               height: screen.height,
-              x: screen.x,
-              y: screen.y,
+              x: existing.is_confirmed ? existing.x : screen.x,
+              y: existing.is_confirmed ? existing.y : screen.y,
+              detected_x: screen.x,
+              detected_y: screen.y,
+              is_confirmed: existing.is_confirmed && !hardwareChanged,
               is_detected: true,
               last_reported_at: now,
               missing_since: null,
@@ -291,6 +301,8 @@ export class DeviceRepository {
           height: screen.height,
           x: screen.x,
           y: screen.y,
+          detected_x: screen.x,
+          detected_y: screen.y,
           is_detected: true,
           last_reported_at: now,
           missing_since: null,
@@ -306,6 +318,7 @@ export class DeviceRepository {
 
       await missingQuery.update({
         is_detected: false,
+        is_confirmed: false,
         missing_since: now,
         updated_at: now,
       });
@@ -432,6 +445,7 @@ export class DeviceRepository {
         await trx("device_screens").where({ device_id: deviceId, output_name: screen.outputName }).update({
           x: screen.x,
           y: screen.y,
+          is_confirmed: true,
           updated_at: now,
         });
       }
