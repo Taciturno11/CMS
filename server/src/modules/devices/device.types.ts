@@ -80,6 +80,7 @@ export type DeviceContentAssignmentRecord = {
   content_type: "image" | "video";
   content_url: string;
   content_name: string;
+  fit_mode: "contain" | "cover" | "center";
   created_at: string;
   updated_at: string;
 };

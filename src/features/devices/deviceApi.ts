@@ -115,6 +115,7 @@ export type UpdateDeviceContentPayload = {
     content_type: "image" | "video";
     content_url: string;
     content_name: string;
+    fit_mode?: "contain" | "cover" | "center";
   }>;
 };
 

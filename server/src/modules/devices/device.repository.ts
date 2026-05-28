@@ -65,6 +65,7 @@ type DeviceContentAssignmentInput = {
   contentType: "image" | "video";
   contentUrl: string;
   contentName: string;
+  fitMode: "contain" | "cover" | "center";
 };
 
 type DeviceDetailsUpdateInput = {
@@ -477,6 +478,7 @@ export class DeviceRepository {
             content_type: assignment.contentType,
             content_url: assignment.contentUrl,
             content_name: assignment.contentName,
+            fit_mode: assignment.fitMode,
             created_at: now,
             updated_at: now,
           })),

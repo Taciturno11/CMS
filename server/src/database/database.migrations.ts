@@ -332,11 +332,19 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.string("content_type").notNullable();
       table.string("content_url").notNullable();
       table.string("content_name").notNullable().defaultTo("");
+      table.string("fit_mode").notNullable().defaultTo("contain");
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
       table.unique(["device_id", "target_key"]);
       table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
     });
+  } else {
+    const hasFitMode = await db.schema.hasColumn("device_content_assignments", "fit_mode");
+    if (!hasFitMode) {
+      await db.schema.alterTable("device_content_assignments", (table) => {
+        table.string("fit_mode").notNullable().defaultTo("contain");
+      });
+    }
   }
 
   const hasDeviceTvConfigs = await db.schema.hasTable("device_tv_configs");

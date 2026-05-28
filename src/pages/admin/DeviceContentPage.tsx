@@ -59,6 +59,12 @@ type ScreenDragState = {
   deltaX: number;
   deltaY: number;
 };
+type MediaDimensions = {
+  width: number;
+  height: number;
+};
+type MediaOrientation = "landscape" | "portrait" | "square" | "unknown";
+type ContentFitMode = "contain" | "cover" | "center";
 
 const BOARD_CELL_WIDTH = 1920;
 const BOARD_CELL_HEIGHT = 1080;
@@ -70,6 +76,11 @@ const WORKSPACE_VISIBLE_MIN_HEIGHT = 620;
 const WORKSPACE_HEADER_OFFSET = 86;
 const WORKSPACE_EDGE_PADDING = 16;
 const GAP_BETWEEN_SCREENS = 8;
+const CONTENT_FIT_OPTIONS: Array<{ value: ContentFitMode; label: string; description: string }> = [
+  { value: "contain", label: "Ajustar", description: "Muestra todo el contenido sin recortar." },
+  { value: "cover", label: "Rellenar", description: "Llena la pantalla y puede recortar bordes." },
+  { value: "center", label: "Centrar", description: "Centra la pieza y solo reduce si no entra." },
+];
 const MOVE_DIRECTIONS: Array<{ value: MoveDirection; label: string; icon: string }> = [
   { value: "left", label: "Izquierda", icon: "keyboard_arrow_left" },
   { value: "right", label: "Derecha", icon: "keyboard_arrow_right" },
@@ -339,6 +350,37 @@ function getToastTone(message: string) {
   return /^(No se pudo|Reubica|Coloca|Selecciona|No hay)/.test(message) ? "error" : "success";
 }
 
+function getOrientationFromDimensions(dimensions: MediaDimensions | undefined): MediaOrientation {
+  if (!dimensions) return "unknown";
+  if (dimensions.width === dimensions.height) return "square";
+  return dimensions.width > dimensions.height ? "landscape" : "portrait";
+}
+
+function getScreenVisualOrientation(rotation: number): MediaOrientation {
+  return rotation === 90 || rotation === 270 ? "portrait" : "landscape";
+}
+
+function getOrientationLabel(orientation: MediaOrientation) {
+  if (orientation === "portrait") return "vertical";
+  if (orientation === "landscape") return "horizontal";
+  if (orientation === "square") return "cuadrado";
+  return "sin detectar";
+}
+
+function getDefaultFitModeForMedia(item: MediaItem | undefined): ContentFitMode {
+  return item?.type === "video" ? "cover" : "contain";
+}
+
+function getDefaultFitModeForContentType(contentType: "image" | "video"): ContentFitMode {
+  return contentType === "video" ? "cover" : "contain";
+}
+
+function getObjectFitClass(fitMode: ContentFitMode) {
+  if (fitMode === "cover") return "object-cover";
+  if (fitMode === "center") return "object-scale-down";
+  return "object-contain";
+}
+
 function getBlockedStateCopy(device: DeviceDetail) {
   const detectedScreens = getDetectedScreens(device);
 
@@ -394,6 +436,7 @@ export default function DeviceContentPage() {
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [selectedTargetKey, setSelectedTargetKey] = useState("");
   const [draftContentByTarget, setDraftContentByTarget] = useState<Record<string, string>>({});
+  const [draftFitModeByTarget, setDraftFitModeByTarget] = useState<Record<string, ContentFitMode>>({});
   const [draftScreenLayout, setDraftScreenLayout] = useState<DraftScreenLayout>({});
   const [isEditingDistribution, setIsEditingDistribution] = useState(false);
   const [hasPendingLayoutSave, setHasPendingLayoutSave] = useState(false);
@@ -411,6 +454,7 @@ export default function DeviceContentPage() {
     return () => observer.disconnect();
   }, []);
   const [favoriteMediaUrls, setFavoriteMediaUrls] = useState<string[]>([]);
+  const [mediaDimensionsByUrl, setMediaDimensionsByUrl] = useState<Record<string, MediaDimensions>>({});
   const [tvForm, setTvForm] = useState<TvFormState>(defaultTvForm);
   const [statusMessage, setStatusMessage] = useState("");
   const [isStatusLeaving, setIsStatusLeaving] = useState(false);
@@ -447,6 +491,35 @@ export default function DeviceContentPage() {
   useEffect(() => {
     void refresh();
   }, [decodedDeviceId]);
+
+  useEffect(() => {
+    const imageItems = mediaItems.filter((item) => item.type === "image" && !mediaDimensionsByUrl[item.url]);
+    if (!imageItems.length) return;
+
+    let isMounted = true;
+
+    imageItems.forEach((item) => {
+      const image = new Image();
+      image.onload = () => {
+        if (!isMounted || !image.naturalWidth || !image.naturalHeight) return;
+        setMediaDimensionsByUrl((current) => {
+          if (current[item.url]) return current;
+          return {
+            ...current,
+            [item.url]: {
+              width: image.naturalWidth,
+              height: image.naturalHeight,
+            },
+          };
+        });
+      };
+      image.src = item.url;
+    });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [mediaItems, mediaDimensionsByUrl]);
 
   useEffect(() => {
     if (!statusMessage) return;
@@ -508,6 +581,7 @@ export default function DeviceContentPage() {
   useEffect(() => {
     if (!device) {
       setDraftContentByTarget({});
+      setDraftFitModeByTarget({});
       setDraftScreenLayout({});
       return;
     }
@@ -515,6 +589,12 @@ export default function DeviceContentPage() {
     setDraftContentByTarget(
       device.content_assignments.reduce<Record<string, string>>((result, assignment) => {
         result[assignment.target_key] = assignment.content_url;
+        return result;
+      }, {}),
+    );
+    setDraftFitModeByTarget(
+      device.content_assignments.reduce<Record<string, ContentFitMode>>((result, assignment) => {
+        result[assignment.target_key] = assignment.fit_mode || getDefaultFitModeForContentType(assignment.content_type);
         return result;
       }, {}),
     );
@@ -595,12 +675,44 @@ export default function DeviceContentPage() {
     return mediaItems.find((item) => item.url === url);
   }
 
+  function getContentFitMode(targetKey: string) {
+    return draftFitModeByTarget[targetKey] || getDefaultFitModeForMedia(getContentItem(targetKey));
+  }
+
+  function getMediaOrientation(item: MediaItem | undefined): MediaOrientation {
+    if (!item) return "unknown";
+    if (item.type === "video") return "unknown";
+    return getOrientationFromDimensions(mediaDimensionsByUrl[item.url]);
+  }
+
   function handleContentChange(targetKey: string, mediaUrl: string) {
+    const media = mediaItems.find((item) => item.url === mediaUrl);
+
     setDraftContentByTarget((current) => ({
       ...current,
       [targetKey]: mediaUrl,
     }));
+    setDraftFitModeByTarget((current) => {
+      if (!mediaUrl) {
+        const next = { ...current };
+        delete next[targetKey];
+        return next;
+      }
+
+      return {
+        ...current,
+        [targetKey]: current[targetKey] || getDefaultFitModeForMedia(media),
+      };
+    });
     setStatusMessage("Cambio pendiente. Presiona Transmitir para enviarlo.");
+  }
+
+  function handleFitModeChange(targetKey: string, fitMode: ContentFitMode) {
+    setDraftFitModeByTarget((current) => ({
+      ...current,
+      [targetKey]: fitMode,
+    }));
+    setStatusMessage("Modo de ajuste pendiente. Presiona Transmitir para enviarlo.");
   }
 
   async function handleTransmitContent() {
@@ -628,13 +740,14 @@ export default function DeviceContentPage() {
       .map(([targetKey, mediaUrl]) => {
         const media = mediaItems.find((item) => item.url === mediaUrl);
         return media
-          ? {
-              target_key: targetKey,
-              content_type: media.type,
-              content_url: media.url,
-              content_name: media.name,
-            }
-          : null;
+            ? {
+                target_key: targetKey,
+                content_type: media.type,
+                content_url: media.url,
+                content_name: media.name,
+                fit_mode: draftFitModeByTarget[targetKey] || getDefaultFitModeForMedia(media),
+              }
+            : null;
       })
       .filter((assignment): assignment is NonNullable<typeof assignment> => Boolean(assignment));
 
@@ -833,17 +946,29 @@ export default function DeviceContentPage() {
   const selectedTarget = contentTargets.find((target) => target.key === selectedTargetKey);
   const selectedScreen = layoutScreens.find((screen) => screen.output_name === selectedTargetKey) ?? null;
   const selectedContentItem = selectedTargetKey ? getContentItem(selectedTargetKey) : undefined;
+  const selectedContentFitMode = selectedTargetKey ? getContentFitMode(selectedTargetKey) : "contain";
+  const selectedScreenRotation = ((selectedScreen?.rotation || 0) % 360 + 360) % 360;
+  const selectedScreenOrientation = getScreenVisualOrientation(selectedScreenRotation);
+  const selectedContentOrientation = getMediaOrientation(selectedContentItem);
+  const hasSelectedOrientationMismatch = Boolean(
+    selectedScreen &&
+      selectedContentItem?.type === "image" &&
+      selectedContentOrientation !== "unknown" &&
+      selectedContentOrientation !== "square" &&
+      selectedContentOrientation !== selectedScreenOrientation,
+  );
   const latestHardwareReport = device
     ? [...device.screens.map((screen) => screen.last_reported_at), ...device.capture_devices.map((captureDevice) => captureDevice.last_reported_at)]
         .filter((value): value is string => Boolean(value))
         .sort((first, second) => new Date(second).getTime() - new Date(first).getTime())[0] ?? null
     : null;
   const hasDraftChanges = device
-    ? contentTargets.some((target) => {
-        const savedValue = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.content_url || "";
-        return (draftContentByTarget[target.key] || "") !== savedValue;
-      })
-    : false;
+      ? contentTargets.some((target) => {
+          const savedValue = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.content_url || "";
+          const savedFitMode = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.fit_mode || getDefaultFitModeForMedia(getContentItem(target.key));
+          return (draftContentByTarget[target.key] || "") !== savedValue || getContentFitMode(target.key) !== savedFitMode;
+        })
+      : false;
   if (isLoading) {
     return <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">Cargando pizarra...</p>;
   }
@@ -1109,15 +1234,27 @@ export default function DeviceContentPage() {
                           const dragState = screenDragState?.outputName === screen.output_name ? screenDragState : null;
                           const isDragging = Boolean(dragState);
                           const placeholderIcon = content?.type === "video" ? "videocam" : "image";
+                          const rotation = ((screen.rotation || 0) % 360 + 360) % 360;
+                          const fitMode = getContentFitMode(screen.output_name);
+                          const isQuarterTurn = rotation === 90 || rotation === 270;
+                          const usesRotatedImageCanvas = content?.type === "image" && isQuarterTurn;
+                          const contentLayerStyle = usesRotatedImageCanvas
+                            ? {
+                                width: freeLayoutMetrics.previewHeight,
+                                height: freeLayoutMetrics.previewWidth,
+                                left: Math.round((freeLayoutMetrics.previewWidth - freeLayoutMetrics.previewHeight) / 2),
+                                top: Math.round((freeLayoutMetrics.previewHeight - freeLayoutMetrics.previewWidth) / 2),
+                                transform: `rotate(${-rotation}deg)`,
+                                transformOrigin: "center center",
+                              }
+                            : {
+                                inset: 0,
+                              };
 
                           return (
                             <div
                               key={screen.id}
-                              className={`group absolute block overflow-hidden rounded-lg bg-slate-900 text-left shadow-[0_18px_38px_rgba(15,23,42,0.20)] ${
-                                isSelected
-                                  ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100"
-                                  : "ring-1 ring-slate-900/10 hover:ring-2 hover:ring-blue-300"
-                              } ${isEditingDistribution ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isDragging ? "scale-[0.98] opacity-80" : ""} transition`}
+                              className={`group absolute grid place-items-center text-left ${isEditingDistribution ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isDragging ? "scale-[0.98] opacity-80" : ""} transition`}
                               role="button"
                               tabIndex={0}
                               style={{
@@ -1126,7 +1263,7 @@ export default function DeviceContentPage() {
                                 width: freeLayoutMetrics.previewWidth,
                                 height: freeLayoutMetrics.previewHeight,
                                 touchAction: "none",
-                                transform: `${dragState ? `translate(${dragState.deltaX}px, ${dragState.deltaY}px) scale(1.03) ` : ""}rotate(${screen.rotation || 0}deg)`,
+                                transform: dragState ? `translate(${dragState.deltaX}px, ${dragState.deltaY}px) scale(1.03)` : undefined,
                                 transformOrigin: "center center",
                                 zIndex: isDragging ? 20 : isSelected ? 10 : 1,
                               }}
@@ -1141,35 +1278,38 @@ export default function DeviceContentPage() {
                               }}
                             >
                               <div
-                                className="h-full w-full"
+                                className={`relative overflow-hidden rounded-lg bg-slate-900 shadow-[0_18px_38px_rgba(15,23,42,0.20)] ${
+                                  isSelected
+                                    ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100"
+                                    : "ring-1 ring-slate-900/10 group-hover:ring-2 group-hover:ring-blue-300"
+                                }`}
                                 style={{
-                                  transform: `rotate(${screen.rotation || 0}deg)`,
+                                  width: freeLayoutMetrics.previewWidth,
+                                  height: freeLayoutMetrics.previewHeight,
+                                  transform: `rotate(${rotation}deg)`,
                                   transformOrigin: "center center",
-                                  width: screen.rotation === 90 || screen.rotation === 270 ? freeLayoutMetrics.previewHeight : freeLayoutMetrics.previewWidth,
-                                  height: screen.rotation === 90 || screen.rotation === 270 ? freeLayoutMetrics.previewWidth : freeLayoutMetrics.previewHeight,
-                                  position: "absolute",
-                                  left: screen.rotation === 90 || screen.rotation === 270 ? Math.round((freeLayoutMetrics.previewWidth - freeLayoutMetrics.previewHeight) / 2) : 0,
-                                  top: screen.rotation === 90 || screen.rotation === 270 ? Math.round((freeLayoutMetrics.previewHeight - freeLayoutMetrics.previewWidth) / 2) : 0,
                                 }}
                               >
-                                {content?.type === "image" ? <img className="h-full w-full object-cover opacity-95" src={content.url} alt="" draggable={false} /> : null}
-                                {content?.type === "video" ? <video className="h-full w-full object-cover opacity-95" src={content.url} muted loop autoPlay playsInline /> : null}
-                                {!content ? (
-                                  <div className="absolute inset-0 grid place-items-center text-white/35">
-                                    <MaterialIcon className="text-5xl">{placeholderIcon}</MaterialIcon>
-                                  </div>
-                                ) : null}
-                              </div>
-                              <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm ${isSelected ? "bg-blue-600/90" : "bg-black/60"}`}>
-                                <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
-                                {screen.output_name}
-                              </span>
-                              {isEditingDistribution ? (
-                                <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 px-2 py-1 text-[10px] font-bold text-white/80 opacity-0 transition group-hover:opacity-100">
-                                  Arrastra
+                                <div className="absolute" style={contentLayerStyle}>
+                                  {content?.type === "image" ? <img className={`h-full w-full ${getObjectFitClass(fitMode)} opacity-95`} src={content.url} alt="" draggable={false} /> : null}
+                                  {content?.type === "video" ? <video className={`h-full w-full ${getObjectFitClass(fitMode)} opacity-95`} src={content.url} muted loop autoPlay playsInline /> : null}
+                                  {!content ? (
+                                    <div className="absolute inset-0 grid place-items-center text-white/35">
+                                      <MaterialIcon className="text-5xl">{placeholderIcon}</MaterialIcon>
+                                    </div>
+                                  ) : null}
+                                </div>
+                                <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm ${isSelected ? "bg-blue-600/90" : "bg-black/60"}`}>
+                                  <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
+                                  {screen.output_name}
                                 </span>
-                              ) : null}
-                              <span className="pointer-events-none absolute inset-0 rounded-lg border border-white/0 transition group-hover:border-white/20" />
+                                {isEditingDistribution ? (
+                                  <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 px-2 py-1 text-[10px] font-bold text-white/80 opacity-0 transition group-hover:opacity-100">
+                                    Arrastra
+                                  </span>
+                                ) : null}
+                                <span className="pointer-events-none absolute inset-0 rounded-lg border border-white/0 transition group-hover:border-white/20" />
+                              </div>
                             </div>
                           );
                         })}
@@ -1210,8 +1350,29 @@ export default function DeviceContentPage() {
                     <div className="border-t border-slate-200 pt-2">
                       <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Contenido</p>
                       <p className="mt-0.5 truncate text-xs font-bold text-blue-700">{selectedContentItem?.name || "Sin contenido"}</p>
+                      {selectedContentItem?.type === "image" ? (
+                        <p className={`mt-1 text-[11px] font-semibold ${hasSelectedOrientationMismatch ? "text-amber-700" : "text-slate-500"}`}>
+                          Imagen {getOrientationLabel(selectedContentOrientation)} en pantalla {getOrientationLabel(selectedScreenOrientation)}
+                        </p>
+                      ) : null}
                     </div>
                   </div>
+
+                  {selectedContentItem ? (
+                    <div className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3">
+                      <label className="grid gap-1.5">
+                        <span className="text-xs font-bold text-slate-700">Ajuste de contenido</span>
+                        <Select
+                          value={selectedContentFitMode}
+                          options={CONTENT_FIT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+                          onChange={(value) => handleFitModeChange(selectedScreen.output_name, value as ContentFitMode)}
+                        />
+                      </label>
+                      <p className="text-[11px] font-medium leading-4 text-slate-500">
+                        {CONTENT_FIT_OPTIONS.find((option) => option.value === selectedContentFitMode)?.description}
+                      </p>
+                    </div>
+                  ) : null}
 
                   <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
                     <label className="grid gap-1.5">

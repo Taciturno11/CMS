@@ -87,7 +87,7 @@ export default function LocationsPage() {
   }, []);
 
   useEffect(() => {
-    if (!feedback) return;
+    if (!feedback && !error) return;
     setIsFeedbackLeaving(false);
 
     const timeoutId = window.setTimeout(() => {
@@ -95,18 +95,19 @@ export default function LocationsPage() {
     }, 2800);
 
     return () => window.clearTimeout(timeoutId);
-  }, [feedback]);
+  }, [feedback, error]);
 
   useEffect(() => {
-    if (!feedback || !isFeedbackLeaving) return;
+    if ((!feedback && !error) || !isFeedbackLeaving) return;
 
     const timeoutId = window.setTimeout(() => {
       setFeedback("");
+      setError("");
       setIsFeedbackLeaving(false);
     }, 240);
 
     return () => window.clearTimeout(timeoutId);
-  }, [feedback, isFeedbackLeaving]);
+  }, [feedback, error, isFeedbackLeaving]);
 
   function openCreateForm() {
     setForm(emptyForm);
@@ -188,7 +189,16 @@ export default function LocationsPage() {
           }}
         />
       ) : null}
-      {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
+      {!feedback && error ? (
+        <Toast
+          message={error}
+          tone="error"
+          isLeaving={isFeedbackLeaving}
+          onClose={() => {
+            setIsFeedbackLeaving(true);
+          }}
+        />
+      ) : null}
 
       {isFormOpen ? (
         <Modal

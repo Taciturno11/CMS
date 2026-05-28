@@ -48,6 +48,7 @@ type ContentAssignmentPayload = {
     content_type: "image" | "video";
     content_url: string;
     content_name: string;
+    fit_mode: "contain" | "cover" | "center";
   }>;
 };
 
@@ -121,6 +122,7 @@ export class DeviceService {
         return {
           type: assignment.content_type,
           source: assignment.content_name || this.getSourceFromUrl(assignment.content_url),
+          fit: assignment.fit_mode || this.getDefaultContentFitMode(assignment.content_type),
         };
       };
 
@@ -492,6 +494,7 @@ export class DeviceService {
         contentType: assignment.content_type,
         contentUrl: assignment.content_url,
         contentName: assignment.content_name,
+        fitMode: assignment.fit_mode,
       })),
     );
 
@@ -820,6 +823,7 @@ export class DeviceService {
       content_type?: unknown;
       content_url?: unknown;
       content_name?: unknown;
+      fit_mode?: unknown;
     };
 
     if (typeof item.target_key !== "string" || !item.target_key.trim()) {
@@ -839,7 +843,24 @@ export class DeviceService {
       content_type: item.content_type,
       content_url: item.content_url.trim(),
       content_name: typeof item.content_name === "string" ? item.content_name.trim() : "",
+      fit_mode: this.parseContentFitMode(item.fit_mode, item.content_type),
     };
+  }
+
+  private parseContentFitMode(value: unknown, contentType: "image" | "video") {
+    if (value === undefined || value === null || value === "") {
+      return this.getDefaultContentFitMode(contentType);
+    }
+
+    if (value === "contain" || value === "cover" || value === "center") {
+      return value;
+    }
+
+    throw this.badRequest("fit_mode debe ser contain, cover o center.");
+  }
+
+  private getDefaultContentFitMode(contentType: "image" | "video") {
+    return contentType === "image" ? "contain" : "cover";
   }
 
   private parseTvConfigPayload(payload: unknown): TvConfigPayload {

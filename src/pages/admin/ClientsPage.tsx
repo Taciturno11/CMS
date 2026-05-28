@@ -7,6 +7,7 @@ import Modal from "../../components/ui/Modal";
 import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
+import Toast from "../../components/ui/Toast";
 import { createClient, listClients, updateClient, type Client, type ClientStatus } from "../../features/clients/clientApi";
 import { usePagination } from "../../hooks/usePagination";
 
@@ -41,6 +42,7 @@ export default function ClientsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState("");
+  const [isFeedbackLeaving, setIsFeedbackLeaving] = useState(false);
 
   const totals = useMemo(() => {
     const active = clients.filter((client) => client.status === "active").length;
@@ -72,6 +74,29 @@ export default function ClientsPage() {
   useEffect(() => {
     void refreshClients();
   }, []);
+
+  useEffect(() => {
+    if (!feedback && !error) return;
+    setIsFeedbackLeaving(false);
+
+    const timeoutId = window.setTimeout(() => {
+      setIsFeedbackLeaving(true);
+    }, 2800);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [feedback, error]);
+
+  useEffect(() => {
+    if ((!feedback && !error) || !isFeedbackLeaving) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setFeedback("");
+      setError("");
+      setIsFeedbackLeaving(false);
+    }, 240);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [feedback, error, isFeedbackLeaving]);
 
   function openCreateForm() {
     setForm(emptyForm);
@@ -136,8 +161,16 @@ export default function ClientsPage() {
         <StatsCard label="Inactivos" value={totals.inactive} supporting="Cuentas pausadas" icon="pause_circle" tone="amber" />
       </div>
 
-      {feedback ? <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-700">{feedback}</div> : null}
-      {error ? <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div> : null}
+      {feedback || error ? (
+        <Toast
+          message={feedback || error}
+          tone={error ? "error" : "success"}
+          isLeaving={isFeedbackLeaving}
+          onClose={() => {
+            setIsFeedbackLeaving(true);
+          }}
+        />
+      ) : null}
 
       {isFormOpen ? (
         <Modal
