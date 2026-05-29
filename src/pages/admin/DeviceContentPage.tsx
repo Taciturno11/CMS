@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+﻿import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
@@ -139,9 +139,13 @@ export default function DeviceContentPage() {
   async function refresh() {
     if (!decodedDeviceId) return;
     setIsLoading(true);
-    const [nextDevice, nextMedia] = await Promise.all([getDevice(decodedDeviceId), listMedia()]);
+    try {
+      const [nextDevice, nextMedia] = await Promise.all([getDevice(decodedDeviceId), listMedia()]);
       setDevice(nextDevice);
       setMediaItems(nextMedia);
+    } catch {
+      // no-op
+    }
     setIsLoading(false);
   }
 
@@ -376,7 +380,7 @@ export default function DeviceContentPage() {
     if (!device || isTransmitting) return;
 
     if (device.state !== "ready") {
-      setStatusMessage("El agente todavÃ­a no estÃ¡ listo para transmitir.");
+      setStatusMessage("El agente todav├¡a no est├í listo para transmitir.");
       return;
     }
 
@@ -387,7 +391,7 @@ export default function DeviceContentPage() {
     }
 
     if (hasPendingLayoutSave) {
-      setStatusMessage("Confirma la distribuciÃ³n antes de transmitir.");
+      setStatusMessage("Confirma la distribuci├│n antes de transmitir.");
       return;
     }
 
@@ -418,7 +422,7 @@ export default function DeviceContentPage() {
     );
 
     if (!allTargetsHaveContent) {
-      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitirÃ¡ el contenido disponible.");
+      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitir├í el contenido disponible.");
     }
 
     setIsTransmitting(true);
@@ -432,7 +436,7 @@ export default function DeviceContentPage() {
 
     setDevice(await getDevice(device.device_id));
     setIsTransmitting(false);
-    setStatusMessage("ConfiguraciÃ³n transmitida. El agente la recibirÃ¡ al consultar su configuraciÃ³n.");
+    setStatusMessage("Configuraci├│n transmitida. El agente la recibir├í al consultar su configuraci├│n.");
   }
 
   function handleClearContent(targetKey: string) {
@@ -1218,7 +1222,7 @@ export default function DeviceContentPage() {
           </Card>
         ) : null}
 
-        <Card className="p-4 shadow-sm">
+        <Card className="min-w-0 p-4 shadow-sm">
           <div className="mb-3">
             <h3 className="font-semibold text-slate-950">Galeria multimedia</h3>
           </div>
