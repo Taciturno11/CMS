@@ -43,7 +43,8 @@ import {
 } from "../../features/devices/deviceContentLayout";
 import DeviceBlockedState from "../../features/devices/components/DeviceBlockedState";
 import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceHardwareStatusPanel";
-import { getDevice, updateDeviceContent, updateDeviceScreen, updateDeviceScreensLayout, updateDeviceTvConfig } from "../../features/devices/deviceApi";
+import { getDevice, updateDeviceContent, updateDeviceScreen, updateDeviceScreensLayout, updateDeviceScreensOrder, updateDeviceTvConfig } from "../../features/devices/deviceApi";
+import { getBusinessModelLabel, getModeLabel } from "../../features/devices/agentUi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
 import type { MediaItem } from "../../features/media/types";
@@ -119,6 +120,8 @@ export default function DeviceContentPage() {
   const [screenDragState, setScreenDragState] = useState<ScreenDragState | null>(null);
   const [galleryTab, setGalleryTab] = useState<"favorites" | "images" | "videos">("images");
   const [isTransmitting, setIsTransmitting] = useState(false);
+  const [draftWallOrder, setDraftWallOrder] = useState<string[]>([]);
+  const [selectedSwapIndex, setSelectedSwapIndex] = useState<number | null>(null);
 
   const decodedDeviceId = decodeURIComponent(deviceId);
   const returnToScreens = searchParams.get("from") === "screens";
@@ -244,6 +247,8 @@ export default function DeviceContentPage() {
       setDraftContentByTarget({});
       setDraftFitModeByTarget({});
       setDraftScreenLayout({});
+      setDraftWallOrder([]);
+      setSelectedSwapIndex(null);
       return;
     }
 
@@ -262,6 +267,11 @@ export default function DeviceContentPage() {
     const nextScreenLayout = normalizeScreenLayout(getDetectedScreens(device));
     setDraftScreenLayout(nextScreenLayout);
     setHasPendingLayoutSave(false);
+    const sortedOutputs = [...getDetectedScreens(device)]
+      .sort((a, b) => a.y - b.y || a.x - b.x || compareOutputName(a.output_name, b.output_name))
+      .map((s) => s.output_name);
+    setDraftWallOrder(sortedOutputs);
+    setSelectedSwapIndex(null);
   }, [device?.device_id, device?.content_assignments, device?.screens]);
 
   const layoutScreens = useMemo(() => {
@@ -327,6 +337,32 @@ export default function DeviceContentPage() {
     return { positions, groupWidth, groupHeight, width: "100%", height, previewWidth, previewHeight };
   }, [layoutScreens, workspaceWidth]);
   const hasUnconfirmedScreens = detectedScreens.some((screen) => !screen.is_confirmed);
+  const virtualWallScreens = useMemo(() => {
+    if (device?.mode !== "videowall" || !draftWallOrder.length) return detectedScreens;
+
+    const screenMap = new Map(detectedScreens.map((s) => [s.output_name, s]));
+    const result: DeviceScreen[] = [];
+    let x = 0;
+
+    for (const outputName of draftWallOrder) {
+      const screen = screenMap.get(outputName);
+      if (screen) {
+        result.push({ ...screen, x, y: 0 });
+        x += screen.width;
+      }
+    }
+
+    return result;
+  }, [device, detectedScreens, draftWallOrder]);
+  const hasWallOrderChanged = useMemo(() => {
+    if (device?.mode !== "videowall" || !draftWallOrder.length) return false;
+
+    const naturalOrder = [...detectedScreens]
+      .sort((a, b) => a.y - b.y || a.x - b.x || compareOutputName(a.output_name, b.output_name))
+      .map((s) => s.output_name)
+      .join(",");
+    return detectedScreens.length > 0 && draftWallOrder.join(",") !== naturalOrder;
+  }, [device, detectedScreens, draftWallOrder]);
   function getContentValue(targetKey: string) {
     return draftContentByTarget[targetKey] || "";
   }
@@ -434,6 +470,15 @@ export default function DeviceContentPage() {
       return;
     }
 
+    if (hasWallOrderChanged) {
+      const orderSaved = await updateDeviceScreensOrder(device.device_id, draftWallOrder);
+      if (!orderSaved) {
+        setStatusMessage("No se pudo guardar el orden del videowall.");
+        setIsTransmitting(false);
+        return;
+      }
+    }
+
     setDevice(await getDevice(device.device_id));
     setIsTransmitting(false);
     setStatusMessage("Configuración transmitida. El agente la recibirá al consultar su configuración.");
@@ -441,6 +486,21 @@ export default function DeviceContentPage() {
 
   function handleClearContent(targetKey: string) {
     handleContentChange(targetKey, "");
+  }
+
+  function handleWallScreenClick(index: number) {
+    if (selectedSwapIndex === null) {
+      setSelectedSwapIndex(index);
+    } else if (selectedSwapIndex === index) {
+      setSelectedSwapIndex(null);
+    } else {
+      setDraftWallOrder((prev) => {
+        const next = [...prev];
+        [next[selectedSwapIndex], next[index]] = [next[index], next[selectedSwapIndex]];
+        return next;
+      });
+      setSelectedSwapIndex(null);
+    }
   }
 
   async function handleRotationChange(screenId: string, rotationValue: string) {
@@ -989,6 +1049,133 @@ export default function DeviceContentPage() {
               )}
             </Card>
           </div>
+        ) : device.mode === "videowall" ? (
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
+            <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white/80 px-3 py-2">
+                <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
+                <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
+                <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
+                {hasWallOrderChanged ? (
+                  <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">Orden pendiente</span>
+                ) : null}
+              </div>
+              <div className="p-2.5">
+                <div className="rounded-lg bg-slate-100 p-2.5">
+                  <div
+                    className="relative mx-auto w-full"
+                    style={{
+                      aspectRatio: `${bounds.width} / ${bounds.height}`,
+                      maxHeight: "68vh",
+                    }}
+                  >
+                    {virtualWallScreens.length > 0 ? (
+                      <div
+                        className="relative mx-auto w-full"
+                        style={{
+                          aspectRatio: `${bounds.width} / ${bounds.height}`,
+                          maxHeight: "68vh",
+                        }}
+                      >
+                        <div className="absolute inset-0 overflow-hidden rounded-lg bg-slate-900 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
+                          {(() => {
+                            const videowallItem = getContentItem("videowall");
+                            return videowallItem?.type === "image" ? (
+                              <img
+                                className={`h-full w-full ${getObjectFitClass(getContentFitMode("videowall"))}`}
+                                src={videowallItem.url}
+                                alt=""
+                                draggable={false}
+                              />
+                            ) : videowallItem?.type === "video" ? (
+                              <video
+                                className={`h-full w-full ${getObjectFitClass(getContentFitMode("videowall"))}`}
+                                src={videowallItem.url}
+                                muted
+                                loop
+                                autoPlay
+                                playsInline
+                              />
+                            ) : (
+                              <div className="grid h-full place-items-center text-center text-white/35">
+                                <div>
+                                  <MaterialIcon className="text-5xl">connected_tv</MaterialIcon>
+                                  <p className="mt-2 text-sm font-semibold">Sin contenido asignado</p>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                        {virtualWallScreens.map((screen, index) => {
+                          const left = ((screen.x - bounds.minX) / bounds.width) * 100;
+                          const top = ((screen.y - bounds.minY) / bounds.height) * 100;
+                          const width = (screen.width / bounds.width) * 100;
+                          const height = (screen.height / bounds.height) * 100;
+                          const isSelected = selectedSwapIndex === index;
+
+                          return (
+                            <div
+                              key={screen.id}
+                              className="absolute"
+                              style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
+                            >
+                              <div
+                                className={`relative h-full w-full cursor-pointer transition ${isSelected ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100" : ""}`}
+                                onClick={() => handleWallScreenClick(index)}
+                              >
+                                <span className="pointer-events-none absolute inset-0 border border-slate-700/50 transition group-hover:border-white/30" />
+                                <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
+                                  {screen.output_name}
+                                </span>
+                                <span className="absolute bottom-1.5 right-1.5 grid h-5 w-5 place-items-center rounded-full bg-blue-600 text-[9px] font-extrabold text-white shadow-lg">
+                                  {index + 1}
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <Card className="h-fit p-3">
+              <div className="grid gap-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Videowall</p>
+                  <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion del muro</h3>
+                </div>
+                <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Grid</p>
+                    <p className="mt-0.5 font-mono text-xs font-bold text-slate-950">{bounds.width} x {bounds.height}</p>
+                    <p className="text-[11px] text-slate-500">
+                      Filas: {bounds.height > 0 ? Math.round(bounds.height / (detectedScreens[0]?.height || 1080)) : 1}, Columnas:{" "}
+                      {bounds.width > 0 ? Math.round(bounds.width / (detectedScreens[0]?.width || 1920)) : 1}
+                    </p>
+                  </div>
+                  <div className="border-t border-slate-200 pt-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Orden</p>
+                    <p className="mt-0.5 text-[11px] text-slate-600">Click 2 pantallas para intercambiarlas</p>
+                  </div>
+                </div>
+                <div className="border-t border-slate-200 pt-1">
+                  <label className="grid gap-1.5">
+                    <span className="text-xs font-bold text-slate-700">Ajuste de contenido</span>
+                    <Select
+                      value={getContentFitMode("videowall")}
+                      options={CONTENT_FIT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
+                      onChange={(value) => handleFitModeChange("videowall", value as ContentFitMode)}
+                    />
+                  </label>
+                  <p className="mt-1 text-[11px] font-medium leading-4 text-slate-500">
+                    {CONTENT_FIT_OPTIONS.find((o) => o.value === getContentFitMode("videowall"))?.description}
+                  </p>
+                </div>
+              </div>
+            </Card>
+          </div>
         ) : (
           <Card className="p-0 shadow-sm">
             <div className="p-2.5">
@@ -1014,7 +1201,7 @@ export default function DeviceContentPage() {
                     const top = ((screen.y - bounds.minY) / bounds.height) * 100;
                     const width = (screen.width / bounds.width) * 100;
                     const height = (screen.height / bounds.height) * 100;
-                    const content = device.mode === "videowall" ? getContentItem("videowall") : getContentItem(screen.output_name);
+                    const content = getContentItem(screen.output_name);
 
                     return (
                       <div
