@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
@@ -380,7 +380,7 @@ export default function DeviceContentPage() {
     if (!device || isTransmitting) return;
 
     if (device.state !== "ready") {
-      setStatusMessage("El agente todav├¡a no est├í listo para transmitir.");
+      setStatusMessage("El agente todavía no está listo para transmitir.");
       return;
     }
 
@@ -391,7 +391,7 @@ export default function DeviceContentPage() {
     }
 
     if (hasPendingLayoutSave) {
-      setStatusMessage("Confirma la distribuci├│n antes de transmitir.");
+      setStatusMessage("Confirma la distribución antes de transmitir.");
       return;
     }
 
@@ -422,7 +422,7 @@ export default function DeviceContentPage() {
     );
 
     if (!allTargetsHaveContent) {
-      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitir├í el contenido disponible.");
+      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitirá el contenido disponible.");
     }
 
     setIsTransmitting(true);
@@ -436,7 +436,7 @@ export default function DeviceContentPage() {
 
     setDevice(await getDevice(device.device_id));
     setIsTransmitting(false);
-    setStatusMessage("Configuraci├│n transmitida. El agente la recibir├í al consultar su configuraci├│n.");
+    setStatusMessage("Configuración transmitida. El agente la recibirá al consultar su configuración.");
   }
 
   function handleClearContent(targetKey: string) {
