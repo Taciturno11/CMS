@@ -1,416 +1,23 @@
 ﻿import { useEffect, useMemo, useState } from "react";
-import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, Trash2, Tv, Unlink2 } from "lucide-react";
-import { memo, useRef } from "react";
-import type { LucideIcon } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
+import { useRef } from "react";
+import { MaterialIcon, StatsCard } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
-import Card from "../../components/ui/Card";
 import Input from "../../components/ui/Input";
 import Pagination from "../../components/ui/Pagination";
 import Select from "../../components/ui/Select";
 import { listClients, type Client } from "../../features/clients/clientApi";
+import { AGENTS_REFRESH_INTERVAL_MS, deviceListSignature, deviceSignature, hardwareStatsSignature, isOnline, screenCountSignature, type AgentFilter, type AgentHardwareStats } from "../../features/devices/agentUi";
+import AgentCard from "../../features/devices/components/AgentCard";
+import AgentDeleteConfirmModal from "../../features/devices/components/AgentDeleteConfirmModal";
+import AgentEditModal from "../../features/devices/components/AgentEditModal";
+import AgentLinkModal from "../../features/devices/components/AgentLinkModal";
+import AgentUnlinkConfirmModal from "../../features/devices/components/AgentUnlinkConfirmModal";
 import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, unlinkDevice, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
-import type { Device, DeviceState } from "../../features/devices/types";
+import type { Device } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 import { listDetectedScreens } from "../../features/screens/screenApi";
 import { usePagination } from "../../hooks/usePagination";
-
-type AgentFilter = "all" | DeviceState | "online" | "offline";
-const AGENTS_REFRESH_INTERVAL_MS = 5000;
-
-type AgentHardwareStats = {
-  detectedScreens: number;
-  missingScreens: number;
-  screenResolutions: string[];
-  detectedCaptures: number;
-  missingCaptures: number;
-  hasCaptureReport: boolean;
-  configuredCaptureMissing: boolean;
-};
-
-const stateTones: Record<DeviceState, "neutral" | "sky" | "success" | "warning" | "dark"> = {
-  provisioning: "warning",
-  identify_screens: "sky",
-  ready: "success",
-};
-
-const stateCardStyles: Record<DeviceState, string> = {
-  provisioning: "hover:border-amber-300",
-  identify_screens: "hover:border-sky-300",
-  ready: "hover:border-emerald-300",
-};
-
-function formatDate(value: string | null) {
-  if (!value) return "Sin registro";
-  return new Intl.DateTimeFormat("es-PE", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function isOnline(lastSeenAt: string | null) {
-  if (!lastSeenAt) return false;
-  return Date.now() - new Date(lastSeenAt).getTime() < 2 * 60 * 1000;
-}
-
-function getAgentStateLabel(device: Device, screenCount?: number) {
-  if (device.state === "provisioning") return "Pendiente";
-  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "Detectadas";
-  if (device.state === "identify_screens") return "Detectando";
-  if (device.state === "ready" && screenCount === 0) return "Inconsistencia";
-  return "Listo";
-}
-
-function getAgentStateMessage(device: Device, screenCount?: number, hasScreenCountError = false) {
-  if (hasScreenCountError) return "No se pudo verificar pantallas detectadas.";
-  if (device.state === "provisioning") return "";
-  if (device.state === "identify_screens" && screenCount && screenCount > 0) return "";
-  if (device.state === "identify_screens") return "Esperando reporte HDMI del agente.";
-  if (device.state === "ready" && screenCount === 0) {
-    return "Inconsistencia: agente listo sin pantallas detectadas.";
-  }
-  return "";
-}
-
-function getBusinessModelLabel(value: string) {
-  if (value === "tv_publicidad") return "TV + publicidad";
-  if (value === "menu_digital") return "Menu digital";
-  return value || "Modelo no definido";
-}
-
-function getModeLabel(value: string) {
-  if (value === "individual") return "Individual";
-  if (value === "videowall") return "Videowall";
-  if (value === "tv_live") return "TV live";
-  return value || "Modo no definido";
-}
-
-function deviceSignature(device: Device) {
-  return [
-    device.device_id,
-    device.enrollment_code,
-    device.state,
-    device.client_id,
-    device.location_id,
-    device.business_model,
-    device.mode,
-    device.player_id,
-    device.last_seen_at,
-    device.updated_at,
-  ].join("|");
-}
-
-function deviceListSignature(devices: Device[]) {
-  return devices
-    .map(deviceSignature)
-    .sort()
-    .join(";");
-}
-
-function screenCountSignature(counts: Record<string, number>) {
-  return Object.entries(counts)
-    .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
-    .map(([deviceId, count]) => `${deviceId}:${count}`)
-    .join(";");
-}
-
-function hardwareStatsSignature(stats: Record<string, AgentHardwareStats>) {
-  return Object.entries(stats)
-    .sort(([firstId], [secondId]) => firstId.localeCompare(secondId))
-    .map(
-      ([deviceId, item]) =>
-        `${deviceId}:${item.detectedScreens}:${item.missingScreens}:${item.screenResolutions.join(",")}:${item.detectedCaptures}:${item.missingCaptures}:${item.hasCaptureReport ? 1 : 0}:${item.configuredCaptureMissing ? 1 : 0}`,
-    )
-    .join(";");
-}
-
-function AgentActionButton({
-  children,
-  icon: Icon,
-  onClick,
-  variant = "secondary",
-  disabled = false,
-  title,
-}: {
-  children: string;
-  icon: LucideIcon;
-  onClick: () => void;
-  variant?: "primary" | "secondary" | "success" | "warning" | "danger";
-  disabled?: boolean;
-  title?: string;
-}) {
-  const styles = {
-    primary: "bg-[#00607A] text-white hover:bg-[#004d63]",
-    secondary: "bg-[#DCE7E9] text-[#2C4C54] hover:bg-[#c9dadd]",
-    success: "border border-emerald-300 bg-emerald-100 text-emerald-800 shadow-sm hover:border-emerald-400 hover:bg-emerald-200",
-    warning: "border border-amber-300 bg-amber-100 text-amber-800 shadow-sm hover:border-amber-400 hover:bg-amber-200",
-    danger: "border border-red-300 bg-red-100 text-red-800 shadow-sm hover:border-red-400 hover:bg-red-200",
-  }[variant];
-
-  return (
-    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled} title={title}>
-      <Icon className="h-3.5 w-3.5" />
-      {children}
-    </button>
-  );
-}
-
-type AgentCardProps = {
-  device: Device;
-  online: boolean;
-  screenCount?: number;
-  screenResolutions: string[];
-  missingScreenCount: number;
-  detectedCaptureCount: number;
-  missingCaptureCount: number;
-  hasCaptureReport: boolean;
-  configuredCaptureMissing: boolean;
-  hasScreenCountError: boolean;
-  clientName: string;
-  locationName: string;
-  onCopy: (value: string) => void;
-  onLink: (device: Device) => void;
-  onEdit: (device: Device) => void;
-  onUnlink: (device: Device) => void;
-  onConfirm: (deviceId: string) => void;
-  onViewScreens: (deviceId: string) => void;
-  onManageContent: (deviceId: string) => void;
-};
-
-const AgentCard = memo(function AgentCard({
-  device,
-  online,
-  screenCount,
-  screenResolutions,
-  missingScreenCount,
-  detectedCaptureCount,
-  missingCaptureCount,
-  hasCaptureReport,
-  configuredCaptureMissing,
-  hasScreenCountError,
-  clientName,
-  locationName,
-  onCopy,
-  onLink,
-  onEdit,
-  onUnlink,
-  onConfirm,
-  onViewScreens,
-  onManageContent,
-}: AgentCardProps) {
-  const safeScreenCount = screenCount ?? 0;
-  const canConfirmScreens = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount > 0;
-  const canManageContent = device.state === "ready" && !hasScreenCountError && safeScreenCount > 0;
-  const canReviewScreens = !hasScreenCountError && (safeScreenCount > 0 || device.state === "ready");
-  const isDetectingHardware = device.state === "identify_screens" && !hasScreenCountError && safeScreenCount === 0;
-  const usesCaptureMode = device.business_model === "tv_publicidad" || device.mode === "tv_live";
-  const shouldShowCaptureStats = device.state === "provisioning" || usesCaptureMode || hasCaptureReport;
-  const stateLabel = getAgentStateLabel(device, screenCount);
-  const stateMessage = getAgentStateMessage(device, screenCount, hasScreenCountError);
-  const agentTitle = device.player_id?.trim() || "Agente sin nombre";
-
-  return (
-    <article
-      className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
-        stateCardStyles[device.state]
-      }`}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white shadow-sm">
-            <img className="h-7 w-7 object-contain" src="/computadora.webp" alt="" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <h4 className="truncate text-lg font-extrabold text-slate-800">{agentTitle}</h4>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-mono text-[10px] font-bold text-slate-600" title={device.enrollment_code || undefined}>
-                enrollment: {device.enrollment_code || "Sin codigo"}
-              </p>
-              {device.enrollment_code ? (
-                <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar enrollment" onClick={() => onCopy(device.enrollment_code)}>
-                  <Copy className="h-3 w-3" />
-                </button>
-              ) : null}
-            </div>
-            <div className="flex min-w-0 items-center gap-1.5">
-              <p className="truncate font-mono text-[10px] font-bold text-slate-500" title={device.device_id}>
-                ID: {device.device_id}
-              </p>
-              <button className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" type="button" title="Copiar device id" onClick={() => onCopy(device.device_id)}>
-                <Copy className="h-3 w-3" />
-              </button>
-            </div>
-          </div>
-        </div>
-        <div className="grid shrink-0 justify-items-end gap-1 text-right">
-          <StatusBadge tone={device.state === "ready" && safeScreenCount === 0 ? "warning" : stateTones[device.state]}>
-            {isDetectingHardware ? (
-              <span className="inline-flex items-center gap-1">
-                <span>{stateLabel}</span>
-                <span className="agent-detecting-dots" aria-hidden="true">
-                  <span>.</span>
-                  <span>.</span>
-                  <span>.</span>
-                </span>
-              </span>
-            ) : (
-              stateLabel
-            )}
-          </StatusBadge>
-          <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-500" title={online ? "Conectado recientemente" : "Sin conexion reciente"}>
-            <span className={`h-1.5 w-1.5 rounded-full ${online ? "bg-emerald-500" : "bg-slate-300"}`} />
-            {online ? "Online" : "Offline"}
-          </div>
-          <span className="text-[10px] font-medium text-slate-400">{formatDate(device.last_seen_at)}</span>
-        </div>
-      </div>
-
-      {device.state !== "provisioning" ? (
-        <div className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(130px,0.75fr)]">
-          <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-            <div className="flex min-w-0 items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-[0.12em] text-blue-700">
-              <Building2 className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{clientName}</span>
-            </div>
-            <div className="flex min-w-0 items-center gap-1.5 text-xs font-semibold text-slate-600">
-              <MapPin className="h-3.5 w-3.5 shrink-0" />
-              <span className="truncate">{locationName}</span>
-            </div>
-          </div>
-
-          <div className="grid gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-            <span className="truncate text-[11px] font-extrabold uppercase tracking-[0.12em] text-slate-600">
-              {getBusinessModelLabel(device.business_model)}
-            </span>
-            <span className="truncate text-xs font-semibold text-slate-500">
-              {getModeLabel(device.mode)}
-            </span>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="grid gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs shadow-[0_3px_10px_rgba(15,23,42,0.035)]">
-        <div className="flex items-center justify-between gap-2">
-          <span className="font-bold text-slate-600">Hardware reportado</span>
-          <span className="font-extrabold text-slate-900">{hasScreenCountError ? "Sin verificar" : `${safeScreenCount} pant.`}</span>
-        </div>
-        {!hasScreenCountError ? (
-          <div className="grid gap-1 text-[11px] font-semibold text-slate-600">
-            <div className="flex min-w-0 items-start justify-between gap-2">
-              <div className="grid min-w-0 gap-1">
-                <span className="min-w-0 truncate text-emerald-700">{safeScreenCount} {safeScreenCount === 1 ? "pantalla detectada" : "pantallas detectadas"}</span>
-                {screenResolutions.length ? (
-                  <div className="flex min-w-0 flex-wrap gap-1.5">
-                    {screenResolutions.map((resolution, index) => (
-                      <span
-                        key={`${resolution}-${index}`}
-                        className="max-w-[86px] truncate rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600"
-                        title={resolution}
-                      >
-                        {resolution}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              {canReviewScreens ? (
-                <button
-                  className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-extrabold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                  type="button"
-                  onClick={() => onViewScreens(device.device_id)}
-                  title="Revisar pantallas detectadas"
-                >
-                  <Monitor className="h-3 w-3" />
-                  Revisar
-                </button>
-              ) : null}
-            </div>
-            {missingScreenCount > 0 ? <span className="text-amber-700">{missingScreenCount} {missingScreenCount === 1 ? "pantalla no detectada" : "pantallas no detectadas"}</span> : null}
-            {shouldShowCaptureStats ? (
-              <>
-                <span className="text-emerald-700">{detectedCaptureCount} {detectedCaptureCount === 1 ? "capturadora detectada" : "capturadoras detectadas"}</span>
-                {missingCaptureCount > 0 ? <span className="text-amber-700">{missingCaptureCount === 1 ? "Capturadora no detectada" : `${missingCaptureCount} capturadoras no detectadas`}</span> : null}
-              </>
-            ) : null}
-          </div>
-        ) : null}
-        {stateMessage ? (
-          <p className={`font-semibold leading-5 ${hasScreenCountError || (device.state === "ready" && safeScreenCount === 0) ? "text-amber-700" : device.state === "ready" ? "text-emerald-700" : "text-slate-500"}`}>
-            {stateMessage}
-          </p>
-        ) : null}
-        {configuredCaptureMissing ? (
-          <p className="rounded-lg border border-amber-200 bg-amber-50 px-2 py-1.5 text-[11px] font-bold leading-4 text-amber-800">
-            La capturadora configurada no fue detectada.
-          </p>
-        ) : null}
-      </div>
-
-      {device.state === "provisioning" ? (
-        <p className="rounded-xl border border-amber-100 bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
-          Falta vincular este agente a un cliente y una sede.
-        </p>
-      ) : null}
-
-      <div className="mt-auto flex flex-col gap-3">
-        <div className="flex flex-wrap gap-2">
-          {device.state === "provisioning" ? (
-            <AgentActionButton variant="primary" icon={Link2} onClick={() => onLink(device)}>
-              Vincular
-            </AgentActionButton>
-          ) : null}
-          {device.state === "identify_screens" ? (
-            <>
-              {canConfirmScreens ? (
-                <>
-                  <AgentActionButton variant="success" icon={CheckCircle2} onClick={() => onConfirm(device.device_id)}>
-                    Confirmar pantallas
-                  </AgentActionButton>
-                </>
-              ) : null}
-              <AgentActionButton variant="warning" icon={PencilLine} onClick={() => onEdit(device)}>
-                Editar
-              </AgentActionButton>
-              <AgentActionButton variant="danger" icon={Unlink2} onClick={() => onUnlink(device)}>
-                Desvincular
-              </AgentActionButton>
-            </>
-          ) : null}
-          {device.state === "ready" ? (
-            <>
-              {canManageContent ? (
-                <AgentActionButton variant="primary" icon={Tv} onClick={() => onManageContent(device.device_id)}>
-                  Gestionar contenido
-                </AgentActionButton>
-              ) : null}
-              <AgentActionButton variant="warning" icon={PencilLine} onClick={() => onEdit(device)}>
-                Editar
-              </AgentActionButton>
-            </>
-          ) : null}
-        </div>
-      </div>
-    </article>
-  );
-}, areAgentCardPropsEqual);
-
-function areAgentCardPropsEqual(previous: AgentCardProps, next: AgentCardProps) {
-  return (
-    previous.online === next.online &&
-    previous.screenCount === next.screenCount &&
-    previous.screenResolutions.join("|") === next.screenResolutions.join("|") &&
-    previous.missingScreenCount === next.missingScreenCount &&
-    previous.detectedCaptureCount === next.detectedCaptureCount &&
-    previous.missingCaptureCount === next.missingCaptureCount &&
-    previous.hasCaptureReport === next.hasCaptureReport &&
-    previous.configuredCaptureMissing === next.configuredCaptureMissing &&
-    previous.hasScreenCountError === next.hasScreenCountError &&
-    previous.clientName === next.clientName &&
-    previous.locationName === next.locationName &&
-    deviceSignature(previous.device) === deviceSignature(next.device)
-  );
-}
 
 export default function PlayersPage() {
   const navigate = useNavigate();
@@ -784,262 +391,73 @@ export default function PlayersPage() {
       {screenCountsError ? <p className="rounded-lg border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-700">{screenCountsError}</p> : null}
 
       {isLinkDialogOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
-          <div className="w-full max-w-[560px] rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-              <div>
-                <h3 className="font-semibold text-slate-950">Vincular agente</h3>
-                <p className="mt-1 text-sm text-slate-500">Asocia el codigo visible del agent con cliente, sede y modo inicial.</p>
-              </div>
-              <button
-                className="grid h-9 w-9 place-items-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                type="button"
-                onClick={() => setIsLinkDialogOpen(false)}
-                title="Cerrar"
-              >
-                <MaterialIcon className="text-lg">close</MaterialIcon>
-              </button>
-            </div>
-
-            <div className="grid gap-3 px-5 py-4">
-              <div className="grid gap-2">
-                <div className="grid gap-3 sm:grid-cols-2 sm:items-start">
-                  <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Codigo de vinculacion</span>
-                  <Input
-                    className={isEnrollmentCodeReadOnly ? "bg-slate-50 text-slate-500" : ""}
-                    placeholder="BEBI-P6DJ"
-                    readOnly={isEnrollmentCodeReadOnly}
-                    value={enrollmentCode}
-                    onChange={(event) => setEnrollmentCode(event.target.value.toUpperCase())}
-                  />
-                  <p className="min-h-8 text-xs font-medium leading-4 text-slate-500">
-                    {isEnrollmentCodeReadOnly ? "Codigo generado por el Agent. No se modifica desde el CMS." : "Codigo visible que muestra el Agent en pantalla."}
-                  </p>
-                </div>
-                  <div className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
-                    <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
-                    <p className="min-h-8 text-xs font-medium leading-4 text-slate-500">Etiqueta para identificar este agente dentro del CMS.</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Cliente</span>
-                  <Select
-                    value={selectedClientId}
-                    options={clientOptions}
-                    placeholder={isCatalogLoading ? "Cargando clientes..." : "Seleccionar cliente"}
-                    onChange={(value) => {
-                      setSelectedClientId(value);
-                      setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
-                    }}
-                  />
-                </div>
-
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Sede</span>
-                  <Select
-                    value={selectedLocationId}
-                    options={locationOptions}
-                    placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
-                    onChange={setSelectedLocationId}
-                  />
-                </div>
-              </div>
-
-              {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales. Crea un cliente antes de vincular agentes.</p> : null}
-              {clients.length > 0 && selectedClientLocations.length === 0 && !isCatalogLoading ? (
-                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Cliente sin sedes. Crea una sede antes de vincular agentes.</p>
-              ) : null}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Modelo</span>
-                  <Select
-                    value={businessModel}
-                    options={businessModelOptions}
-                    onChange={(value) => {
-                      setBusinessModel(value);
-                      setMode(value === "tv_publicidad" ? "tv_live" : "individual");
-                    }}
-                  />
-                </div>
-
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Modo</span>
-                  <Select value={mode} options={modeOptions} onChange={setMode} />
-                </div>
-              </div>
-
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
-              <Button onClick={() => setIsLinkDialogOpen(false)}>Cancelar</Button>
-              <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={handleActivate}>
-                Vincular
-              </Button>
-            </div>
-          </div>
-        </div>
+        <AgentLinkModal
+          enrollmentCode={enrollmentCode}
+          isEnrollmentCodeReadOnly={isEnrollmentCodeReadOnly}
+          agentName={agentName}
+          selectedClientId={selectedClientId}
+          selectedLocationId={selectedLocationId}
+          businessModel={businessModel}
+          mode={mode}
+          clientOptions={clientOptions}
+          locationOptions={locationOptions}
+          businessModelOptions={businessModelOptions}
+          modeOptions={modeOptions}
+          isCatalogLoading={isCatalogLoading}
+          hasClients={clients.length > 0}
+          hasSelectedClientLocations={selectedClientLocations.length > 0}
+          catalogsReady={catalogsReady}
+          onEnrollmentCodeChange={setEnrollmentCode}
+          onAgentNameChange={setAgentName}
+          onClientChange={(value) => {
+            setSelectedClientId(value);
+            setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
+          }}
+          onLocationChange={setSelectedLocationId}
+          onBusinessModelChange={(value) => {
+            setBusinessModel(value);
+            setMode(value === "tv_publicidad" ? "tv_live" : "individual");
+          }}
+          onModeChange={setMode}
+          onClose={() => setIsLinkDialogOpen(false)}
+          onSubmit={handleActivate}
+        />
       ) : null}
 
       {isEditDialogOpen ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
-          <div className="w-full max-w-[520px] rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4">
-              <div>
-                <h3 className="font-semibold text-slate-950">Editar vinculo</h3>
-                <p className="mt-1 text-sm text-slate-500">Cambia cliente, sede, modelo y modo del agente.</p>
-              </div>
-              <button
-                className="grid h-9 w-9 place-items-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-800"
-                type="button"
-                onClick={() => setIsEditDialogOpen(false)}
-                title="Cerrar"
-              >
-                <MaterialIcon className="text-lg">close</MaterialIcon>
-              </button>
-            </div>
-
-            <div className="grid gap-3 px-5 py-4">
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Nombre interno</span>
-                <Input placeholder="Agente comedor principal" value={agentName} onChange={(event) => setAgentName(event.target.value)} />
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Cliente</span>
-                  <Select
-                    value={selectedClientId}
-                    options={clientOptions}
-                    placeholder={isCatalogLoading ? "Cargando clientes..." : "Seleccionar cliente"}
-                    onChange={(value) => {
-                      setSelectedClientId(value);
-                      setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
-                    }}
-                  />
-                </div>
-
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Sede</span>
-                  <Select
-                    value={selectedLocationId}
-                    options={locationOptions}
-                    placeholder={selectedClientId ? "Seleccionar sede" : "Selecciona cliente"}
-                    onChange={setSelectedLocationId}
-                  />
-                </div>
-              </div>
-
-              {!clients.length && !isCatalogLoading ? <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Sin clientes reales disponibles.</p> : null}
-              {clients.length > 0 && selectedClientLocations.length === 0 && !isCatalogLoading ? (
-                <p className="rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800">Cliente sin sedes disponibles.</p>
-              ) : null}
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Modelo</span>
-                  <Select
-                    value={businessModel}
-                    options={businessModelOptions}
-                    onChange={(value) => {
-                      setBusinessModel(value);
-                      setMode(value === "tv_publicidad" ? "tv_live" : "individual");
-                    }}
-                  />
-                </div>
-
-                <div className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Modo</span>
-                  <Select value={mode} options={modeOptions} onChange={setMode} />
-                </div>
-              </div>
-
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
-                Si cambias el modo, se limpiara la asignacion de contenido anterior para evitar una configuracion incompatible.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
-              <Button onClick={() => setIsEditDialogOpen(false)}>Cancelar</Button>
-              <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={handleUpdateDetails}>
-                Guardar cambios
-              </Button>
-            </div>
-          </div>
-        </div>
+        <AgentEditModal
+          agentName={agentName}
+          selectedClientId={selectedClientId}
+          selectedLocationId={selectedLocationId}
+          businessModel={businessModel}
+          mode={mode}
+          clientOptions={clientOptions}
+          locationOptions={locationOptions}
+          businessModelOptions={businessModelOptions}
+          modeOptions={modeOptions}
+          isCatalogLoading={isCatalogLoading}
+          hasClients={clients.length > 0}
+          hasSelectedClientLocations={selectedClientLocations.length > 0}
+          catalogsReady={catalogsReady}
+          onAgentNameChange={setAgentName}
+          onClientChange={(value) => {
+            setSelectedClientId(value);
+            setSelectedLocationId(locations.find((location) => location.clientId === value)?.id || "");
+          }}
+          onLocationChange={setSelectedLocationId}
+          onBusinessModelChange={(value) => {
+            setBusinessModel(value);
+            setMode(value === "tv_publicidad" ? "tv_live" : "individual");
+          }}
+          onModeChange={setMode}
+          onClose={() => setIsEditDialogOpen(false)}
+          onSubmit={handleUpdateDetails}
+        />
       ) : null}
 
-      {deviceToDelete ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
-          <div className="w-full max-w-[460px] rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-red-50 text-red-700">
-                <Trash2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-slate-950">Eliminar agente</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-500">
-                  Se eliminara <span className="font-semibold text-slate-800">{deviceToDelete.enrollment_code || "Sin codigo"}</span> junto con sus pantallas detectadas, contenido asignado, heartbeats, eventos y configuracion local.
-                </p>
-              </div>
-            </div>
+      {deviceToDelete ? <AgentDeleteConfirmModal device={deviceToDelete} onClose={() => setDeviceToDelete(null)} onConfirm={() => void handleDeleteDevice()} /> : null}
 
-            <div className="px-5 py-4">
-              <p className="break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{deviceToDelete.device_id}</p>
-              <p className="mt-3 rounded-md bg-red-50 px-3 py-2 text-xs font-semibold leading-5 text-red-700">
-                Accion destructiva. Si solo quieres dejar de usar este agente, mas adelante conviene implementar archivado en vez de borrado fisico.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
-              <Button onClick={() => setDeviceToDelete(null)}>Cancelar</Button>
-              <Button variant="danger" onClick={() => void handleDeleteDevice()}>
-                Eliminar agente
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {deviceToUnlink ? (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
-          <div className="w-full max-w-[460px] rounded-lg border border-slate-200 bg-white shadow-2xl">
-            <div className="flex items-start gap-3 border-b border-slate-100 px-5 py-4">
-              <div className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-700">
-                <Unlink2 className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-slate-950">Desvincular agente</h3>
-                <p className="mt-1 text-sm leading-5 text-slate-500">
-                  El agente volvera a pendiente. Se quitara su cliente, sede, nombre interno, pantallas detectadas y configuracion de contenido.
-                </p>
-              </div>
-            </div>
-
-            <div className="px-5 py-4">
-              <p className="rounded-md bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700">
-                {deviceToUnlink.player_id || deviceToUnlink.enrollment_code || "Agente sin nombre"}
-              </p>
-              <p className="mt-2 break-all rounded-md bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{deviceToUnlink.device_id}</p>
-              <p className="mt-3 rounded-md bg-amber-50 px-3 py-2 text-xs font-semibold leading-5 text-amber-800">
-                No se elimina el agente ni su historial. El Agent podra vincularse nuevamente con el mismo enrollment code.
-              </p>
-            </div>
-
-            <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
-              <Button onClick={() => setDeviceToUnlink(null)}>Cancelar</Button>
-              <Button variant="danger" onClick={() => void handleUnlinkDevice()}>
-                Desvincular agente
-              </Button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {deviceToUnlink ? <AgentUnlinkConfirmModal device={deviceToUnlink} onClose={() => setDeviceToUnlink(null)} onConfirm={() => void handleUnlinkDevice()} /> : null}
 
       <div className="grid gap-4">
           <div className="mb-4 grid gap-3 rounded-xl border border-slate-300 bg-white p-3 shadow-[0_10px_24px_rgba(15,23,42,0.08)] md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_220px_auto] xl:items-end">

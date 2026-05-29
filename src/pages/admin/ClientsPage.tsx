@@ -212,6 +212,31 @@ export default function ClientsPage() {
         </Modal>
       ) : null}
 
+      <Card>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Buscar</span>
+            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por cliente o RUC" />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Estado</span>
+            <Select
+              value={statusFilter}
+              options={[
+                { label: "Todos", value: "all" },
+                { label: "Activos", value: "active" },
+                { label: "Inactivos", value: "inactive" },
+              ]}
+              onChange={(value) => setStatusFilter(value as "all" | ClientStatus)}
+            />
+          </div>
+          <Button className="justify-center" variant="primary" onClick={openCreateForm}>
+            <MaterialIcon className="text-base">add</MaterialIcon>
+            Nuevo cliente
+          </Button>
+        </div>
+      </Card>
+
       {isLoading ? (
         <Card>
           <p className="text-sm text-slate-500">Cargando clientes...</p>
@@ -224,31 +249,6 @@ export default function ClientsPage() {
         </Card>
       ) : (
         <section className="grid gap-3">
-          <Card>
-            <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-end">
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Buscar</span>
-                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar por cliente o RUC" />
-              </div>
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Estado</span>
-                <Select
-                  value={statusFilter}
-                  options={[
-                    { label: "Todos", value: "all" },
-                    { label: "Activos", value: "active" },
-                    { label: "Inactivos", value: "inactive" },
-                  ]}
-                  onChange={(value) => setStatusFilter(value as "all" | ClientStatus)}
-                />
-              </div>
-              <Button className="justify-center" variant="primary" onClick={openCreateForm}>
-                <MaterialIcon className="text-base">add</MaterialIcon>
-                Nuevo cliente
-              </Button>
-            </div>
-          </Card>
-
           <Table>
             <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
               <tr>

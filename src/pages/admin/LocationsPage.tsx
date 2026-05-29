@@ -255,6 +255,39 @@ export default function LocationsPage() {
         </Modal>
       ) : null}
 
+      <Card>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_180px_auto] xl:items-end">
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Buscar</span>
+            <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Sede, cliente o direccion" />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Cliente</span>
+            <Select
+              value={clientFilter}
+              options={[{ label: "Todos los clientes", value: "all" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
+              onChange={setClientFilter}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <span className="text-xs font-semibold text-slate-600">Estado</span>
+            <Select
+              value={statusFilter}
+              options={[
+                { label: "Todas", value: "all" },
+                { label: "Activas", value: "active" },
+                { label: "Inactivas", value: "inactive" },
+              ]}
+              onChange={(value) => setStatusFilter(value as "all" | LocationStatus)}
+            />
+          </div>
+          <Button className="justify-center" variant="primary" onClick={openCreateForm}>
+            <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
+            Nueva sede
+          </Button>
+        </div>
+      </Card>
+
       {isLoading ? (
         <Card>
           <p className="text-sm text-slate-500">Cargando sedes...</p>
@@ -267,39 +300,6 @@ export default function LocationsPage() {
         </Card>
       ) : (
         <section className="grid gap-3">
-          <Card>
-            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_220px_180px_auto] xl:items-end">
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Buscar</span>
-                <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Sede, cliente o direccion" />
-              </div>
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Cliente</span>
-                <Select
-                  value={clientFilter}
-                  options={[{ label: "Todos los clientes", value: "all" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
-                  onChange={setClientFilter}
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <span className="text-xs font-semibold text-slate-600">Estado</span>
-                <Select
-                  value={statusFilter}
-                  options={[
-                    { label: "Todas", value: "all" },
-                    { label: "Activas", value: "active" },
-                    { label: "Inactivas", value: "inactive" },
-                  ]}
-                  onChange={(value) => setStatusFilter(value as "all" | LocationStatus)}
-                />
-              </div>
-              <Button className="justify-center" variant="primary" onClick={openCreateForm}>
-                <MaterialIcon className="text-base">add_location_alt</MaterialIcon>
-                Nueva sede
-              </Button>
-            </div>
-          </Card>
-
           <Table>
             <thead className="bg-slate-50 text-xs uppercase tracking-[0.14em] text-slate-500">
               <tr>

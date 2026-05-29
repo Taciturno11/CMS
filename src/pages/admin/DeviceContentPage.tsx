@@ -5,6 +5,44 @@ import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
 import Select from "../../components/ui/Select";
 import Toast from "../../components/ui/Toast";
+import {
+  CONTENT_FIT_OPTIONS,
+  GAP_BETWEEN_SCREENS,
+  MOVE_DIRECTIONS,
+  SCREEN_PREVIEW_FLOOR_WIDTH,
+  SCREEN_PREVIEW_MAX_WIDTH,
+  WORKSPACE_EDGE_PADDING,
+  WORKSPACE_HEADER_OFFSET,
+  WORKSPACE_MIN_HEIGHT,
+  WORKSPACE_VISIBLE_MIN_HEIGHT,
+  compareOutputName,
+  formatDate,
+  getBoardBounds,
+  getCellFromLayout,
+  getContentTargetLabels,
+  getDefaultFitModeForContentType,
+  getDefaultFitModeForMedia,
+  getDetectedScreens,
+  getDirectionFromDrag,
+  getLayoutFromCell,
+  getOrientationFromDimensions,
+  getObjectFitClass,
+  getOrientationLabel,
+  getScreenVisualOrientation,
+  getToastTone,
+  moveScreenInLayout,
+  normalizeDraftLayoutToBase,
+  normalizeScreenLayout,
+  type ContentFitMode,
+  type DraftScreenLayout,
+  type MediaDimensions,
+  type MediaOrientation,
+  type MoveDirection,
+  type ScreenDragGesture,
+  type ScreenDragState,
+} from "../../features/devices/deviceContentLayout";
+import DeviceBlockedState from "../../features/devices/components/DeviceBlockedState";
+import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceHardwareStatusPanel";
 import { getDevice, updateDeviceContent, updateDeviceScreen, updateDeviceScreensLayout, updateDeviceTvConfig } from "../../features/devices/deviceApi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
@@ -41,387 +79,6 @@ const defaultTvForm: TvFormState = {
   hidden_seconds: 30,
   transition_seconds: 1,
 };
-
-type DraftScreenLayout = Record<string, { x: number; y: number }>;
-type MoveDirection = "left" | "right" | "top" | "below";
-type ScreenCell = {
-  col: number;
-  row: number;
-};
-type ScreenDragGesture = {
-  outputName: string;
-  pointerId: number;
-  startX: number;
-  startY: number;
-};
-type ScreenDragState = {
-  outputName: string;
-  deltaX: number;
-  deltaY: number;
-};
-type MediaDimensions = {
-  width: number;
-  height: number;
-};
-type MediaOrientation = "landscape" | "portrait" | "square" | "unknown";
-type ContentFitMode = "contain" | "cover" | "center";
-
-const BOARD_CELL_WIDTH = 1920;
-const BOARD_CELL_HEIGHT = 1080;
-const DRAG_SNAP_THRESHOLD = 36;
-const SCREEN_PREVIEW_MAX_WIDTH = 900;
-const SCREEN_PREVIEW_FLOOR_WIDTH = 300;
-const WORKSPACE_MIN_HEIGHT = 640;
-const WORKSPACE_VISIBLE_MIN_HEIGHT = 620;
-const WORKSPACE_HEADER_OFFSET = 86;
-const WORKSPACE_EDGE_PADDING = 16;
-const GAP_BETWEEN_SCREENS = 8;
-const CONTENT_FIT_OPTIONS: Array<{ value: ContentFitMode; label: string; description: string }> = [
-  { value: "contain", label: "Ajustar", description: "Muestra todo el contenido sin recortar." },
-  { value: "cover", label: "Rellenar", description: "Llena la pantalla y puede recortar bordes." },
-  { value: "center", label: "Centrar", description: "Centra la pieza y solo reduce si no entra." },
-];
-const MOVE_DIRECTIONS: Array<{ value: MoveDirection; label: string; icon: string }> = [
-  { value: "left", label: "Izquierda", icon: "keyboard_arrow_left" },
-  { value: "right", label: "Derecha", icon: "keyboard_arrow_right" },
-  { value: "top", label: "Arriba", icon: "keyboard_arrow_up" },
-  { value: "below", label: "Abajo", icon: "keyboard_arrow_down" },
-];
-
-function getContentTargetLabels(device: DeviceDetail) {
-  if (device.mode === "videowall") {
-    return [{ key: "videowall", label: "Videowall" }];
-  }
-
-  if (device.mode === "tv_live") {
-    return [{ key: "overlay", label: "Overlay" }];
-  }
-
-  return device.screens.filter((screen) => screen.is_detected !== false).map((screen) => ({ key: screen.output_name, label: screen.output_name }));
-}
-
-function getDetectedScreens(device: DeviceDetail) {
-  return device.screens.filter((screen) => screen.is_detected !== false);
-}
-
-function getBoardBounds(screens: DeviceScreen[]) {
-  if (!screens.length) return { minX: 0, minY: 0, width: 1920, height: 1080 };
-  const minX = Math.min(...screens.map((screen) => screen.x));
-  const minY = Math.min(...screens.map((screen) => screen.y));
-  const maxX = Math.max(...screens.map((screen) => screen.x + (screen.width > 0 ? screen.width : 1920)));
-  const maxY = Math.max(...screens.map((screen) => screen.y + (screen.height > 0 ? screen.height : 1080)));
-
-  return {
-    minX,
-    minY,
-    width: maxX - minX,
-    height: maxY - minY,
-  };
-}
-
-function getScreenOrderName(outputName: string) {
-  const match = outputName.match(/(\d+)$/);
-  return {
-    number: match ? Number(match[1]) : Number.MAX_SAFE_INTEGER,
-    name: outputName,
-  };
-}
-
-function compareOutputName(first: string, second: string) {
-  const firstOrder = getScreenOrderName(first);
-  const secondOrder = getScreenOrderName(second);
-
-  if (firstOrder.number !== secondOrder.number) return firstOrder.number - secondOrder.number;
-  return firstOrder.name.localeCompare(secondOrder.name);
-}
-
-function sortScreensByAgentPosition(screens: DeviceScreen[]) {
-  return [...screens].sort((first, second) => first.y - second.y || first.x - second.x || compareOutputName(first.output_name, second.output_name));
-}
-
-function getScreenPosition(screen: DeviceScreen, source: "layout" | "detected") {
-  return source === "detected"
-    ? { x: screen.detected_x ?? screen.x, y: screen.detected_y ?? screen.y }
-    : { x: screen.x, y: screen.y };
-}
-
-function getCellKey(cell: ScreenCell) {
-  return `${cell.col}:${cell.row}`;
-}
-
-function getLayoutFromCell(cell: ScreenCell) {
-  return {
-    x: cell.col * BOARD_CELL_WIDTH,
-    y: cell.row * BOARD_CELL_HEIGHT,
-  };
-}
-
-function getCellFromLayout(position: { x: number; y: number }): ScreenCell {
-  return {
-    col: Math.round(position.x / BOARD_CELL_WIDTH),
-    row: Math.round(position.y / BOARD_CELL_HEIGHT),
-  };
-}
-
-function getNextFreeCell(occupiedCells: Set<string>): ScreenCell {
-  for (let row = 0; row < 20; row += 1) {
-    for (let col = 0; col < 20; col += 1) {
-      const candidate = { col, row };
-      if (!occupiedCells.has(getCellKey(candidate))) return candidate;
-    }
-  }
-
-  return { col: occupiedCells.size, row: 0 };
-}
-
-function normalizeScreenLayout(screens: DeviceScreen[], source: "layout" | "detected" = "layout"): DraftScreenLayout {
-  const occupiedPositions = new Set<string>();
-  const result: DraftScreenLayout = {};
-  const sourceScreens = screens.map((screen) => ({ ...screen, ...getScreenPosition(screen, source) }));
-  const orderedScreens = sortScreensByAgentPosition(sourceScreens);
-  const baseScreen = orderedScreens[0];
-
-  if (!baseScreen) return result;
-
-  const uniqueX = [...new Set(sourceScreens.map((screen) => screen.x))].sort((first, second) => first - second);
-  const uniqueY = [...new Set(sourceScreens.map((screen) => screen.y))].sort((first, second) => first - second);
-  const baseCol = Math.max(0, uniqueX.indexOf(baseScreen.x));
-  const baseRow = Math.max(0, uniqueY.indexOf(baseScreen.y));
-
-  result[baseScreen.output_name] = getLayoutFromCell({ col: 0, row: 0 });
-  occupiedPositions.add(getCellKey({ col: 0, row: 0 }));
-
-  orderedScreens
-    .filter((screen) => screen.output_name !== baseScreen.output_name)
-    .forEach((screen) => {
-      const rawCol = uniqueX.indexOf(screen.x);
-      const rawRow = uniqueY.indexOf(screen.y);
-      const inferredCell = {
-        col: rawCol >= 0 ? rawCol - baseCol : 0,
-        row: rawRow >= 0 ? rawRow - baseRow : 0,
-      };
-      const needsFallback = occupiedPositions.has(getCellKey(inferredCell));
-      const cell = needsFallback ? getNextFreeCell(occupiedPositions) : inferredCell;
-      const position = getLayoutFromCell(cell);
-
-      occupiedPositions.add(getCellKey(cell));
-      result[screen.output_name] = position;
-    });
-
-  return result;
-}
-
-function normalizeDraftLayoutToBase(screens: DeviceScreen[], draftLayout: DraftScreenLayout): DraftScreenLayout {
-  const occupiedCells = new Set<string>();
-  const result: DraftScreenLayout = {};
-  const orderedScreens = [...screens].sort((first, second) => compareOutputName(first.output_name, second.output_name));
-  const cells = orderedScreens.map((screen) => getCellFromLayout(draftLayout[screen.output_name] ?? screen));
-  const baseScreen = orderedScreens.find((screen) => screen.output_name === "HDMI-1") ?? orderedScreens[0];
-  const baseCell = baseScreen ? getCellFromLayout(draftLayout[baseScreen.output_name] ?? baseScreen) : { col: 0, row: 0 };
-
-  orderedScreens.forEach((screen) => {
-    const draft = draftLayout[screen.output_name] ?? screen;
-    const currentCell = getCellFromLayout(draft);
-    const preferredCell = { col: currentCell.col - baseCell.col, row: currentCell.row - baseCell.row };
-    const needsFallback = occupiedCells.has(getCellKey(preferredCell));
-    const cell = needsFallback ? getNextFreeCell(occupiedCells) : preferredCell;
-
-    occupiedCells.add(getCellKey(cell));
-    result[screen.output_name] = getLayoutFromCell(cell);
-  });
-
-  return result;
-}
-
-function getOccupiedCells(screens: DeviceScreen[], draftLayout: DraftScreenLayout) {
-  return screens.reduce<Map<string, string>>((result, screen) => {
-    const draft = draftLayout[screen.output_name] ?? screen;
-    result.set(getCellKey(getCellFromLayout(draft)), screen.output_name);
-    return result;
-  }, new Map());
-}
-
-function getNeighborCell(cell: ScreenCell, direction: MoveDirection): ScreenCell {
-  return {
-    col: cell.col + (direction === "left" ? -1 : direction === "right" ? 1 : 0),
-    row: cell.row + (direction === "top" ? -1 : direction === "below" ? 1 : 0),
-  };
-}
-
-function getDirectionFromDrag(deltaX: number, deltaY: number): MoveDirection | null {
-  const absX = Math.abs(deltaX);
-  const absY = Math.abs(deltaY);
-
-  if (Math.max(absX, absY) < DRAG_SNAP_THRESHOLD) return null;
-  if (absX >= absY) return deltaX < 0 ? "left" : "right";
-  return deltaY < 0 ? "top" : "below";
-}
-
-function isValidScreenMove(screens: DeviceScreen[], draftLayout: DraftScreenLayout, outputName: string, targetCell: ScreenCell) {
-  const occupiedCells = getOccupiedCells(screens, draftLayout);
-  const targetOutput = occupiedCells.get(getCellKey(targetCell));
-  const nextLayout = { ...draftLayout, [outputName]: getLayoutFromCell(targetCell) };
-
-  return (!targetOutput || targetOutput === outputName) && isConnectedScreenLayout(screens, nextLayout);
-}
-
-function findConnectedTargetCell(screens: DeviceScreen[], draftLayout: DraftScreenLayout, outputName: string, direction: MoveDirection) {
-  const currentScreen = screens.find((screen) => screen.output_name === outputName);
-  if (!currentScreen) return null;
-
-  const currentCell = getCellFromLayout(draftLayout[outputName] ?? currentScreen);
-  const occupiedCells = getOccupiedCells(screens, draftLayout);
-  const directCell = getNeighborCell(currentCell, direction);
-
-  if (isValidScreenMove(screens, draftLayout, outputName, directCell)) {
-    return directCell;
-  }
-
-  const candidates = screens
-    .filter((screen) => screen.output_name !== outputName)
-    .map((screen) => getNeighborCell(getCellFromLayout(draftLayout[screen.output_name] ?? screen), direction))
-    .filter((cell) => {
-      const targetOutput = occupiedCells.get(getCellKey(cell));
-      return !targetOutput || targetOutput === outputName;
-    })
-    .filter((cell, index, cells) => cells.findIndex((candidate) => getCellKey(candidate) === getCellKey(cell)) === index)
-    .filter((cell) => isValidScreenMove(screens, draftLayout, outputName, cell))
-    .sort((first, second) => {
-      const firstDistance = Math.abs(first.col - currentCell.col) + Math.abs(first.row - currentCell.row);
-      const secondDistance = Math.abs(second.col - currentCell.col) + Math.abs(second.row - currentCell.row);
-      return firstDistance - secondDistance || first.row - second.row || first.col - second.col;
-    });
-
-  return candidates[0] ?? null;
-}
-
-function moveScreenInLayout(screens: DeviceScreen[], draftLayout: DraftScreenLayout, outputName: string, direction: MoveDirection) {
-  const currentScreen = screens.find((screen) => screen.output_name === outputName);
-  if (!currentScreen) return { layout: draftLayout, moved: false, reason: "Pantalla no encontrada." };
-  if (outputName === "HDMI-1") return { layout: draftLayout, moved: false, reason: "HDMI-1 es la pantalla origen y no se mueve." };
-
-  const targetCell = findConnectedTargetCell(screens, draftLayout, outputName, direction);
-  if (!targetCell) return { layout: draftLayout, moved: false, reason: "La pantalla debe permanecer conectada al grupo." };
-
-  return { layout: { ...draftLayout, [outputName]: getLayoutFromCell(targetCell) }, moved: true, reason: "" };
-}
-
-function isConnectedScreenLayout(screens: DeviceScreen[], draftLayout: DraftScreenLayout) {
-  const cells = screens.map((screen) => getCellFromLayout(draftLayout[screen.output_name] ?? screen));
-  if (cells.length <= 1) return true;
-
-  const cellKeys = new Set(cells.map(getCellKey));
-  if (cellKeys.size !== cells.length) return false;
-  const visited = new Set<string>();
-  const queue = [cells[0]];
-
-  while (queue.length) {
-    const cell = queue.shift();
-    if (!cell) continue;
-
-    const key = getCellKey(cell);
-    if (visited.has(key)) continue;
-    visited.add(key);
-
-    [
-      { col: cell.col + 1, row: cell.row },
-      { col: cell.col - 1, row: cell.row },
-      { col: cell.col, row: cell.row + 1 },
-      { col: cell.col, row: cell.row - 1 },
-    ].forEach((neighbor) => {
-      if (cellKeys.has(getCellKey(neighbor)) && !visited.has(getCellKey(neighbor))) {
-        queue.push(neighbor);
-      }
-    });
-  }
-
-  return visited.size === cellKeys.size;
-}
-
-function formatDate(value: string | null) {
-  if (!value) return "Sin registro";
-  return new Intl.DateTimeFormat("es-PE", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(value));
-}
-
-function getToastTone(message: string) {
-  return /^(No se pudo|Reubica|Coloca|Selecciona|No hay)/.test(message) ? "error" : "success";
-}
-
-function getOrientationFromDimensions(dimensions: MediaDimensions | undefined): MediaOrientation {
-  if (!dimensions) return "unknown";
-  if (dimensions.width === dimensions.height) return "square";
-  return dimensions.width > dimensions.height ? "landscape" : "portrait";
-}
-
-function getScreenVisualOrientation(rotation: number): MediaOrientation {
-  return rotation === 90 || rotation === 270 ? "portrait" : "landscape";
-}
-
-function getOrientationLabel(orientation: MediaOrientation) {
-  if (orientation === "portrait") return "vertical";
-  if (orientation === "landscape") return "horizontal";
-  if (orientation === "square") return "cuadrado";
-  return "sin detectar";
-}
-
-function getDefaultFitModeForMedia(item: MediaItem | undefined): ContentFitMode {
-  return item?.type === "video" ? "cover" : "contain";
-}
-
-function getDefaultFitModeForContentType(contentType: "image" | "video"): ContentFitMode {
-  return contentType === "video" ? "cover" : "contain";
-}
-
-function getObjectFitClass(fitMode: ContentFitMode) {
-  if (fitMode === "cover") return "object-cover";
-  if (fitMode === "center") return "object-scale-down";
-  return "object-contain";
-}
-
-function getBlockedStateCopy(device: DeviceDetail) {
-  const detectedScreens = getDetectedScreens(device);
-
-  if (device.state === "provisioning") {
-    return {
-      icon: "link",
-      title: "Agente pendiente de vinculacion",
-      description: "Este agente aun no esta asociado a un cliente y una sede. Vinculalo antes de gestionar contenido.",
-      badge: "Pendiente",
-      tone: "amber",
-    };
-  }
-
-  if (device.state === "ready" && detectedScreens.length === 0) {
-    return {
-      icon: "tv_off",
-      title: "Inconsistencia detectada",
-      description: "Este agente esta marcado como listo, pero no tiene pantallas detectadas. No se puede gestionar contenido hasta corregir el estado.",
-      badge: "Listo sin pantallas",
-      tone: "amber",
-    };
-  }
-
-  if (device.state === "identify_screens" && detectedScreens.length === 0) {
-    return {
-      icon: "settings_input_hdmi",
-      title: "Esperando pantallas detectadas",
-      description: "El agente ya esta vinculado, pero aun no reporta salidas HDMI. Revisa que el Android Box este conectado y que el Agent este ejecutandose.",
-      badge: "Esperando reporte HDMI",
-      tone: "sky",
-    };
-  }
-
-  return {
-    icon: "settings_input_hdmi",
-    title: "Falta confirmar pantallas",
-    description: "Este agente ya reporto pantallas, pero aun no fue confirmado como listo. Confirma el agente para habilitar la gestion de contenido.",
-    badge: "Pantallas detectadas",
-    tone: "sky",
-  };
-}
 
 export default function DeviceContentPage() {
   const navigate = useNavigate();
@@ -719,7 +376,7 @@ export default function DeviceContentPage() {
     if (!device || isTransmitting) return;
 
     if (device.state !== "ready") {
-      setStatusMessage("El agente todavía no está listo para transmitir.");
+      setStatusMessage("El agente todavÃ­a no estÃ¡ listo para transmitir.");
       return;
     }
 
@@ -730,7 +387,7 @@ export default function DeviceContentPage() {
     }
 
     if (hasPendingLayoutSave) {
-      setStatusMessage("Confirma la distribución antes de transmitir.");
+      setStatusMessage("Confirma la distribuciÃ³n antes de transmitir.");
       return;
     }
 
@@ -761,7 +418,7 @@ export default function DeviceContentPage() {
     );
 
     if (!allTargetsHaveContent) {
-      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitirá el contenido disponible.");
+      setStatusMessage("Algunas pantallas no tienen contenido asignado. Se transmitirÃ¡ el contenido disponible.");
     }
 
     setIsTransmitting(true);
@@ -775,7 +432,7 @@ export default function DeviceContentPage() {
 
     setDevice(await getDevice(device.device_id));
     setIsTransmitting(false);
-    setStatusMessage("Configuración transmitida. El agente la recibirá al consultar su configuración.");
+    setStatusMessage("ConfiguraciÃ³n transmitida. El agente la recibirÃ¡ al consultar su configuraciÃ³n.");
   }
 
   function handleClearContent(targetKey: string) {
@@ -986,77 +643,13 @@ export default function DeviceContentPage() {
   }
 
   if (device.state !== "ready" || detectedScreens.length === 0) {
-    const blockedState = getBlockedStateCopy(device);
-
     return (
-      <section className="grid gap-5">
-        <Card className="border-dashed">
-          <div className="mx-auto grid max-w-xl justify-items-center text-center">
-            <div className={`grid h-14 w-14 place-items-center rounded-2xl ${blockedState.tone === "amber" ? "bg-amber-50 text-amber-700" : "bg-sky-50 text-sky-700"}`}>
-              <MaterialIcon className="text-3xl">{blockedState.icon}</MaterialIcon>
-            </div>
-            <span className={`mt-4 rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em] ${blockedState.tone === "amber" ? "bg-amber-100 text-amber-700" : "bg-sky-100 text-sky-700"}`}>
-              {blockedState.badge}
-            </span>
-            <h2 className="mt-4 text-xl font-semibold tracking-tight text-slate-950">{blockedState.title}</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-500">{blockedState.description}</p>
-            <p className="mt-2 text-sm font-semibold text-slate-700">No se puede gestionar contenido hasta que el agente este listo.</p>
-            <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-500">{device.enrollment_code || device.device_id}</p>
-            <div className="mt-5 flex flex-wrap justify-center gap-2">
-              <Button variant={returnToScreens ? "primary" : undefined} onClick={() => navigate(screensPath)}>
-                <MaterialIcon className="text-base">connected_tv</MaterialIcon>
-                Volver a Pantallas
-              </Button>
-              <Button onClick={() => navigate("/admin/players")}>
-                <MaterialIcon className="text-base">arrow_back</MaterialIcon>
-                Volver a Agentes
-              </Button>
-              <Button onClick={() => void refresh()}>
-                <MaterialIcon className="text-base">refresh</MaterialIcon>
-                Actualizar
-              </Button>
-            </div>
-          </div>
-        </Card>
-        {device.screens.length || device.capture_devices.length ? (
-          <Card>
-            <div className="grid gap-4 lg:grid-cols-2">
-              <div>
-                <h3 className="font-semibold text-slate-950">Pantallas reportadas</h3>
-                <div className="mt-3 grid gap-2">
-                  {device.screens.map((screen) => (
-                    <div key={screen.id} className={`rounded-lg border px-3 py-2 text-sm ${screen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-bold">{screen.output_name}</span>
-                        <span className="text-xs font-extrabold uppercase tracking-wide">{screen.is_detected === false ? "No detectada recientemente" : "Detectada"}</span>
-                      </div>
-                      <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(screen.last_reported_at)}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div>
-                <h3 className="font-semibold text-slate-950">Capturadoras</h3>
-                <div className="mt-3 grid gap-2">
-                  {device.capture_devices.length ? (
-                    device.capture_devices.map((captureDevice) => (
-                      <div key={captureDevice.id} className={`rounded-lg border px-3 py-2 text-sm ${captureDevice.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span className="font-bold">{captureDevice.capture_id}</span>
-                          <span className="text-xs font-extrabold uppercase tracking-wide">{captureDevice.is_detected === false ? "Capturadora no detectada" : "Capturadora detectada"}</span>
-                        </div>
-                        <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(captureDevice.last_reported_at)}</p>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm font-semibold text-slate-500">Sin capturadoras reportadas.</p>
-                  )}
-                </div>
-              </div>
-            </div>
-          </Card>
-        ) : null}
-      </section>
+      <DeviceBlockedState
+        device={device}
+        returnToScreens={returnToScreens}
+        screensPath={screensPath}
+        onRefresh={refresh}
+      />
     );
   }
 
@@ -1075,57 +668,17 @@ export default function DeviceContentPage() {
       ) : null}
 
       <div className="hidden">
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div>
-            <h3 className="font-semibold text-slate-950">Estado de pantallas</h3>
-            <p className="mt-1 text-sm text-slate-500">El Agent reporta salidas HDMI mediante capabilities.</p>
-            <div className="mt-3 grid gap-2">
-              {device.screens.map((screen) => (
-                <div key={screen.id} className={`rounded-lg border px-3 py-2 text-sm ${screen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold">
-                      {screen.output_name} · {screen.resolution}
-                    </span>
-                    <span className="text-xs font-extrabold uppercase tracking-wide">{screen.is_detected === false ? "No detectada recientemente" : "Detectada"}</span>
-                  </div>
-                  <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(screen.last_reported_at)}</p>
-                  {screen.is_detected === false ? <p className="mt-1 text-xs font-semibold">El Agent no reporto esta salida en el ultimo capabilities.</p> : null}
-                </div>
-              ))}
-              {missingScreensWithContent.length ? (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-800">
-                  Esta pantalla tiene contenido asignado, pero no fue reportada recientemente.
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          <div>
-            <h3 className="font-semibold text-slate-950">Capturadoras</h3>
-            <p className="mt-1 text-sm text-slate-500">Entradas de video para TV + publicidad.</p>
-            <div className="mt-3 grid gap-2">
-              {device.capture_devices.length ? (
-                device.capture_devices.map((captureDevice) => (
-                  <div key={captureDevice.id} className={`rounded-lg border px-3 py-2 text-sm ${captureDevice.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-bold">{captureDevice.capture_id}</span>
-                      <span className="text-xs font-extrabold uppercase tracking-wide">{captureDevice.is_detected === false ? "Capturadora no detectada" : "Capturadora detectada"}</span>
-                    </div>
-                    <p className="mt-1 text-xs font-semibold opacity-80">
-                      {captureDevice.device_path || "Sin ruta"} {captureDevice.name ? `· ${captureDevice.name}` : ""}
-                    </p>
-                    <p className="mt-1 text-xs font-semibold opacity-80">Ultimo reporte: {formatDate(captureDevice.last_reported_at)}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-4 text-sm font-semibold text-slate-500">Sin capturadoras reportadas.</p>
-              )}
-              {configuredCapture && configuredCapture.is_detected === false ? (
-                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold leading-5 text-amber-800">La capturadora configurada no fue detectada.</p>
-              ) : null}
-            </div>
-          </div>
-        </div>
+        <DeviceHardwareStatusPanel
+          screens={device.screens}
+          captureDevices={device.capture_devices}
+          missingScreensWithContent={missingScreensWithContent}
+          configuredCapture={configuredCapture}
+          screenTitle="Estado de pantallas"
+          screenDescription="El Agent reporta salidas HDMI mediante capabilities."
+          captureDescription="Entradas de video para TV + publicidad."
+          showScreenResolution
+          showCaptureDetails
+        />
       </div>
 
       <div className="grid gap-5">

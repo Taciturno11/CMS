@@ -1,7 +1,7 @@
 import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen, DeviceState, DeviceTvConfig, TvOverlayPosition, TvOverlayVisibilityMode } from "./types";
 import { buildAuthHeaders } from "../../lib/authSessionStorage";
 
-const DEVICES_API_URL = "/api/devices";
+const DEVICES_API_URL = "/devices";
 
 async function parseJson<T>(response: Response): Promise<T | null> {
   if (!response.ok) return null;

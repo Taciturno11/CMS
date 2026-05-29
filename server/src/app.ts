@@ -5,6 +5,7 @@ import path from "node:path";
 import { serverEnv } from "./config/env";
 import { DatabaseService } from "./database/database.service";
 import { ConfigService } from "./modules/config/config.service";
+import { createDeviceAdminRouter } from "./modules/devices/device.admin.routes";
 import { createDeviceRouter } from "./modules/devices/device.routes";
 import { createApiRouter } from "./routes/index.routes";
 import { errorHandler } from "./shared/error-handler";
@@ -22,6 +23,7 @@ export function createApp(databaseService: DatabaseService): AppContext & { app:
   app.use("/uploads", express.static(serverEnv.uploadsDir));
   app.use("/api", apiRouter);
   app.use("/device", createDeviceRouter(databaseService));
+  app.use("/devices", createDeviceAdminRouter(databaseService));
 
   app.use(errorHandler);
 
