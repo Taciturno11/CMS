@@ -7,7 +7,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 
 export default function Button({ children, className = "", variant = "secondary", ...props }: ButtonProps) {
   const variants = {
-    primary: "bg-blue-600 text-white hover:bg-blue-700",
+    primary: "bg-blue-600 text-white hover:bg-blue-700 disabled:bg-slate-300 disabled:text-slate-500 disabled:hover:bg-slate-300",
     secondary: "border border-slate-200 bg-white text-slate-700 hover:border-blue-200 hover:text-blue-700",
     danger: "border border-red-200 bg-white text-red-700 hover:bg-red-50",
   };

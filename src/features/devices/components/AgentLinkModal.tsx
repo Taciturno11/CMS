@@ -24,6 +24,7 @@ type AgentLinkModalProps = {
   hasClients: boolean;
   hasSelectedClientLocations: boolean;
   catalogsReady: boolean;
+  detectedScreensCount?: number;
   onEnrollmentCodeChange: (value: string) => void;
   onAgentNameChange: (value: string) => void;
   onClientChange: (value: string) => void;
@@ -50,6 +51,7 @@ export default function AgentLinkModal({
   hasClients,
   hasSelectedClientLocations,
   catalogsReady,
+  detectedScreensCount = 0,
   onEnrollmentCodeChange,
   onAgentNameChange,
   onClientChange,
@@ -59,6 +61,7 @@ export default function AgentLinkModal({
   onClose,
   onSubmit,
 }: AgentLinkModalProps) {
+  const isTvLiveWithMultipleScreens = mode === "tv_live" && detectedScreensCount > 1;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
       <div className="w-full max-w-[560px] rounded-lg border border-slate-200 bg-white shadow-2xl">
@@ -122,11 +125,17 @@ export default function AgentLinkModal({
               <Select value={mode} options={modeOptions} onChange={onModeChange} />
             </div>
           </div>
+
+          {isTvLiveWithMultipleScreens ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+              Modo TV live requiere exactamente 1 pantalla. Este agente tiene {detectedScreensCount} pantallas detectadas.
+            </p>
+          ) : null}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={onSubmit}>
+          <Button variant="primary" disabled={!catalogsReady || isCatalogLoading || isTvLiveWithMultipleScreens} onClick={onSubmit}>
             Vincular
           </Button>
         </div>

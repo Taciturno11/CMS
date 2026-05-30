@@ -208,8 +208,16 @@ export default function DeviceContentPage() {
   }, [statusMessage, isStatusLeaving]);
 
   useEffect(() => {
-    if (!device?.tv_config) {
+    if (!device) {
       setTvForm(defaultTvForm);
+      return;
+    }
+
+    if (!device.tv_config) {
+      setTvForm({
+        ...defaultTvForm,
+        input_source: device.capture_devices[0]?.capture_id ?? defaultTvForm.input_source,
+      });
       return;
     }
 
@@ -228,7 +236,7 @@ export default function DeviceContentPage() {
       hidden_seconds: device.tv_config.hidden_seconds,
       transition_seconds: device.tv_config.transition_seconds,
     });
-  }, [device?.tv_config]);
+  }, [device]);
 
   useEffect(() => {
     if (!contentTargets.length) {
@@ -1184,19 +1192,233 @@ export default function DeviceContentPage() {
               </div>
             </Card>
           </div>
+        ) : device.mode === "tv_live" ? (
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm xl:self-start">
+              <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
+                  <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
+                  <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+                  <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
+                    <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
+                    {isTransmitting ? "Transmitiendo..." : "Transmitir"}
+                  </Button>
+                </div>
+              </div>
+              <div className="p-2.5">
+                <div className="rounded-lg bg-slate-100 p-2.5">
+                  <div className="relative mx-auto w-[800px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
+                    <div className="absolute inset-0 grid place-items-center text-white">
+                      <div className="text-center">
+                        <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
+                        <p className="mt-2 text-lg font-semibold">TV Live / Captura</p>
+                        <p className="mt-1 text-sm text-slate-300">Configura la capturadora en el panel derecho.</p>
+                      </div>
+                    </div>
+
+                    {tvForm.overlay_enabled ? (
+                      (() => {
+                        const overlayContent = getContentItem("overlay");
+                        const sizePct = tvForm.overlay_size_percent;
+                        const leftPct = tvForm.overlay_left_percent;
+                        const bottomPct = tvForm.overlay_bottom_percent;
+                        const overlayPosition = tvForm.overlay_position;
+                        const commonClasses = "absolute z-10 overflow-hidden border-2 border-dashed border-blue-400/60 bg-blue-600/15 backdrop-blur-[2px] transition-all duration-200";
+                        const contentClasses = "h-full w-full object-cover opacity-80";
+
+                        if (overlayPosition === "bottom") {
+                          return (
+                            <div className={`${commonClasses} bottom-0 left-0 right-0`} style={{ height: `${sizePct}%` }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
+                          );
+                        }
+
+                        if (overlayPosition === "top") {
+                          return (
+                            <div className={`${commonClasses} left-0 right-0 top-0`} style={{ height: `${sizePct}%` }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              <span className="absolute left-2 bottom-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
+                          );
+                        }
+
+                        if (overlayPosition === "left") {
+                          return (
+                            <div className={`${commonClasses} bottom-0 left-0 top-0`} style={{ width: `${sizePct}%` }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              <span className="absolute right-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
+                          );
+                        }
+
+                        if (overlayPosition === "right") {
+                          return (
+                            <div className={`${commonClasses} bottom-0 right-0 top-0`} style={{ width: `${sizePct}%` }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              <span className="absolute left-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
+                          );
+                        }
+
+                        if (overlayPosition === "L") {
+                          return (
+                            <>
+                              <div className={`${commonClasses} bottom-0 left-0 right-0`} style={{ height: `${bottomPct}%` }}>
+                                {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                                {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                                <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                              </div>
+                              <div className={`${commonClasses} bottom-0 left-0 top-0`} style={{ width: `${leftPct}%` }}>
+                                {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                                {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              </div>
+                            </>
+                          );
+                        }
+
+                        return null;
+                      })()
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </Card>
+            <Card className="h-fit p-3">
+              <div className="grid gap-3">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">TV Live</p>
+                  <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion de captura</h3>
+                </div>
+                <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                  <label className="grid gap-1">
+                    <span className="text-[11px] font-bold text-slate-700">Source</span>
+                    <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600">
+                      {device.capture_devices.length > 0
+                        ? (() => {
+                            const cd = device.capture_devices.find((d) => d.capture_id === tvForm.input_source) ?? device.capture_devices[0];
+                            return `${cd.capture_id} (${cd.name || cd.device_path || "desconocido"})`;
+                          })()
+                        : tvForm.input_source}
+                    </div>
+                  </label>
+                  <div className="grid gap-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Width</span>
+                        <input
+                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                          min={1} type="number" value={tvForm.input_width}
+                          onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
+                        />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Height</span>
+                        <input
+                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                          min={1} type="number" value={tvForm.input_height}
+                          onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
+                    <label className="grid gap-1">
+                      <span className="text-[11px] font-bold text-slate-700">FPS</span>
+                      <input
+                        className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                        min={1} type="number" value={tvForm.input_framerate}
+                        onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
+                      />
+                    </label>
+                  </div>
+                </div>
+                <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-700">Overlay / banner</span>
+                    <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                      <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_enabled} onChange={(event) => updateTvForm("overlay_enabled", event.target.checked)} />
+                      Activado
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="grid gap-1">
+                      <span className="text-[11px] font-bold text-slate-700">Posicion</span>
+                      <Select
+                        value={tvForm.overlay_position}
+                        options={[
+                          { value: "bottom", label: "Bottom" },
+                          { value: "top", label: "Top" },
+                          { value: "left", label: "Left" },
+                          { value: "right", label: "Right" },
+                          { value: "L", label: "Forma L" },
+                        ]}
+                        onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
+                      />
+                    </label>
+                    <label className="grid gap-1">
+                      <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                      <Select
+                        value={String(tvForm.overlay_size_percent)}
+                        options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
+                        onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
+                      />
+                    </label>
+                  </div>
+                  <label className="grid gap-1">
+                    <span className="text-[11px] font-bold text-slate-700">Visibilidad</span>
+                    <Select
+                      value={tvForm.visibility_mode}
+                      options={[{ value: "permanent", label: "Permanente" }, { value: "timed", label: "Por tiempos" }]}
+                      onChange={(value) => updateTvForm("visibility_mode", value as TvOverlayVisibilityMode)}
+                    />
+                  </label>
+                  {tvForm.overlay_position === "L" ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Left %</span>
+                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
+                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
+                      </label>
+                    </div>
+                  ) : null}
+                  {tvForm.visibility_mode === "timed" ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Visible</span>
+                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Oculto</span>
+                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
+                      </label>
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Transicion</span>
+                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+                <Button className="w-full text-xs" variant="primary" onClick={handleTvConfigSave}>
+                  <MaterialIcon className="text-base">save</MaterialIcon>
+                  Guardar configuracion
+                </Button>
+              </div>
+            </Card>
+          </div>
         ) : (
           <Card className="p-0 shadow-sm">
             <div className="p-2.5">
               <div className="rounded-lg bg-slate-100 p-2.5">
-                {device.mode === "tv_live" ? (
-                  <div className="grid aspect-video min-h-[320px] place-items-center rounded-xl bg-slate-950 text-white shadow-inner">
-                    <div className="text-center">
-                      <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
-                      <p className="mt-2 text-lg font-semibold">TV Live / Captura</p>
-                      <p className="mt-1 text-sm text-slate-300">Overlay configurable desde el panel lateral.</p>
-                    </div>
-                  </div>
-                ) : (
                 <div
                   className="relative mx-auto w-full"
                   style={{
@@ -1236,186 +1458,10 @@ export default function DeviceContentPage() {
                     );
                   })}
                 </div>
-                )}
               </div>
             </div>
           </Card>
         )}
-
-        {device.mode === "tv_live" ? (
-          <Card>
-            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 className="font-semibold text-slate-950">TV + publicidad</h3>
-                <p className="mt-1 text-sm text-slate-500">Configura la capturadora HDMI y el banner opcional que recibira el agente.</p>
-              </div>
-              <Button variant="primary" onClick={handleTvConfigSave}>
-                <MaterialIcon className="text-base">save</MaterialIcon>
-                Guardar configuracion
-              </Button>
-            </div>
-
-            <div className="grid gap-4 lg:grid-cols-[1fr_1.25fr]">
-              <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <h4 className="text-sm font-semibold text-slate-900">Fuente de video</h4>
-                <label className="grid gap-1.5">
-                  <span className="text-xs font-semibold text-slate-600">Source</span>
-                  <input
-                    className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                    value={tvForm.input_source}
-                    onChange={(event) => updateTvForm("input_source", event.target.value)}
-                  />
-                </label>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Width</span>
-                    <input
-                      className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                      min={1}
-                      type="number"
-                      value={tvForm.input_width}
-                      onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
-                    />
-                  </label>
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Height</span>
-                    <input
-                      className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                      min={1}
-                      type="number"
-                      value={tvForm.input_height}
-                      onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
-                    />
-                  </label>
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">FPS</span>
-                    <input
-                      className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                      min={1}
-                      type="number"
-                      value={tvForm.input_framerate}
-                      onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
-                    />
-                  </label>
-                </div>
-              </div>
-
-              <div className="grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h4 className="text-sm font-semibold text-slate-900">Overlay / banner</h4>
-                  <label className="inline-flex items-center gap-2 text-sm font-semibold text-slate-700">
-                    <input
-                      className="h-4 w-4 accent-blue-600"
-                      type="checkbox"
-                      checked={tvForm.overlay_enabled}
-                      onChange={(event) => updateTvForm("overlay_enabled", event.target.checked)}
-                    />
-                    Activado
-                  </label>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Posicion</span>
-                    <Select
-                      value={tvForm.overlay_position}
-                      options={[
-                        { value: "bottom", label: "Bottom" },
-                        { value: "top", label: "Top" },
-                        { value: "left", label: "Left" },
-                        { value: "right", label: "Right" },
-                        { value: "L", label: "Forma L" },
-                      ]}
-                      onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
-                    />
-                  </label>
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Tamano</span>
-                    <Select
-                      value={String(tvForm.overlay_size_percent)}
-                      options={[
-                        { value: "20", label: "20%" },
-                        { value: "25", label: "25%" },
-                      ]}
-                      onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
-                    />
-                  </label>
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-semibold text-slate-600">Visibilidad</span>
-                    <Select
-                      value={tvForm.visibility_mode}
-                      options={[
-                        { value: "permanent", label: "Permanente" },
-                        { value: "timed", label: "Por tiempos" },
-                      ]}
-                      onChange={(value) => updateTvForm("visibility_mode", value as TvOverlayVisibilityMode)}
-                    />
-                  </label>
-                </div>
-
-                {tvForm.overlay_position === "L" ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600">Left percent</span>
-                      <input
-                        className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1}
-                        type="number"
-                        value={tvForm.overlay_left_percent}
-                        onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))}
-                      />
-                    </label>
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600">Bottom percent</span>
-                      <input
-                        className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1}
-                        type="number"
-                        value={tvForm.overlay_bottom_percent}
-                        onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))}
-                      />
-                    </label>
-                  </div>
-                ) : null}
-
-                {tvForm.visibility_mode === "timed" ? (
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600">Visible seg.</span>
-                      <input
-                        className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1}
-                        type="number"
-                        value={tvForm.visible_seconds}
-                        onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))}
-                      />
-                    </label>
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600">Oculto seg.</span>
-                      <input
-                        className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1}
-                        type="number"
-                        value={tvForm.hidden_seconds}
-                        onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))}
-                      />
-                    </label>
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-semibold text-slate-600">Transicion seg.</span>
-                      <input
-                        className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1}
-                        type="number"
-                        value={tvForm.transition_seconds}
-                        onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))}
-                      />
-                    </label>
-                  </div>
-                ) : null}
-              </div>
-            </div>
-          </Card>
-        ) : null}
 
         <Card className="min-w-0 p-4 shadow-sm">
           <div className="mb-3">

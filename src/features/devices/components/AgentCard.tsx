@@ -12,6 +12,7 @@ function AgentActionButton({
   variant = "secondary",
   disabled = false,
   title,
+  className = "",
 }: {
   children: string;
   icon: LucideIcon;
@@ -19,6 +20,7 @@ function AgentActionButton({
   variant?: "primary" | "secondary" | "success" | "warning" | "danger";
   disabled?: boolean;
   title?: string;
+  className?: string;
 }) {
   const styles = {
     primary: "bg-[#00607A] text-white hover:bg-[#004d63]",
@@ -29,7 +31,7 @@ function AgentActionButton({
   }[variant];
 
   return (
-    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles}`} type="button" onClick={onClick} disabled={disabled} title={title}>
+    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`} type="button" onClick={onClick} disabled={disabled} title={title}>
       <Icon className="h-3.5 w-3.5" />
       {children}
     </button>
@@ -250,7 +252,7 @@ const AgentCard = memo(function AgentCard({
               <AgentActionButton variant="warning" icon={PencilLine} onClick={() => onEdit(device)}>
                 Editar
               </AgentActionButton>
-              <AgentActionButton variant="danger" icon={Unlink2} onClick={() => onUnlink(device)}>
+              <AgentActionButton variant="danger" icon={Unlink2} onClick={() => onUnlink(device)} className="px-1.5 text-[10px]">
                 Desvincular
               </AgentActionButton>
             </>

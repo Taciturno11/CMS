@@ -22,6 +22,7 @@ type AgentEditModalProps = {
   hasClients: boolean;
   hasSelectedClientLocations: boolean;
   catalogsReady: boolean;
+  detectedScreensCount?: number;
   onAgentNameChange: (value: string) => void;
   onClientChange: (value: string) => void;
   onLocationChange: (value: string) => void;
@@ -45,6 +46,7 @@ export default function AgentEditModal({
   hasClients,
   hasSelectedClientLocations,
   catalogsReady,
+  detectedScreensCount = 0,
   onAgentNameChange,
   onClientChange,
   onLocationChange,
@@ -53,6 +55,7 @@ export default function AgentEditModal({
   onClose,
   onSubmit,
 }: AgentEditModalProps) {
+  const isTvLiveWithMultipleScreens = mode === "tv_live" && detectedScreensCount > 1;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 px-4 py-6">
       <div className="w-full max-w-[520px] rounded-lg border border-slate-200 bg-white shadow-2xl">
@@ -99,14 +102,20 @@ export default function AgentEditModal({
             </div>
           </div>
 
-          <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
-            Si cambias el modo, se limpiara la asignacion de contenido anterior para evitar una configuracion incompatible.
-          </p>
+          {isTvLiveWithMultipleScreens ? (
+            <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-800">
+              Modo TV live requiere exactamente 1 pantalla. Este agente tiene {detectedScreensCount} pantallas detectadas.
+            </p>
+          ) : (
+            <p className="rounded-md bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-800">
+              Si cambias el modo, se limpiara la asignacion de contenido anterior para evitar una configuracion incompatible.
+            </p>
+          )}
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">
           <Button onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" disabled={!catalogsReady || isCatalogLoading} onClick={onSubmit}>
+          <Button variant="primary" disabled={!catalogsReady || isCatalogLoading || isTvLiveWithMultipleScreens} onClick={onSubmit}>
             Guardar cambios
           </Button>
         </div>

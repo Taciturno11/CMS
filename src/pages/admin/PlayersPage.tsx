@@ -42,6 +42,7 @@ export default function PlayersPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [deviceToUnlink, setDeviceToUnlink] = useState<Device | null>(null);
   const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
+  const [linkingDeviceId, setLinkingDeviceId] = useState("");
   const [editingDeviceId, setEditingDeviceId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isCatalogLoading, setIsCatalogLoading] = useState(true);
@@ -241,6 +242,7 @@ export default function PlayersPage() {
     setAgentName(device?.player_id ?? "");
     setEnrollmentCode(device?.enrollment_code ?? "");
     setIsEnrollmentCodeReadOnly(Boolean(device?.enrollment_code));
+    setLinkingDeviceId(device?.device_id ?? "");
     setIsLinkDialogOpen(true);
   }
 
@@ -407,6 +409,7 @@ export default function PlayersPage() {
           hasClients={clients.length > 0}
           hasSelectedClientLocations={selectedClientLocations.length > 0}
           catalogsReady={catalogsReady}
+          detectedScreensCount={linkingDeviceId ? (screenCountsByDeviceId[linkingDeviceId] ?? 0) : 0}
           onEnrollmentCodeChange={setEnrollmentCode}
           onAgentNameChange={setAgentName}
           onClientChange={(value) => {
@@ -419,7 +422,10 @@ export default function PlayersPage() {
             setMode(value === "tv_publicidad" ? "tv_live" : "individual");
           }}
           onModeChange={setMode}
-          onClose={() => setIsLinkDialogOpen(false)}
+          onClose={() => {
+            setIsLinkDialogOpen(false);
+            setLinkingDeviceId("");
+          }}
           onSubmit={handleActivate}
         />
       ) : null}
@@ -439,6 +445,7 @@ export default function PlayersPage() {
           hasClients={clients.length > 0}
           hasSelectedClientLocations={selectedClientLocations.length > 0}
           catalogsReady={catalogsReady}
+          detectedScreensCount={editingDeviceId ? (screenCountsByDeviceId[editingDeviceId] ?? 0) : 0}
           onAgentNameChange={setAgentName}
           onClientChange={(value) => {
             setSelectedClientId(value);
