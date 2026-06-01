@@ -27,6 +27,15 @@ async function handleResponse<T>(response: Response) {
   return payload as T;
 }
 
+export async function getMyClient() {
+  const response = await fetch("/api/clients/me", {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+  const payload = await handleResponse<{ status: string; data: Client }>(response);
+  return payload.data;
+}
+
 export async function listClients() {
   const response = await fetch("/api/clients", {
     cache: "no-store",

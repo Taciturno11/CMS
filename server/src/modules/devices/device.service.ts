@@ -1,3 +1,4 @@
+import type { AuthenticatedRequestUser } from "../auth/auth.types";
 import type { DeviceRepository } from "./device.repository";
 import type {
   DeviceCaptureDeviceInput,
@@ -246,6 +247,17 @@ export class DeviceService {
     return {
       status: "ok",
       data: await this.deviceRepository.listDevices(),
+    };
+  }
+
+  async listClientDevices(user: AuthenticatedRequestUser) {
+    if (user.role !== "usuario_cliente" || !user.clientId) {
+      throw this.forbidden();
+    }
+
+    return {
+      status: "ok",
+      data: await this.deviceRepository.listDevicesByClientId(user.clientId),
     };
   }
 
@@ -1214,6 +1226,12 @@ export class DeviceService {
   private notFound(message: string) {
     const error = new Error(message) as Error & { status: number };
     error.status = 404;
+    return error;
+  }
+
+  private forbidden() {
+    const error = new Error("Permisos insuficientes.") as Error & { status: number };
+    error.status = 403;
     return error;
   }
 }

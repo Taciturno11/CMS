@@ -1,13 +1,13 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { MaterialIcon, StatsCard, StatusBadge } from "../../../components/admin/adminShared";
 import Select from "../../../components/ui/Select";
-import { clientMockData } from "../../../data/mock/clientMockData";
+import { useClientLocationData } from "../../../hooks/useClientLocationData";
 
-function clamp(value, min, max) {
+function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
 
-function Slider({ label, value, min, max, onChange }) {
+function Slider({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
   return (
     <label className="grid gap-2">
       <span className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-600">
@@ -19,32 +19,90 @@ function Slider({ label, value, min, max, onChange }) {
   );
 }
 
+type ScreenLayout = {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  status: string;
+  orientation: string;
+};
+
+type LocationWithLayout = {
+  id: string;
+  clientId?: string;
+  name: string;
+  address: string | null;
+  status: string;
+  screens: number;
+  online: number;
+  offline: number;
+  layout: ScreenLayout[];
+};
+
 export default function LocationScreenWorkspace() {
-  const boardRef = useRef(null);
-  const imageInputRef = useRef(null);
-  const videoInputRef = useRef(null);
-  const [locations, setLocations] = useState(() => structuredClone(clientMockData.locations));
-  const [selectedLocationId, setSelectedLocationId] = useState(clientMockData.locations[0]?.id || "");
-  const [selectedScreenId, setSelectedScreenId] = useState(clientMockData.locations[0]?.layout[0]?.id || "");
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const { locations: apiLocations, loading, error } = useClientLocationData();
+  const [locations, setLocations] = useState<LocationWithLayout[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState("");
+  const [selectedScreenId, setSelectedScreenId] = useState("");
   const [isEditingBoard, setIsEditingBoard] = useState(false);
-  const [dragState, setDragState] = useState(null);
-  const [locationMedia, setLocationMedia] = useState(() =>
-    Object.fromEntries(
-      clientMockData.locations.map((location) => [
-        location.id,
-        [
-          {
-            id: `${location.id}-welcome`,
-            name: `Promo ${location.name}`,
-            type: "image",
-            previewUrl: "",
-            target: "Toda la sede",
-            assignedScreenId: "all",
-          },
-        ],
-      ]),
-    ),
-  );
+  const [dragState, setDragState] = useState<{
+    screenId: string;
+    rect: DOMRect;
+    startX: number;
+    startY: number;
+    originalX: number;
+    originalY: number;
+    originalW: number;
+    originalH: number;
+    mode: "move" | "resize";
+  } | null>(null);
+  const [locationMedia, setLocationMedia] = useState<Record<string, Array<{ id: string; name: string; type: string; previewUrl: string; target: string; assignedScreenId: string }>>>({});
+
+  useEffect(() => {
+    if (apiLocations.length === 0) return;
+    setLocations(structuredClone(apiLocations));
+    if (!selectedLocationId) {
+      setSelectedLocationId(apiLocations[0].id);
+    }
+    if (!locationMedia[apiLocations[0].id]) {
+      setLocationMedia(
+        Object.fromEntries(
+          apiLocations.map((loc) => [
+            loc.id,
+            [
+              {
+                id: `${loc.id}-welcome`,
+                name: `Promo ${loc.name}`,
+                type: "image",
+                previewUrl: "",
+                target: "Toda la sede",
+                assignedScreenId: "all",
+              },
+            ],
+          ]),
+        ),
+      );
+    }
+  }, [apiLocations]);
+
+  useEffect(() => {
+    if (!selectedLocationId && locations.length > 0) {
+      setSelectedLocationId(locations[0].id);
+    }
+  }, [locations, selectedLocationId]);
+
+  useEffect(() => {
+    if (!selectedScreenId && locations.length > 0) {
+      const loc = locations.find((l) => l.id === selectedLocationId) || locations[0];
+      setSelectedScreenId(loc.layout[0]?.id || "");
+    }
+  }, [locations, selectedLocationId, selectedScreenId]);
 
   const selectedLocation = useMemo(() => {
     return locations.find((location) => location.id === selectedLocationId) || locations[0];
@@ -59,7 +117,7 @@ export default function LocationScreenWorkspace() {
     return { locations: locations.length, screens, online, offline: screens - online };
   }, [locations]);
 
-  function updateSelectedLocation(updater) {
+  function updateSelectedLocation(updater: (loc: LocationWithLayout) => LocationWithLayout) {
     setLocations((currentLocations) =>
       currentLocations.map((location) => {
         if (location.id !== selectedLocation.id) return location;
@@ -77,7 +135,7 @@ export default function LocationScreenWorkspace() {
     );
   }
 
-  function updateScreen(screenId, patch) {
+  function updateScreen(screenId: string, patch: Partial<ScreenLayout>) {
     updateSelectedLocation((location) => ({
       ...location,
       layout: location.layout.map((screen) => (screen.id === screenId ? { ...screen, ...patch } : screen)),
@@ -115,7 +173,7 @@ export default function LocationScreenWorkspace() {
     setSelectedScreenId(fallback?.id || "");
   }
 
-  function startDrag(event, screen) {
+  function startDrag(event: React.PointerEvent<HTMLDivElement>, screen: ScreenLayout) {
     if (!isEditingBoard || !boardRef.current) return;
 
     event.preventDefault();
@@ -134,7 +192,7 @@ export default function LocationScreenWorkspace() {
     });
   }
 
-  function startResize(event, screen) {
+  function startResize(event: React.PointerEvent<HTMLSpanElement>, screen: ScreenLayout) {
     if (!isEditingBoard || !boardRef.current) return;
 
     event.preventDefault();
@@ -154,7 +212,7 @@ export default function LocationScreenWorkspace() {
     });
   }
 
-  function handleDrag(event) {
+  function handleDrag(event: React.PointerEvent<HTMLDivElement>) {
     if (!dragState) return;
 
     const deltaX = ((event.clientX - dragState.startX) / dragState.rect.width) * 100;
@@ -174,7 +232,7 @@ export default function LocationScreenWorkspace() {
     });
   }
 
-  function handleMediaUpload(event, type) {
+  function handleMediaUpload(event: React.ChangeEvent<HTMLInputElement>, type: string) {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -195,7 +253,7 @@ export default function LocationScreenWorkspace() {
     event.target.value = "";
   }
 
-  function assignMedia(mediaId, assignedScreenId) {
+  function assignMedia(mediaId: string, assignedScreenId: string) {
     const targetScreen = selectedLocation.layout.find((screen) => screen.id === assignedScreenId);
     setLocationMedia((current) => ({
       ...current,
@@ -211,17 +269,21 @@ export default function LocationScreenWorkspace() {
     }));
   }
 
-  function removeMedia(mediaId) {
+  function removeMedia(mediaId: string) {
     setLocationMedia((current) => ({
       ...current,
       [selectedLocation.id]: (current[selectedLocation.id] || []).filter((item) => item.id !== mediaId),
     }));
   }
 
-  function getScreenMedia(screenId) {
+  function getScreenMedia(screenId: string) {
     const screenMedia = [...selectedLocationMedia].reverse().find((item) => item.assignedScreenId === screenId);
     return screenMedia || [...selectedLocationMedia].reverse().find((item) => item.assignedScreenId === "all");
   }
+
+  if (loading) return <p className="text-sm text-slate-500">Cargando...</p>;
+  if (error) return <p className="text-sm text-red-500">{error}</p>;
+  if (locations.length === 0) return <p className="text-sm text-slate-500">No hay sedes registradas.</p>;
 
   return (
     <section className="grid gap-6">

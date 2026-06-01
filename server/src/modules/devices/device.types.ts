@@ -40,6 +40,8 @@ export type DeviceCaptureDeviceInput = {
   name?: string;
 };
 
+export type DeviceWithScreenCount = DeviceRecord & { screen_count: number };
+
 export type DeviceScreenRecord = {
   id: string;
   device_id: string;

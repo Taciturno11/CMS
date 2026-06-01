@@ -23,8 +23,7 @@ const ClientDashboardPage = lazy(() => import("./pages/client/DashboardPage"));
 const ClientLocationsPage = lazy(() => import("./pages/client/LocationsPage"));
 const ClientScreensPage = lazy(() => import("./pages/client/ScreensPage"));
 const ClientContentPage = lazy(() => import("./pages/client/ContentPage"));
-const ClientSchedulingPage = lazy(() => import("./pages/client/SchedulingPage"));
-const ClientSupportPage = lazy(() => import("./pages/client/SupportPage"));
+
 const ClientSettingsPage = lazy(() => import("./pages/client/SettingsPage"));
 const PlayerPage = lazy(() => import("./pages/PlayerPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
@@ -89,15 +88,13 @@ export default function App() {
           <Route path="/player" element={<PlayerPage />} />
 
           {authRole === "client" ? (
-            <Route path="/client" element={<ClientLayout onLogout={logout} />}>
+            <Route path="/client" element={user ? <ClientLayout user={user} onLogout={logout} /> : <Navigate replace to="/" />}>
               <Route index element={<Navigate replace to="/client/dashboard" />} />
               <Route path="dashboard" element={<ClientDashboardPage />} />
               <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />
               <Route path="locations" element={<ClientLocationsPage />} />
               <Route path="screens" element={<ClientScreensPage />} />
               <Route path="content" element={<ClientContentPage />} />
-              <Route path="scheduling" element={<ClientSchedulingPage />} />
-              <Route path="support" element={<ClientSupportPage />} />
               <Route
                 path="settings"
                 element={
@@ -115,7 +112,7 @@ export default function App() {
               />
             </Route>
           ) : (
-            <Route path="/admin" element={<AdminLayout onLogout={logout} />}>
+            <Route path="/admin" element={user ? <AdminLayout user={user} onLogout={logout} /> : <Navigate replace to="/" />}>
               <Route index element={<Navigate replace to="/admin/dashboard" />} />
               <Route path="dashboard" element={<DashboardPage />} />
               <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />

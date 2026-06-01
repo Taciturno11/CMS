@@ -9,6 +9,7 @@ import type {
   DeviceScreenRecord,
   DeviceState,
   DeviceTvConfigRecord,
+  DeviceWithScreenCount,
   TvOverlayPosition,
   TvOverlayVisibilityMode,
 } from "./device.types";
@@ -141,6 +142,14 @@ export class DeviceRepository {
 
   async listDevices() {
     return this.db<DeviceRecord>("devices").orderBy("created_at", "desc");
+  }
+
+  async listDevicesByClientId(clientId: string) {
+    return this.db<DeviceWithScreenCount>("devices")
+      .select("devices.*")
+      .select(this.db.raw("(SELECT COUNT(*) FROM device_screens WHERE device_screens.device_id = devices.device_id)::int AS screen_count"))
+      .where({ client_id: clientId })
+      .orderBy("created_at", "desc");
   }
 
   async deleteDevice(deviceId: string) {

@@ -8,6 +8,15 @@ async function parseJson<T>(response: Response): Promise<T | null> {
   return response.json() as Promise<T>;
 }
 
+export async function listMyDevices() {
+  const response = await fetch("/api/me/devices", {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+  const payload = await parseJson<{ status: string; data: Device[] }>(response);
+  return payload?.data ?? [];
+}
+
 export async function listDevices() {
   const response = await fetch(DEVICES_API_URL, {
     cache: "no-store",

@@ -1,15 +1,17 @@
 import { useMemo } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import type { AuthSessionUser } from "../../hooks/useAuthSession";
 import Header from "../../components/layout/Header";
 import Shell from "../../components/layout/Shell";
 import Sidebar from "../../components/layout/Sidebar";
 import { CLIENT_SECTIONS } from "./clientNavigation";
 
 type ClientLayoutProps = {
+  user: AuthSessionUser;
   onLogout: () => void;
 };
 
-export default function ClientLayout({ onLogout }: ClientLayoutProps) {
+export default function ClientLayout({ user, onLogout }: ClientLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -29,7 +31,7 @@ export default function ClientLayout({ onLogout }: ClientLayoutProps) {
           onLogout={onLogout}
           onViewProfile={() => navigate("/client/profile")}
           statusLabel="Cuenta activa"
-          userName="Cliente Demo"
+          userName={user.name}
           userRoleLabel="Cliente"
         />
       }

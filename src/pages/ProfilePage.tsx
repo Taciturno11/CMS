@@ -1,27 +1,33 @@
+import { useEffect, useState } from "react";
 import { Activity, BadgeCheck, CalendarClock, KeyRound, Mail, MapPin, ShieldCheck, UserRound } from "lucide-react";
 import Card from "../components/ui/Card";
 import type { AuthSessionUser } from "../hooks/useAuthSession";
+import { getMyClient } from "../features/clients/clientApi";
 
 type ProfilePageProps = {
   user: AuthSessionUser;
 };
 
-function profileFromUser(user: AuthSessionUser) {
-  if (user.role === "usuario_cliente") {
-    return {
-      name: user.name,
-      roleLabel: "Usuario cliente",
-      email: user.email,
-      location: user.clientId ? `Cliente asociado: ${user.clientId}` : "Cliente asociado",
-      accent: "#2C7A62",
-      badge: "Cuenta cliente",
-      scope: "Portal de sedes, pantallas, contenido y soporte asignado.",
-      sessionStatus: "Sesion real activa",
-      securityText: "Tu acceso ya depende del backend del CMS y de un JWT valido.",
-    };
-  }
+export default function ProfilePage({ user }: ProfilePageProps) {
+  const [clientName, setClientName] = useState<string | null>(null);
 
-  return {
+  useEffect(() => {
+    if (user.role === "usuario_cliente" && user.clientId) {
+      getMyClient().then((client) => setClientName(client.name)).catch(() => undefined);
+    }
+  }, [user.role, user.clientId]);
+
+  const profile = user.role === "usuario_cliente" ? {
+    name: user.name,
+    roleLabel: "Usuario cliente",
+    email: user.email,
+    location: clientName ? `Cliente: ${clientName}` : user.clientId ? "Cliente asociado" : "Sin cliente asignado",
+    accent: "#2C7A62",
+    badge: "Cuenta cliente",
+    scope: "Portal de sedes, pantallas, contenido y soporte asignado.",
+    sessionStatus: "Sesion real activa",
+    securityText: "Tu acceso ya depende del backend del CMS y de un JWT valido.",
+  } : {
     name: user.name,
     roleLabel: "Administrador Unitek",
     email: user.email,
@@ -32,10 +38,6 @@ function profileFromUser(user: AuthSessionUser) {
     sessionStatus: "Sesion real activa",
     securityText: "Tu acceso ya depende del backend del CMS y de un JWT valido.",
   };
-}
-
-export default function ProfilePage({ user }: ProfilePageProps) {
-  const profile = profileFromUser(user);
   const initials = profile.name
     .split(" ")
     .map((part) => part[0]?.toUpperCase())
