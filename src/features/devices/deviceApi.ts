@@ -9,12 +9,34 @@ async function parseJson<T>(response: Response): Promise<T | null> {
 }
 
 export async function listMyDevices() {
-  const response = await fetch("/api/me/devices", {
+  const response = await fetch("/api/mydevices", {
     cache: "no-store",
     headers: buildAuthHeaders(),
   });
   const payload = await parseJson<{ status: string; data: Device[] }>(response);
   return payload?.data ?? [];
+}
+
+export async function getMyDevice(deviceId: string) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}`, {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+  const payload = await parseJson<{ status: string; data: DeviceDetail }>(response);
+  return payload?.data ?? null;
+}
+
+export async function updateMyDeviceContent(deviceId: string, payload: UpdateDeviceContentPayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/content`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  const result = await parseJson<{ status: string; data: DeviceContentAssignment[] }>(response);
+  return result?.data ?? null;
 }
 
 export async function listDevices() {

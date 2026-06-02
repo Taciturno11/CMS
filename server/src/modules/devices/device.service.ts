@@ -261,6 +261,16 @@ export class DeviceService {
     };
   }
 
+  async getClientDevice(user: AuthenticatedRequestUser, deviceId: string) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.getDevice(deviceId);
+  }
+
+  async updateClientDeviceContent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.updateDeviceContent(deviceId, payload);
+  }
+
   async getDevice(deviceId: string) {
     const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
 
@@ -1215,6 +1225,18 @@ export class DeviceService {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     const segment = () => Array.from({ length: 4 }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join("");
     return `${segment()}-${segment()}`;
+  }
+
+  private async assertClientOwnsDevice(user: AuthenticatedRequestUser, deviceId: string) {
+    if (user.role !== "usuario_cliente" || !user.clientId) {
+      throw this.forbidden();
+    }
+
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device || device.client_id !== user.clientId) {
+      throw this.forbidden();
+    }
   }
 
   private badRequest(message: string) {

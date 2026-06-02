@@ -6,7 +6,6 @@ import { ConfigRepository } from "../modules/config/config.repository";
 import { ConfigService } from "../modules/config/config.service";
 import { createConfigRouter } from "../modules/config/config.routes";
 import { createDeviceAdminRouter } from "../modules/devices/device.admin.routes";
-import { createDeviceClientRouter } from "../modules/devices/device.client.routes";
 import { createHealthRouter } from "../modules/health/health.routes";
 import { createLocationRouter } from "../modules/locations/location.routes";
 import { MediaService } from "../modules/media/media.service";
@@ -32,7 +31,6 @@ export function createApiRouter(databaseService: DatabaseService): ApiRouterCont
   apiRouter.use("/locations", createLocationRouter(databaseService));
   apiRouter.use("/users", createUserRouter(databaseService));
   apiRouter.use("/devices", createDeviceAdminRouter(databaseService));
-  apiRouter.use("/me/devices", createDeviceClientRouter(databaseService));
   apiRouter.use("/screens", createScreenRouter(databaseService));
   apiRouter.use("/config", createConfigRouter(configService));
   apiRouter.use("/media", createMediaRouter(mediaService));

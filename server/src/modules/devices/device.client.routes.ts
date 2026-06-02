@@ -12,8 +12,9 @@ export function createDeviceClientRouter(databaseService: DatabaseService) {
   const deviceService = new DeviceService(deviceRepository);
   const deviceController = new DeviceController(deviceService);
 
-  router.use(requireAuth);
-  router.get("/", asyncHandler(deviceController.listClientDevices));
+  router.get("/", requireAuth, asyncHandler(deviceController.listClientDevices));
+  router.get("/:deviceId", requireAuth, asyncHandler(deviceController.getClientDevice));
+  router.put("/:deviceId/content", requireAuth, asyncHandler(deviceController.updateClientDeviceContent));
 
   return router;
 }
