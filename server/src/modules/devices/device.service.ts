@@ -271,6 +271,11 @@ export class DeviceService {
     return this.updateDeviceContent(deviceId, payload);
   }
 
+  async updateClientDeviceScreen(user: AuthenticatedRequestUser, deviceId: string, screenId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.updateDeviceScreen(deviceId, screenId, payload);
+  }
+
   async getDevice(deviceId: string) {
     const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
 

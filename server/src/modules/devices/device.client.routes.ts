@@ -15,6 +15,7 @@ export function createDeviceClientRouter(databaseService: DatabaseService) {
   router.get("/", requireAuth, asyncHandler(deviceController.listClientDevices));
   router.get("/:deviceId", requireAuth, asyncHandler(deviceController.getClientDevice));
   router.put("/:deviceId/content", requireAuth, asyncHandler(deviceController.updateClientDeviceContent));
+  router.patch("/:deviceId/screens/:screenId", requireAuth, asyncHandler(deviceController.updateClientDeviceScreen));
 
   return router;
 }

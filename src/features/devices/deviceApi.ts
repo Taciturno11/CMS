@@ -39,6 +39,19 @@ export async function updateMyDeviceContent(deviceId: string, payload: UpdateDev
   return result?.data ?? null;
 }
 
+export async function updateMyDeviceScreen(deviceId: string, screenId: string, rotation: number) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/screens/${encodeURIComponent(screenId)}`, {
+    method: "PATCH",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ rotation }),
+  });
+  const result = await parseJson<{ status: string; data: DeviceScreen }>(response);
+  return result?.data ?? null;
+}
+
 export async function listDevices() {
   const response = await fetch(DEVICES_API_URL, {
     cache: "no-store",

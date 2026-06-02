@@ -1,10 +1,11 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Location } from "../../features/locations/locationApi";
 import { listLocations } from "../../features/locations/locationApi";
-import { getMyDevice, listMyDevices, updateMyDeviceContent } from "../../features/devices/deviceApi";
+import { getMyDevice, listMyDevices, updateMyDeviceContent, updateMyDeviceScreen } from "../../features/devices/deviceApi";
 import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen } from "../../features/devices/types";
 import type { MediaItem } from "../../features/media/types";
 import { listMedia } from "../../features/media/mediaApi";
+import Select from "../../components/ui/Select";
 
 function timeAgo(dateString: string | null): string {
   if (!dateString) return "—";
@@ -377,6 +378,16 @@ export default function ClientLocationsPage() {
     setTransmitting((prev) => ({ ...prev, [deviceId]: false }));
   }
 
+  async function handleRotationChange(deviceId: string, screenId: string, rotation: number) {
+    const updated = await updateMyDeviceScreen(deviceId, screenId, rotation);
+    if (updated) {
+      const refreshed = await getMyDevice(deviceId);
+      if (refreshed) {
+        setDeviceDetails((prev) => ({ ...prev, [deviceId]: refreshed }));
+      }
+    }
+  }
+
   const sortedLocations = useMemo(
     () => [...locations].sort((a, b) => a.name.localeCompare(b.name)),
     [locations],
@@ -591,6 +602,21 @@ export default function ClientLocationsPage() {
                             </div>
                           ) : (
                             <p className="mt-1.5 text-xs font-medium text-slate-400">Sin contenido</p>
+                          )}
+
+                          {online && detected && (
+                            <div className="mt-3 border-t border-slate-100 pt-3">
+                              <Select
+                                value={String(screen.rotation || 0)}
+                                options={[
+                                  { value: "0", label: "0° (Horizontal)" },
+                                  { value: "90", label: "90° (Vertical)" },
+                                  { value: "180", label: "180°" },
+                                  { value: "270", label: "270°" },
+                                ]}
+                                onChange={(value) => handleRotationChange(device.device_id, screen.id, Number(value))}
+                              />
+                            </div>
                           )}
                         </div>
                       </div>
