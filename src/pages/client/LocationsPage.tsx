@@ -522,6 +522,51 @@ export default function ClientLocationsPage() {
                 </div>
               )}
 
+              {/* Mini board */}
+              {detail && detail.screens.length > 0 && online && (() => {
+                const detected = detail.screens.filter((s) => s.is_detected && !s.missing_since);
+                if (detected.length === 0) return null;
+                const minX = Math.min(...detected.map((s) => s.x));
+                const minY = Math.min(...detected.map((s) => s.y));
+                const maxX = Math.max(...detected.map((s) => s.x + (s.width || 1920)));
+                const maxY = Math.max(...detected.map((s) => s.y + (s.height || 1080)));
+                const totalW = maxX - minX || 1920;
+                const totalH = maxY - minY || 1080;
+                return (
+                  <div className="border-t border-slate-100 px-5 py-3">
+                    <div className="relative mx-auto overflow-hidden rounded-lg bg-slate-900" style={{ maxWidth: 400, aspectRatio: `${totalW} / ${totalH}` }}>
+                      {detected.map((screen) => {
+                        const content = getScreenContent(device.device_id, screen.output_name);
+                        const left = ((screen.x - minX) / totalW) * 100;
+                        const top = ((screen.y - minY) / totalH) * 100;
+                        const w = ((screen.width || 1920) / totalW) * 100;
+                        const h = ((screen.height || 1080) / totalH) * 100;
+                        return (
+                          <div
+                            key={screen.output_name}
+                            className="absolute flex flex-col items-center justify-center overflow-hidden rounded border border-slate-600 bg-slate-800 p-1"
+                            style={{ left: `${left}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` }}
+                            title={`${screen.output_name} — ${screen.resolution}`}
+                          >
+                            {content && content.isDraft === false && content.item.url ? (
+                              content.item.type === "video" ? (
+                                <video className="absolute inset-0 h-full w-full object-cover opacity-30" src={content.item.url} muted preload="metadata" />
+                              ) : (
+                                <img className="absolute inset-0 h-full w-full object-cover opacity-30" src={content.item.url} alt={content.item.name} />
+                              )
+                            ) : null}
+                            <span className="relative z-10 truncate text-[9px] font-bold text-white drop-shadow">{screen.output_name}</span>
+                            {content && (
+                              <span className="relative z-10 mt-0.5 truncate text-[7px] text-slate-300">{content.item.name}{content.isDraft ? " ⚠" : ""}</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Screens */}
               {detail ? (
                 <div className="flex gap-3 p-5">
