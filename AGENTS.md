@@ -157,6 +157,57 @@ npm run server
 - Replace mocks gradually with API calls.
 - Do not use Prisma in this CMS.
 
+## Server Deploy (72.60.138.218)
+
+### CRITICAL: Kill zombie processes before restart
+
+The server has a known issue: `systemctl restart` does NOT always kill the old Node process. The old process keeps port 8080 and the new one silently fails to bind. This means your new code NEVER runs.
+
+**Always do this deploy sequence:**
+
+```bash
+# 1. Build local
+npm run build:all
+
+# 2. SCP frontend
+scp -r dist root@72.60.138.218:/opt/cms-signage/
+
+# 3. SCP backend (entire server/dist/ content to ROOT, not to server/dist/)
+scp -r server/dist/. root@72.60.138.218:/opt/cms-signage/
+
+# 4. Kill ALL Node processes on port 8080
+ssh root@72.60.138.218 "fuser -k 8080/tcp"
+
+# 5. Wait for systemd auto-restart, then verify
+ssh root@72.60.138.218 "sleep 3 && curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/"
+# Should return 200
+
+# 6. Verify API
+ssh root@72.60.138.218 "curl -s http://127.0.0.1:8080/api/locations"
+# Should return {"error":"Token no proporcionado."}
+```
+
+### CRITICAL: Never overwrite config/env.js on server
+
+The compiled `server/dist/config/env.js` uses relative paths (`../../..`) that work in dev but BREAK in production because the server runs from the root `/opt/cms-signage/`, not from `server/dist/`.
+
+The server has `ROOT_DIR=/opt/cms-signage` set as a systemd Environment variable. The source code (`server/src/config/env.ts`) uses this to compute correct paths. But the compiled file on the server may need manual fixes if you overwrite it.
+
+**If the server returns 404 for the SPA or uses SQLite instead of PostgreSQL:**
+```bash
+# Fix rootDir and serverDir in the compiled config
+ssh root@72.60.138.218 "sed -i 's|\.\./\.\./\.\.|\.\.|' /opt/cms-signage/config/env.js"
+```
+
+### Server paths
+
+| Local (source) | Compiled (server/dist) | Server runtime (deployed) |
+|---|---|---|
+| `server/src/config/env.ts` | `server/dist/config/env.js` | `/opt/cms-signage/config/env.js` |
+| `server/src/routes/` | `server/dist/routes/` | `/opt/cms-signage/routes/` |
+| `server/src/modules/` | `server/dist/modules/` | `/opt/cms-signage/modules/` |
+| `dist/` (Vite build) | - | `/opt/cms-signage/dist/` |
+
 ## Required Context Docs
 
 When starting from a fresh chat and user asks to read project context, read these first:
