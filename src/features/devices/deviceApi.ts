@@ -52,6 +52,19 @@ export async function updateMyDeviceScreen(deviceId: string, screenId: string, r
   return result?.data ?? null;
 }
 
+export async function updateMyDeviceScreensLayout(deviceId: string, screens: Array<{ output_name: string; x: number; y: number }>) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/screens/layout`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ screens }),
+  });
+  const result = await parseJson<{ status: string; data: DeviceScreen[] }>(response);
+  return result?.data ?? null;
+}
+
 export async function listDevices() {
   const response = await fetch(DEVICES_API_URL, {
     cache: "no-store",

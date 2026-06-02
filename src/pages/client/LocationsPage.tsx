@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Location } from "../../features/locations/locationApi";
 import { listLocations } from "../../features/locations/locationApi";
-import { getMyDevice, listMyDevices, updateMyDeviceContent, updateMyDeviceScreen } from "../../features/devices/deviceApi";
+import { getMyDevice, listMyDevices, updateMyDeviceContent, updateMyDeviceScreen, updateMyDeviceScreensLayout } from "../../features/devices/deviceApi";
 import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen } from "../../features/devices/types";
 import type { MediaItem } from "../../features/media/types";
 import { listMedia } from "../../features/media/mediaApi";
@@ -388,6 +388,23 @@ export default function ClientLocationsPage() {
     }
   }
 
+  async function handlePositionChange(deviceId: string, outputName: string, deltaX: number, deltaY: number) {
+    const detail = deviceDetails[deviceId];
+    if (!detail) return;
+    const screens = detail.screens.map((s) => ({
+      output_name: s.output_name,
+      x: s.output_name === outputName ? s.x + deltaX : s.x,
+      y: s.output_name === outputName ? s.y + deltaY : s.y,
+    }));
+    const updated = await updateMyDeviceScreensLayout(deviceId, screens);
+    if (updated) {
+      const refreshed = await getMyDevice(deviceId);
+      if (refreshed) {
+        setDeviceDetails((prev) => ({ ...prev, [deviceId]: refreshed }));
+      }
+    }
+  }
+
   const sortedLocations = useMemo(
     () => [...locations].sort((a, b) => a.name.localeCompare(b.name)),
     [locations],
@@ -545,7 +562,13 @@ export default function ClientLocationsPage() {
                           <div
                             key={screen.output_name}
                             className="absolute flex flex-col items-center justify-center overflow-hidden rounded border border-slate-600 bg-slate-800 p-1"
-                            style={{ left: `${left}%`, top: `${top}%`, width: `${w}%`, height: `${h}%` }}
+                            style={{
+                              left: `${left}%`,
+                              top: `${top}%`,
+                              width: `${w}%`,
+                              height: `${h}%`,
+                              transform: screen.rotation ? `rotate(${screen.rotation}deg)` : undefined,
+                            }}
                             title={`${screen.output_name} — ${screen.resolution}`}
                           >
                             {content && content.isDraft === false && content.item.url ? (
@@ -651,16 +674,61 @@ export default function ClientLocationsPage() {
 
                           {online && detected && (
                             <div className="mt-3 border-t border-slate-100 pt-3">
-                              <Select
-                                value={String(screen.rotation || 0)}
-                                options={[
-                                  { value: "0", label: "0° (Horizontal)" },
-                                  { value: "90", label: "90° (Vertical)" },
-                                  { value: "180", label: "180°" },
-                                  { value: "270", label: "270°" },
-                                ]}
-                                onChange={(value) => handleRotationChange(device.device_id, screen.id, Number(value))}
-                              />
+                              <div className="mb-2 flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePositionChange(device.device_id, screen.output_name, 0, -10)}
+                                  className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                                  title="Mover arriba"
+                                >
+                                  <span className="material-symbols-outlined text-sm">keyboard_arrow_up</span>
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePositionChange(device.device_id, screen.output_name, -10, 0)}
+                                  className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                                  title="Mover izquierda"
+                                >
+                                  <span className="material-symbols-outlined text-sm">keyboard_arrow_left</span>
+                                </button>
+                                <span className="flex items-center gap-0.5 text-[10px] text-slate-400">
+                                  <span>x:{screen.x}</span>
+                                  <span className="text-slate-300">·</span>
+                                  <span>y:{screen.y}</span>
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePositionChange(device.device_id, screen.output_name, 10, 0)}
+                                  className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                                  title="Mover derecha"
+                                >
+                                  <span className="material-symbols-outlined text-sm">keyboard_arrow_right</span>
+                                </button>
+                              </div>
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePositionChange(device.device_id, screen.output_name, 0, 10)}
+                                  className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                                  title="Mover abajo"
+                                >
+                                  <span className="material-symbols-outlined text-sm">keyboard_arrow_down</span>
+                                </button>
+                              </div>
+                              <div className="mt-2">
+                                <Select
+                                  value={String(screen.rotation || 0)}
+                                  options={[
+                                    { value: "0", label: "0° (Horizontal)" },
+                                    { value: "90", label: "90° (Vertical)" },
+                                    { value: "180", label: "180°" },
+                                    { value: "270", label: "270°" },
+                                  ]}
+                                  onChange={(value) => handleRotationChange(device.device_id, screen.id, Number(value))}
+                                />
+                              </div>
                             </div>
                           )}
                         </div>

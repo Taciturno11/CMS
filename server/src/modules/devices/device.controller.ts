@@ -42,6 +42,10 @@ export class DeviceController {
     res.json(await this.deviceService.updateClientDeviceScreen(req.authUser!, String(req.params.deviceId), String(req.params.screenId), req.body));
   };
 
+  updateClientDeviceScreensLayout = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateClientDeviceScreensLayout(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
   getDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.getDevice(String(req.params.deviceId)));
   };
