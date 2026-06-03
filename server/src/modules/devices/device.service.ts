@@ -281,6 +281,16 @@ export class DeviceService {
     return this.updateDeviceScreensLayout(deviceId, payload);
   }
 
+  async updateClientDeviceScreensOrder(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.updateDeviceScreensOrder(deviceId, payload);
+  }
+
+  async updateClientDeviceTvConfig(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.updateDeviceTvConfig(deviceId, payload);
+  }
+
   async getDevice(deviceId: string) {
     const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
 

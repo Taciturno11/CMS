@@ -4,28 +4,22 @@ import type { MediaService } from "./media.service";
 export class MediaController {
   constructor(private readonly mediaService: MediaService) {}
 
-  uploadMedia = (req: Request, res: Response) => {
+  uploadMedia = async (req: Request, res: Response) => {
     if (!req.file) {
       res.status(400).json({ error: "No se recibio ningun archivo." });
       return;
     }
 
-    const isVideo = req.file.mimetype.startsWith("video/");
-    res.json({
-      url: `/uploads/${req.file.filename}`,
-      name: req.file.originalname,
-      type: isVideo ? "video" : "image",
-      size: req.file.size,
-    });
+    res.json(await this.mediaService.registerUploadedMedia(req.file, req.authUser!));
   };
 
-  listMedia = async (_req: Request, res: Response) => {
-    res.json(await this.mediaService.listMedia());
+  listMedia = async (req: Request, res: Response) => {
+    res.json(await this.mediaService.listMedia(req.authUser!));
   };
 
   deleteMedia = async (req: Request, res: Response) => {
     const filename = String(req.params.filename);
-    await this.mediaService.deleteMedia(filename);
+    await this.mediaService.deleteMedia(filename, req.authUser!);
     res.json({ status: "ok" });
   };
 }

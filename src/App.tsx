@@ -93,6 +93,7 @@ export default function App() {
               <Route path="dashboard" element={<ClientDashboardPage />} />
               <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />
               <Route path="locations" element={<ClientLocationsPage />} />
+              <Route path="locations/device/:deviceId" element={<DeviceContentPage scope="client" />} />
               <Route path="screens" element={<ClientScreensPage />} />
               <Route path="content" element={<ClientContentPage />} />
               <Route

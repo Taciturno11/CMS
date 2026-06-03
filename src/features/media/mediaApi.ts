@@ -2,7 +2,10 @@ import type { MediaItem } from "./types";
 import { buildAuthHeaders } from "../../lib/authSessionStorage";
 
 export async function listMedia() {
-  const response = await fetch("/api/media", { cache: "no-store" });
+  const response = await fetch("/api/media", {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
   if (!response.ok) return [];
   return response.json() as Promise<MediaItem[]>;
 }

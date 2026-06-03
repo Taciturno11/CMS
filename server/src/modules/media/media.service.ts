@@ -1,7 +1,22 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
+import type { AuthenticatedRequestUser } from "../auth/auth.types";
 import type { DatabaseConnection } from "../../database/database.types";
 import type { MediaItem } from "./media.types";
+
+type MediaAssetRecord = {
+  id: string;
+  file_name: string;
+  original_name: string;
+  mime_type: string;
+  type: "image" | "video";
+  size: number;
+  uploaded_by_user_id: string | null;
+  client_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
 
 export class MediaService {
   constructor(
@@ -9,7 +24,12 @@ export class MediaService {
     private readonly db: DatabaseConnection,
   ) {}
 
-  async listMedia(): Promise<MediaItem[]> {
+  async listMedia(user: AuthenticatedRequestUser): Promise<MediaItem[]> {
+    if (user.role === "usuario_cliente") {
+      if (!user.clientId) return [];
+      return this.listClientMedia(user.clientId);
+    }
+
     const files = await fs.readdir(this.uploadsDir);
     const items: MediaItem[] = [];
 
@@ -33,7 +53,44 @@ export class MediaService {
     return items;
   }
 
-  async deleteMedia(filename: string) {
+  async registerUploadedMedia(file: Express.Multer.File, user: AuthenticatedRequestUser): Promise<MediaItem> {
+    if (user.role === "usuario_cliente" && !user.clientId) {
+      const error = new Error("Usuario cliente sin cliente asociado.") as Error & { status: number };
+      error.status = 403;
+      throw error;
+    }
+
+    const item = this.toMediaItem(file.filename, file.size, file.mimetype);
+    const now = new Date().toISOString();
+
+    await this.db<MediaAssetRecord>("media_assets")
+      .insert({
+        id: randomUUID(),
+        file_name: file.filename,
+        original_name: file.originalname,
+        mime_type: file.mimetype,
+        type: item.type,
+        size: file.size,
+        uploaded_by_user_id: user.userId,
+        client_id: user.role === "usuario_cliente" ? user.clientId : null,
+        created_at: now,
+        updated_at: now,
+      })
+      .onConflict("file_name")
+      .merge({
+        original_name: file.originalname,
+        mime_type: file.mimetype,
+        type: item.type,
+        size: file.size,
+        uploaded_by_user_id: user.userId,
+        client_id: user.role === "usuario_cliente" ? user.clientId : null,
+        updated_at: now,
+      });
+
+    return item;
+  }
+
+  async deleteMedia(filename: string, user: AuthenticatedRequestUser) {
     const safePath = path.resolve(this.uploadsDir, filename);
     const relativePath = path.relative(this.uploadsDir, safePath);
 
@@ -42,6 +99,8 @@ export class MediaService {
       error.status = 403;
       throw error;
     }
+
+    await this.assertCanAccessMedia(filename, user);
 
     const usage = await this.findMediaUsage(filename);
 
@@ -59,6 +118,7 @@ export class MediaService {
 
     try {
       await fs.unlink(safePath);
+      await this.db("media_assets").where({ file_name: decodeURIComponent(filename) }).del();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         const notFound = new Error("Archivo no encontrado.") as Error & { status: number };
@@ -68,6 +128,51 @@ export class MediaService {
 
       throw error;
     }
+  }
+
+  private async listClientMedia(clientId: string): Promise<MediaItem[]> {
+    const rows = await this.db<MediaAssetRecord>("media_assets")
+      .where({ client_id: clientId })
+      .orderBy("created_at", "desc");
+    const items: MediaItem[] = [];
+
+    for (const row of rows) {
+      const filePath = path.join(this.uploadsDir, row.file_name);
+      try {
+        const stat = await fs.stat(filePath);
+        if (!stat.isFile()) continue;
+        items.push(this.toMediaItem(row.file_name, stat.size || row.size, row.mime_type));
+      } catch {
+        // Ignore DB metadata for files that no longer exist on disk.
+      }
+    }
+
+    return items;
+  }
+
+  private async assertCanAccessMedia(filename: string, user: AuthenticatedRequestUser) {
+    if (user.role === "admin_unitek") return;
+
+    const decodedFilename = decodeURIComponent(filename);
+    const asset = await this.db<MediaAssetRecord>("media_assets").where({ file_name: decodedFilename }).first();
+
+    if (!asset || !user.clientId || asset.client_id !== user.clientId) {
+      const error = new Error("Archivo no encontrado.") as Error & { status: number };
+      error.status = 404;
+      throw error;
+    }
+  }
+
+  private toMediaItem(filename: string, size: number, mimeType?: string): MediaItem {
+    const ext = path.extname(filename).toLowerCase();
+    const isVideo = mimeType?.startsWith("video/") || [".mp4", ".webm"].includes(ext);
+
+    return {
+      url: `/uploads/${filename}`,
+      name: filename,
+      type: isVideo ? "video" : "image",
+      size,
+    };
   }
 
   private async findMediaUsage(filename: string) {

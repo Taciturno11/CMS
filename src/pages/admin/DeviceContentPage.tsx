@@ -43,7 +43,20 @@ import {
 } from "../../features/devices/deviceContentLayout";
 import DeviceBlockedState from "../../features/devices/components/DeviceBlockedState";
 import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceHardwareStatusPanel";
-import { getDevice, updateDeviceContent, updateDeviceScreen, updateDeviceScreensLayout, updateDeviceScreensOrder, updateDeviceTvConfig } from "../../features/devices/deviceApi";
+import {
+  getDevice,
+  getMyDevice,
+  updateDeviceContent,
+  updateDeviceScreen,
+  updateDeviceScreensLayout,
+  updateDeviceScreensOrder,
+  updateDeviceTvConfig,
+  updateMyDeviceContent,
+  updateMyDeviceScreen,
+  updateMyDeviceScreensLayout,
+  updateMyDeviceScreensOrder,
+  updateMyDeviceTvConfig,
+} from "../../features/devices/deviceApi";
 import { getBusinessModelLabel, getModeLabel } from "../../features/devices/agentUi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
@@ -81,7 +94,11 @@ const defaultTvForm: TvFormState = {
   transition_seconds: 1,
 };
 
-export default function DeviceContentPage() {
+type DeviceContentPageProps = {
+  scope?: "admin" | "client";
+};
+
+export default function DeviceContentPage({ scope = "admin" }: DeviceContentPageProps) {
   const navigate = useNavigate();
   const { deviceId = "" } = useParams();
   const [searchParams] = useSearchParams();
@@ -124,8 +141,18 @@ export default function DeviceContentPage() {
   const [selectedSwapIndex, setSelectedSwapIndex] = useState<number | null>(null);
 
   const decodedDeviceId = decodeURIComponent(deviceId);
+  const isClientScope = scope === "client";
+  const readDevice = isClientScope ? getMyDevice : getDevice;
+  const saveDeviceContent = isClientScope ? updateMyDeviceContent : updateDeviceContent;
+  const saveDeviceScreen = isClientScope ? updateMyDeviceScreen : updateDeviceScreen;
+  const saveDeviceScreensLayout = isClientScope ? updateMyDeviceScreensLayout : updateDeviceScreensLayout;
+  const saveDeviceScreensOrder = isClientScope ? updateMyDeviceScreensOrder : updateDeviceScreensOrder;
+  const saveDeviceTvConfig = isClientScope ? updateMyDeviceTvConfig : updateDeviceTvConfig;
+  const backPath = isClientScope ? "/client/locations" : "/admin/players";
+  const backLabel = isClientScope ? "Volver a Mis sedes" : "Volver a Agentes";
   const returnToScreens = searchParams.get("from") === "screens";
-  const screensPath = `/admin/screens?deviceId=${encodeURIComponent(decodedDeviceId)}`;
+  const screensPath = isClientScope ? "/client/locations" : `/admin/screens?deviceId=${encodeURIComponent(decodedDeviceId)}`;
+  const screensLabel = isClientScope ? "Volver a Mis sedes" : "Volver a Pantallas";
   const detectedScreens = useMemo(() => (device ? getDetectedScreens(device) : []), [device]);
   const missingScreens = useMemo(() => device?.screens.filter((screen) => screen.is_detected === false) ?? [], [device]);
   const bounds = useMemo(() => getBoardBounds(detectedScreens), [detectedScreens]);
@@ -143,7 +170,7 @@ export default function DeviceContentPage() {
     if (!decodedDeviceId) return;
     setIsLoading(true);
     try {
-      const [nextDevice, nextMedia] = await Promise.all([getDevice(decodedDeviceId), listMedia()]);
+      const [nextDevice, nextMedia] = await Promise.all([readDevice(decodedDeviceId), listMedia()]);
       setDevice(nextDevice);
       setMediaItems(nextMedia);
     } catch {
@@ -471,7 +498,7 @@ export default function DeviceContentPage() {
 
     setIsTransmitting(true);
 
-    const saved = await updateDeviceContent(device.device_id, { assignments });
+    const saved = await saveDeviceContent(device.device_id, { assignments });
     if (!saved) {
       setStatusMessage("No se pudo guardar el contenido.");
       setIsTransmitting(false);
@@ -479,7 +506,7 @@ export default function DeviceContentPage() {
     }
 
     if (hasWallOrderChanged) {
-      const orderSaved = await updateDeviceScreensOrder(device.device_id, draftWallOrder);
+      const orderSaved = await saveDeviceScreensOrder(device.device_id, draftWallOrder);
       if (!orderSaved) {
         setStatusMessage("No se pudo guardar el orden del videowall.");
         setIsTransmitting(false);
@@ -487,7 +514,7 @@ export default function DeviceContentPage() {
       }
     }
 
-    setDevice(await getDevice(device.device_id));
+    setDevice(await readDevice(device.device_id));
     setIsTransmitting(false);
     setStatusMessage("Configuración transmitida. El agente la recibirá al consultar su configuración.");
   }
@@ -514,13 +541,13 @@ export default function DeviceContentPage() {
   async function handleRotationChange(screenId: string, rotationValue: string) {
     if (!device) return;
 
-    const updated = await updateDeviceScreen(device.device_id, screenId, Number(rotationValue));
+    const updated = await saveDeviceScreen(device.device_id, screenId, Number(rotationValue));
     if (!updated) {
       setStatusMessage("No se pudo guardar la rotacion.");
       return;
     }
 
-    setDevice(await getDevice(device.device_id));
+    setDevice(await readDevice(device.device_id));
   }
 
   function moveScreenByOutput(outputName: string, direction: MoveDirection) {
@@ -599,7 +626,7 @@ export default function DeviceContentPage() {
   async function handleSaveScreenLayout() {
     if (!device) return;
 
-    const saved = await updateDeviceScreensLayout(
+    const saved = await saveDeviceScreensLayout(
       device.device_id,
       (() => {
         const normalizedLayout = normalizeDraftLayoutToBase(detectedScreens, draftScreenLayout);
@@ -618,7 +645,7 @@ export default function DeviceContentPage() {
     }
 
     setStatusMessage("Layout de pantallas guardado.");
-    setDevice(await getDevice(device.device_id));
+    setDevice(await readDevice(device.device_id));
     setIsEditingDistribution(false);
     setHasPendingLayoutSave(false);
   }
@@ -640,14 +667,14 @@ export default function DeviceContentPage() {
   async function handleTvConfigSave() {
     if (!device) return;
 
-    const saved = await updateDeviceTvConfig(device.device_id, tvForm);
+    const saved = await saveDeviceTvConfig(device.device_id, tvForm);
     if (!saved) {
       setStatusMessage("No se pudo guardar la configuracion TV.");
       return;
     }
 
     setStatusMessage("Configuracion TV actualizada.");
-    setDevice(await getDevice(device.device_id));
+    setDevice(await readDevice(device.device_id));
   }
 
   function updateTvForm<K extends keyof TvFormState>(key: K, value: TvFormState[K]) {
@@ -708,7 +735,7 @@ export default function DeviceContentPage() {
         <div className="text-center">
           <MaterialIcon className="text-4xl text-slate-400">error</MaterialIcon>
           <p className="mt-2 font-semibold text-slate-950">Agente no encontrado</p>
-          <Button className="mt-4" onClick={() => navigate("/admin/players")}>Volver</Button>
+          <Button className="mt-4" onClick={() => navigate(backPath)}>Volver</Button>
         </div>
       </Card>
     );
@@ -720,6 +747,9 @@ export default function DeviceContentPage() {
         device={device}
         returnToScreens={returnToScreens}
         screensPath={screensPath}
+        screensLabel={screensLabel}
+        agentsPath={backPath}
+        agentsLabel={backLabel}
         onRefresh={refresh}
       />
     );

@@ -46,6 +46,14 @@ export class DeviceController {
     res.json(await this.deviceService.updateClientDeviceScreensLayout(req.authUser!, String(req.params.deviceId), req.body));
   };
 
+  updateClientDeviceScreensOrder = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateClientDeviceScreensOrder(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
+  updateClientDeviceTvConfig = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.updateClientDeviceTvConfig(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
   getDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.getDevice(String(req.params.deviceId)));
   };

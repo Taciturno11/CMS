@@ -292,6 +292,25 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
     });
   }
 
+  const hasMediaAssets = await db.schema.hasTable("media_assets");
+
+  if (!hasMediaAssets) {
+    await db.schema.createTable("media_assets", (table) => {
+      table.string("id").primary();
+      table.string("file_name").notNullable().unique();
+      table.string("original_name").notNullable();
+      table.string("mime_type").notNullable();
+      table.string("type").notNullable();
+      table.integer("size").notNullable().defaultTo(0);
+      table.string("uploaded_by_user_id");
+      table.string("client_id");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("uploaded_by_user_id").references("users.id").onDelete("SET NULL");
+      table.foreign("client_id").references("clients.id").onDelete("CASCADE");
+    });
+  }
+
   const hasDeviceHeartbeats = await db.schema.hasTable("device_heartbeats");
 
   if (!hasDeviceHeartbeats) {

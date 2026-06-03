@@ -10,10 +10,21 @@ type DeviceBlockedStateProps = {
   device: DeviceDetail;
   returnToScreens: boolean;
   screensPath: string;
+  screensLabel?: string;
+  agentsPath?: string;
+  agentsLabel?: string;
   onRefresh: () => void | Promise<void>;
 };
 
-export default function DeviceBlockedState({ device, returnToScreens, screensPath, onRefresh }: DeviceBlockedStateProps) {
+export default function DeviceBlockedState({
+  device,
+  returnToScreens,
+  screensPath,
+  screensLabel = "Volver a Pantallas",
+  agentsPath = "/admin/players",
+  agentsLabel = "Volver a Agentes",
+  onRefresh,
+}: DeviceBlockedStateProps) {
   const navigate = useNavigate();
   const blockedState = getBlockedStateCopy(device);
 
@@ -34,11 +45,11 @@ export default function DeviceBlockedState({ device, returnToScreens, screensPat
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             <Button variant={returnToScreens ? "primary" : undefined} onClick={() => navigate(screensPath)}>
               <MaterialIcon className="text-base">connected_tv</MaterialIcon>
-              Volver a Pantallas
+              {screensLabel}
             </Button>
-            <Button onClick={() => navigate("/admin/players")}>
+            <Button onClick={() => navigate(agentsPath)}>
               <MaterialIcon className="text-base">arrow_back</MaterialIcon>
-              Volver a Agentes
+              {agentsLabel}
             </Button>
             <Button onClick={() => void onRefresh()}>
               <MaterialIcon className="text-base">refresh</MaterialIcon>

@@ -65,6 +65,34 @@ export async function updateMyDeviceScreensLayout(deviceId: string, screens: Arr
   return result?.data ?? null;
 }
 
+export async function updateMyDeviceScreensOrder(deviceId: string, order: string[]) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/screens/order`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ order }),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceScreen[] }>(response);
+  return result?.data ?? null;
+}
+
+export async function updateMyDeviceTvConfig(deviceId: string, payload: UpdateDeviceTvConfigPayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-config`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvConfig }>(response);
+  return result?.data ?? null;
+}
+
 export async function listDevices() {
   const response = await fetch(DEVICES_API_URL, {
     cache: "no-store",
