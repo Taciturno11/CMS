@@ -6,6 +6,7 @@ import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen } from
 import type { MediaItem } from "../../features/media/types";
 import { listMedia } from "../../features/media/mediaApi";
 import Select from "../../components/ui/Select";
+import Card from "../../components/ui/Card";
 
 // ─── Helpers ───
 
@@ -416,104 +417,172 @@ export default function ClientLocationsPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto">
             {!managerDetail ? (
               <div className="flex items-center justify-center py-20 text-sm text-slate-400">Cargando...</div>
             ) : (
-              <div className="mx-auto max-w-6xl space-y-6">
-                {/* Pizarra */}
-                <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="border-b border-slate-100 px-5 py-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Pizarra</p>
-                    <h3 className="mt-1 text-lg font-semibold text-slate-900">{managerDevice.device_id.slice(0, 22)}</h3>
-                  </div>
-                  <div className="p-5">
-                    {(() => {
-                      const ds = managerDetail.screens.filter((s) => s.is_detected && !s.missing_since);
-                      if (ds.length === 0) return <p className="text-center text-sm text-slate-400 py-10">No hay pantallas detectadas.</p>;
-                      const minX = Math.min(...ds.map((s) => s.x)), minY = Math.min(...ds.map((s) => s.y));
-                      const maxX = Math.max(...ds.map((s) => s.x + (s.width || 1920))), maxY = Math.max(...ds.map((s) => s.y + (s.height || 1080)));
-                      const tw = maxX - minX || 1920, th = maxY - minY || 1080;
-                      const nx = (x: number) => ((x - minX) / tw) * 100, ny = (y: number) => ((y - minY) / th) * 100;
-                      const nw = (w: number) => (w / tw) * 100, nh = (h: number) => (h / th) * 100;
-                      return (
-                        <>
-                          <div ref={boardRef} className={`relative aspect-[16/9] overflow-hidden rounded-[18px] border bg-[#d8dbe0] shadow-inner ${editingBoard ? "border-blue-300 ring-4 ring-blue-500/10" : "border-slate-300"}`}
-                            onPointerMove={editingBoard ? handleDrag : undefined} onPointerUp={editingBoard ? endDrag : undefined} onPointerCancel={editingBoard ? endDrag : undefined}>
-                            <div className="absolute inset-5 rounded-[14px] border border-slate-400/50 bg-[#c9cdd3]" /><div className="absolute inset-x-[18%] bottom-[8%] h-2 rounded-full bg-slate-500/30" />
-                            <div className="absolute left-[4%] top-[6%] rounded-md bg-slate-700 px-2 py-1 text-xs font-semibold text-white shadow-sm">Entrada</div>
-                            <div className="absolute bottom-[6%] right-[5%] rounded-md bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-600 ring-1 ring-slate-300">Caja</div>
+              <div className="grid gap-5 p-5">
+                {/* Two-column: pizarra + inspector */}
+                <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+                  {/* LEFT: Pizarra */}
+                  <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm" style={{ backgroundImage: "linear-gradient(to right, rgba(15,23,42,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.06) 1px, transparent 1px)", backgroundSize: "32px 32px" }}>
+                    <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start border-b border-slate-200/60 bg-white/20 backdrop-blur-sm">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-800">{managerDetail.screens.filter((s) => s.is_detected && !s.missing_since).length} pantallas</span>
+                        {managerDetail.screens.filter((s) => !s.is_detected || s.missing_since).length > 0 && (
+                          <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700">{managerDetail.screens.filter((s) => !s.is_detected || s.missing_since).length} no detectadas</span>
+                        )}
+                        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-[11px] font-bold text-slate-600 backdrop-blur-sm">
+                          <span className="material-symbols-outlined text-base">open_with</span>
+                          {editingBoard ? "Modo edicion" : "Distribucion detectada"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+                        {editingBoard ? (
+                          <>
+                            <button type="button" onClick={async () => { const d = deviceDetails[managerDeviceId]; if (d) { const screens = d.screens.map((s) => ({ output_name: s.output_name, x: s.x, y: s.y })); await updateMyDeviceScreensLayout(managerDeviceId, screens); const r = await getMyDevice(managerDeviceId); if (r) setDeviceDetails((prev) => ({ ...prev, [managerDeviceId]: r })); } setEditingBoard(false); }} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700">
+                              <span className="material-symbols-outlined text-sm">save</span>Guardar
+                            </button>
+                            <button type="button" onClick={() => { const r = getMyDevice(managerDeviceId).then((d) => { if (d) setDeviceDetails((prev) => ({ ...prev, [managerDeviceId]: d })); }); setEditingBoard(false); setSelectedScreen(null); }} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+                          </>
+                        ) : (
+                          <>
+                            {draftAssignments[managerDeviceId] && Object.keys(draftAssignments[managerDeviceId]).length > 0 && (
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 self-center">{Object.keys(draftAssignments[managerDeviceId]).length} pend.</span>
+                            )}
+                            <button type="button" disabled={transmitting[managerDeviceId] || !draftAssignments[managerDeviceId] || Object.keys(draftAssignments[managerDeviceId]).length === 0} onClick={() => handleTransmit(managerDeviceId)} className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400">
+                              {transmitting[managerDeviceId] ? <><span className="material-symbols-outlined text-sm animate-spin">progress_activity</span>Transmitiendo...</> : <><span className="material-symbols-outlined text-sm">cast</span>Transmitir</>}
+                            </button>
+                            <button type="button" onClick={() => setEditingBoard(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-50">
+                              <span className="material-symbols-outlined text-sm">edit</span>Editar
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="p-4">
+                      {(() => {
+                        const ds = managerDetail.screens.filter((s) => s.is_detected && !s.missing_since);
+                        if (ds.length === 0) return <div className="grid min-h-[360px] place-items-center rounded-lg border border-dashed border-slate-300 bg-white/45 text-center text-sm font-semibold text-slate-600">Sin pantallas detectadas.</div>;
+                        const minX = Math.min(...ds.map((s) => s.x)), minY = Math.min(...ds.map((s) => s.y));
+                        const maxX = Math.max(...ds.map((s) => s.x + (s.width || 1920))), maxY = Math.max(...ds.map((s) => s.y + (s.height || 1080)));
+                        const tw = maxX - minX || 1920, th = maxY - minY || 1080;
+                        const nx = (x: number) => ((x - minX) / tw) * 100, ny = (y: number) => ((y - minY) / th) * 100;
+                        const nw = (w: number) => (w / tw) * 100, nh = (h: number) => (h / th) * 100;
+                        return (
+                          <div ref={boardRef} className="relative overflow-hidden rounded-xl border border-slate-300/50 bg-white/10" style={{ aspectRatio: `${tw} / ${th}` }} onPointerMove={editingBoard ? handleDrag : undefined} onPointerUp={editingBoard ? endDrag : undefined} onPointerCancel={editingBoard ? endDrag : undefined}>
                             {ds.map((screen) => {
-                              const c = getScreenContent(managerDevice.device_id, screen.output_name);
+                              const c = getScreenContent(managerDeviceId, screen.output_name);
                               const isSel = selectedScreen?.id === screen.id;
+                              const rot = ((screen.rotation || 0) % 360 + 360) % 360;
                               return (
-                                <div key={screen.output_name} className={`absolute rounded-[10px] border p-1.5 shadow-lg transition ${editingBoard ? "cursor-move" : ""} ${isSel ? "border-blue-400 ring-4 ring-blue-500/20" : "border-slate-500"}`}
-                                  style={{ left: `${nx(screen.x)}%`, top: `${ny(screen.y)}%`, width: `${nw(screen.width || 1920)}%`, height: `${nh(screen.height || 1080)}%`, transform: screen.rotation ? `rotate(${screen.rotation}deg)` : undefined }}
-                                  onPointerDown={editingBoard ? (e) => startDrag(e, screen) : undefined} onClick={() => editingBoard && setSelectedScreen(screen)}>
-                                  {editingBoard && <button className="absolute -right-2 -top-2 z-10 grid h-6 w-6 place-items-center rounded-full bg-red-600 text-white shadow-md hover:bg-red-700" type="button" onClick={(e) => e.stopPropagation()}><span className="material-symbols-outlined text-sm">close</span></button>}
-                                  <div className="relative flex h-full min-h-0 flex-col justify-between overflow-hidden rounded-[7px] border border-slate-700 bg-gradient-to-b from-slate-800 to-slate-950 p-2 text-white">
-                                    {c && c.isDraft === false && c.item.url ? (c.item.type === "video" ? <video className="absolute inset-0 h-full w-full object-cover" src={c.item.url} muted loop autoPlay playsInline /> : <img className="absolute inset-0 h-full w-full object-cover" src={c.item.url} alt={c.item.name} />) : null}
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-black/35" />
-                                    <div className="relative z-10 flex items-start justify-between gap-2"><span className="truncate text-xs font-semibold drop-shadow">{screen.output_name}</span><span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-emerald-400" /></div>
-                                    <span className="relative z-10 truncate text-[10px] text-slate-200 drop-shadow">{c ? c.item.name : screen.resolution}</span>
+                                <div key={screen.output_name} className="group absolute grid place-items-center text-left cursor-pointer transition" style={{ left: `${nx(screen.x)}%`, top: `${ny(screen.y)}%`, width: `${nw(screen.width || 1920)}%`, height: `${nh(screen.height || 1080)}%`, zIndex: isSel ? 10 : 1 }}
+                                  onPointerDown={editingBoard ? (e) => startDrag(e, screen) : undefined} onClick={() => { if (editingBoard) setSelectedScreen(screen); else setSelectedScreen(screen); }}>
+                                  <div className={`relative overflow-hidden rounded-lg bg-slate-900 shadow-[0_8px_20px_rgba(15,23,42,0.15)] w-full h-full ${isSel ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100" : editingBoard ? "ring-1 ring-slate-900/10 group-hover:ring-2 group-hover:ring-blue-300" : "ring-1 ring-slate-700/20"}`}
+                                    style={{ transform: rot ? `rotate(${rot}deg)` : undefined, transformOrigin: "center center" }}>
+                                    {c && c.isDraft === false && c.item.url ? (
+                                      c.item.type === "video" ? <video className="absolute inset-0 h-full w-full object-cover" src={c.item.url} muted loop autoPlay playsInline /> : <img className="absolute inset-0 h-full w-full object-cover opacity-95" src={c.item.url} alt={c.item.name} />
+                                    ) : <div className="absolute inset-0 grid place-items-center text-white/35"><span className="material-symbols-outlined text-4xl">desktop_windows</span></div>}
+                                    <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm" style={{ backgroundColor: "rgba(0,0,0,0.6)" }}>
+                                      <span className={`h-1.5 w-1.5 rounded-full ${isOnline(managerDevice) ? "bg-emerald-400" : "bg-amber-300"}`} />{screen.output_name}
+                                    </span>
+                                    {c && <span className="absolute bottom-2 right-2 rounded bg-black/45 px-2 py-1 text-[9px] font-bold text-white/80 backdrop-blur-sm truncate max-w-[80%]">{c.item.name}{c.isDraft ? " ⚠" : ""}</span>}
+                                    {editingBoard && isSel && <span className="absolute -bottom-2 -right-2 z-10 h-5 w-5 cursor-nwse-resize rounded-full border-2 border-white bg-blue-600 shadow-md" onPointerDown={(e) => startResize(e, screen)} />}
                                   </div>
-                                  {editingBoard && isSel && <span className="absolute -bottom-2 -right-2 z-10 h-5 w-5 cursor-nwse-resize rounded-full border-2 border-white bg-blue-600 shadow-md" onPointerDown={(e) => startResize(e, screen)} title="Dimensiones" />}
                                 </div>
                               );
                             })}
                           </div>
-                          {editingBoard && selectedScreen && (
-                            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4">
-                              <div className="grid gap-4 lg:grid-cols-[minmax(180px,1fr)_2fr]">
-                                <label className="grid gap-2"><span className="text-xs font-semibold text-slate-600">Nombre</span><input className="rounded-md border border-slate-200 bg-white px-3 py-2 text-sm outline-none" value={selectedScreen.output_name} readOnly /></label>
-                                <div className="grid gap-3 md:grid-cols-4">
-                                  <Slider label="X" value={nx(selectedScreen.x)} min={0} max={100 - nw(selectedScreen.width || 1920)} onChange={() => {}} />
-                                  <Slider label="Y" value={ny(selectedScreen.y)} min={0} max={100 - nh(selectedScreen.height || 1080)} onChange={() => {}} />
-                                  <Slider label="Ancho" value={nw(selectedScreen.width || 1920)} min={5} max={100 - nx(selectedScreen.x)} onChange={() => {}} />
-                                  <Slider label="Alto" value={nh(selectedScreen.height || 1080)} min={5} max={100 - ny(selectedScreen.y)} onChange={() => {}} />
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                        </>
-                      );
-                    })()}
-                  </div>
-                </section>
+                        );
+                      })()}
+                    </div>
+                  </Card>
 
-                {/* Screens */}
-                <section className="rounded-xl border border-slate-200 bg-white shadow-sm">
-                  <div className="border-b border-slate-100 px-5 py-4">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">Pantallas</p>
-                    <h3 className="mt-1 text-lg font-semibold text-slate-900">Contenido y configuracion</h3>
-                  </div>
-                  <div className="flex gap-3 p-5">
-                    {managerDetail.screens.map((screen) => {
-                      const c = getScreenContent(managerDevice.device_id, screen.output_name);
-                      const det = screen.is_detected && !screen.missing_since;
-                      const on = isOnline(managerDevice);
-                      return (
-                        <div key={screen.output_name} className={`min-w-0 flex-1 rounded-lg border transition ${!on ? "border-slate-100 bg-slate-50 opacity-60" : det ? c ? "border-slate-200 bg-white" : "border-dashed border-slate-300 bg-slate-50" : "border-red-200 bg-red-50"}`}>
-                          {det && c && <div className="aspect-[16/9] overflow-hidden rounded-t-lg bg-slate-100">{c.item.type === "video" ? <div className="relative h-full w-full"><video className="h-full w-full object-cover" src={c.item.url} muted preload="metadata" /><span className="absolute inset-0 grid place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full bg-black/40 text-white"><span className="material-symbols-outlined text-base">play_arrow</span></span></span></div> : <img className="h-full w-full object-cover" src={c.item.url} alt={c.item.name} loading="lazy" />}</div>}
-                          <div className="p-3">
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 items-center gap-2"><span className={`material-symbols-outlined text-sm ${det ? "text-emerald-500" : "text-red-500"}`}>{det ? "check_circle" : "error"}</span><p className="truncate text-sm font-semibold text-slate-900">{screen.output_name}</p><span className="shrink-0 text-[10px] font-medium text-slate-400">{screen.resolution}</span></div>
-                              {on && det && <button type="button" onClick={() => setAssignTarget({ deviceId: managerDevice.device_id, outputName: screen.output_name })} className={`shrink-0 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold transition ${c ? "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50" : "bg-blue-600 text-white hover:bg-blue-700"}`}>{c ? "Cambiar" : "Asignar"}</button>}
-                            </div>
-                            {!det ? <p className="mt-1.5 text-xs font-medium text-red-500">Perdida {timeAgo(screen.missing_since || screen.last_reported_at)}</p> : c ? <div className="mt-2 flex items-center gap-2"><span className="min-w-0 truncate text-xs font-medium text-slate-600">{c.item.name}</span>{c.isDraft && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[9px] font-bold uppercase text-amber-700">Pendiente</span>}</div> : <p className="mt-1.5 text-xs font-medium text-slate-400">Sin contenido</p>}
-                            {on && det && (
-                              <div className="mt-3 border-t border-slate-100 pt-3 space-y-2">
-                                <div className="flex items-center justify-center gap-1"><button type="button" onClick={() => handlePositionChange(managerDevice.device_id, screen.output_name, 0, -10)} className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50"><span className="material-symbols-outlined text-sm">keyboard_arrow_up</span></button></div>
-                                <div className="flex items-center justify-center gap-1"><button type="button" onClick={() => handlePositionChange(managerDevice.device_id, screen.output_name, -10, 0)} className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50"><span className="material-symbols-outlined text-sm">keyboard_arrow_left</span></button><span className="text-[10px] text-slate-400 px-2">x:{screen.x}·y:{screen.y}</span><button type="button" onClick={() => handlePositionChange(managerDevice.device_id, screen.output_name, 10, 0)} className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50"><span className="material-symbols-outlined text-sm">keyboard_arrow_right</span></button></div>
-                                <div className="flex items-center justify-center gap-1"><button type="button" onClick={() => handlePositionChange(managerDevice.device_id, screen.output_name, 0, 10)} className="grid h-6 w-6 place-items-center rounded border border-slate-200 bg-white text-slate-400 hover:bg-slate-50"><span className="material-symbols-outlined text-sm">keyboard_arrow_down</span></button></div>
-                                <Select value={String(screen.rotation || 0)} options={[{ value: "0", label: "0° (H)" }, { value: "90", label: "90° (V)" }, { value: "180", label: "180°" }, { value: "270", label: "270°" }]} onChange={(v) => handleRotationChange(managerDevice.device_id, screen.id, Number(v))} />
-                              </div>
-                            )}
+                  {/* RIGHT: Inspector */}
+                  <Card className="overflow-hidden p-0 shadow-sm xl:self-start">
+                    <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Inspector</p>
+                        <h3 className="mt-0.5 truncate text-base font-bold text-slate-950">{selectedScreen?.output_name || "Selecciona una pantalla"}</h3>
+                        <p className="mt-0.5 text-[11px] font-semibold text-slate-500">Rotacion, posicion y contenido.</p>
+                      </div>
+                      {selectedScreen && <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${selectedScreen.is_detected && !selectedScreen.missing_since ? "border-emerald-200 bg-emerald-50 text-emerald-700" : "border-red-200 bg-red-50 text-red-700"}`}>{selectedScreen.is_detected && !selectedScreen.missing_since ? "Detectada" : "Perdida"}</span>}
+                    </div>
+                    {selectedScreen ? (
+                      <div className="grid gap-3 p-3">
+                        <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
+                          <div>
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Resolucion</p>
+                            <p className="mt-0.5 font-mono text-xs font-bold text-slate-950">{selectedScreen.resolution}</p>
+                          </div>
+                          <div className="border-t border-slate-200 pt-2">
+                            <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Contenido</p>
+                            {(() => { const sc = getScreenContent(managerDeviceId, selectedScreen.output_name); return <p className="mt-0.5 truncate text-xs font-bold text-blue-700">{sc ? sc.item.name : "Sin contenido"}</p>; })()}
                           </div>
                         </div>
+                        <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
+                          <label className="grid gap-1.5">
+                            <span className="text-xs font-bold text-slate-700">Rotacion</span>
+                            <Select value={String(selectedScreen.rotation || 0)} options={[{ value: "0", label: "0 grados (Horizontal)" }, { value: "90", label: "90 grados (Vertical)" }, { value: "180", label: "180 grados" }, { value: "270", label: "270 grados" }]} onChange={(v) => handleRotationChange(managerDeviceId, selectedScreen.id, Number(v))} />
+                          </label>
+                          <div className="grid gap-1.5">
+                            <span className="text-xs font-bold text-slate-700">Mover pantalla</span>
+                            <div className="grid grid-cols-2 gap-2">
+                              {[{ dx: 0, dy: -10, icon: "keyboard_arrow_up", label: "Arriba" }, { dx: -10, dy: 0, icon: "keyboard_arrow_left", label: "Izquierda" }, { dx: 10, dy: 0, icon: "keyboard_arrow_right", label: "Derecha" }, { dx: 0, dy: 10, icon: "keyboard_arrow_down", label: "Abajo" }].map((d) => (
+                                <button key={d.label} type="button" onClick={() => handlePositionChange(managerDeviceId, selectedScreen.output_name, d.dx, d.dy)} className="inline-flex items-center justify-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700">
+                                  <span className="material-symbols-outlined text-sm">{d.icon}</span>{d.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="grid content-start gap-2 rounded-lg border border-slate-200 bg-white p-3">
+                          <button type="button" onClick={() => selectedScreen.is_detected && !selectedScreen.missing_since && isOnline(managerDevice) && setAssignTarget({ deviceId: managerDeviceId, outputName: selectedScreen.output_name })} className="inline-flex items-center justify-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-100 disabled:opacity-50" disabled={!selectedScreen.is_detected || !!selectedScreen.missing_since || !isOnline(managerDevice)}>
+                            <span className="material-symbols-outlined text-sm">add_photo_alternate</span>
+                            Escoger contenido
+                          </button>
+                          <p className="text-[11px] font-medium leading-4 text-slate-500">{editingBoard ? "Guarda los cambios de posicion antes de transmitir." : "Selecciona una pantalla y asigna contenido."}</p>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="p-3 text-xs font-semibold text-slate-500">Selecciona una pantalla de la pizarra.</div>
+                    )}
+                  </Card>
+                </div>
+
+                {/* Media Gallery */}
+                <section className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                  <h3 className="mb-3 font-semibold text-slate-950">Galeria multimedia</h3>
+                  <div className="mb-3 flex gap-1.5">
+                    {[{ key: "todos", label: "Favoritos", icon: "auto_awesome" }, { key: "imagenes", label: "Imagenes", icon: "image" }, { key: "videos", label: "Videos", icon: "movie" }].map((t) => {
+                      const active = (!t.key || t.key === "todos") ? true : false;
+                      return (
+                        <button key={t.key} type="button" className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${false ? "border-blue-200 bg-blue-50 text-blue-700" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"}`}>
+                          <span className="material-symbols-outlined text-sm">{t.icon}</span>{t.label}
+                        </button>
                       );
                     })}
                   </div>
+                  {mediaItems.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-6 text-center text-sm text-slate-500">No hay archivos. Subi desde la pagina Contenido.</div>
+                  ) : (
+                    <div className="flex gap-3 overflow-x-auto pb-2">
+                      {mediaItems.map((item) => (
+                        <article key={item.url} className={`group w-52 shrink-0 overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:border-blue-300 hover:shadow-md ${(() => { const detail = deviceDetails[managerDeviceId]; return detail?.content_assignments.some((a) => a.content_url === item.url) ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"; })()}`}>
+                          <button type="button" className="block w-full text-left" onClick={() => { if (!selectedScreen || !selectedScreen.is_detected || selectedScreen.missing_since || !isOnline(managerDevice)) return; handleAssign(managerDeviceId, selectedScreen.output_name, item); }}>
+                            <div className="aspect-video overflow-hidden bg-slate-100">
+                              {item.type === "video" ? (
+                                <div className="relative h-full w-full"><video className="h-full w-full object-cover" src={item.url} muted loop playsInline /><span className="absolute inset-0 grid place-items-center"><span className="grid h-8 w-8 place-items-center rounded-full bg-black/40 text-white"><span className="material-symbols-outlined text-base">play_arrow</span></span></span></div>
+                              ) : <img className="h-full w-full object-cover transition group-hover:scale-[1.02]" src={item.url} alt={item.name} loading="lazy" />}
+                            </div>
+                            <div className="flex items-center justify-between gap-1 p-2">
+                              <div className="min-w-0"><p className="truncate text-xs font-semibold text-slate-900">{item.name}</p><p className="mt-0.5 text-[10px] font-medium text-slate-500">{item.type === "video" ? "Video" : "Imagen"}</p></div>
+                            </div>
+                          </button>
+                        </article>
+                      ))}
+                    </div>
+                  )}
                 </section>
               </div>
             )}
