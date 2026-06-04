@@ -1305,8 +1305,8 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                               inset: 0,
                               clipPath: `polygon(0 0, ${leftPct}% 0, ${leftPct}% ${100 - bottomPct}%, 100% ${100 - bottomPct}%, 100% 100%, 0 100%)`,
                             }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              {overlayContent?.type === "image" ? <img className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: "left bottom" }} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: "left bottom" }} src={overlayContent.url} muted loop playsInline /> : null}
                               <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
                             </div>
                           );
