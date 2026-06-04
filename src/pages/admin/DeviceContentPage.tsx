@@ -1301,17 +1301,14 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
                         if (overlayPosition === "L") {
                           return (
-                            <>
-                              <div className={`${commonClasses} bottom-0 left-0 right-0`} style={{ height: `${bottomPct}%` }}>
-                                {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                                {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
-                                <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                              </div>
-                              <div className={`${commonClasses} bottom-0 left-0 top-0`} style={{ width: `${leftPct}%` }}>
-                                {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                                {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
-                              </div>
-                            </>
+                            <div className={commonClasses} style={{
+                              inset: 0,
+                              clipPath: `polygon(0 0, ${leftPct}% 0, ${leftPct}% ${100 - bottomPct}%, 100% ${100 - bottomPct}%, 100% 100%, 0 100%)`,
+                            }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
                           );
                         }
 
