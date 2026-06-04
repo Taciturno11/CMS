@@ -14,7 +14,7 @@ import AgentEditModal from "../../features/devices/components/AgentEditModal";
 import AgentLinkModal from "../../features/devices/components/AgentLinkModal";
 import AgentUnlinkConfirmModal from "../../features/devices/components/AgentUnlinkConfirmModal";
 import { activateDeviceWithDetails, deleteDevice, getDevice, listDevices, unlinkDevice, updateDeviceDetails, updateDeviceState } from "../../features/devices/deviceApi";
-import type { Device } from "../../features/devices/types";
+import type { Device, DeviceDetail } from "../../features/devices/types";
 import { listLocations, type Location } from "../../features/locations/locationApi";
 import { listDetectedScreens } from "../../features/screens/screenApi";
 import { usePagination } from "../../hooks/usePagination";
@@ -42,6 +42,8 @@ export default function PlayersPage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [deviceToUnlink, setDeviceToUnlink] = useState<Device | null>(null);
   const [deviceToDelete, setDeviceToDelete] = useState<Device | null>(null);
+  const [deviceDeleteDetail, setDeviceDeleteDetail] = useState<DeviceDetail | null>(null);
+  const [isDeleteDetailLoading, setIsDeleteDetailLoading] = useState(false);
   const [linkingDeviceId, setLinkingDeviceId] = useState("");
   const [editingDeviceId, setEditingDeviceId] = useState("");
   const [isLoading, setIsLoading] = useState(true);
@@ -264,6 +266,15 @@ export default function PlayersPage() {
     setIsEditDialogOpen(true);
   }
 
+  function openDeleteDialog(device: Device) {
+    setDeviceToDelete(device);
+    setDeviceDeleteDetail(null);
+    setIsDeleteDetailLoading(true);
+    void getDevice(device.device_id)
+      .then((detail) => setDeviceDeleteDetail(detail))
+      .finally(() => setIsDeleteDetailLoading(false));
+  }
+
   async function handleActivate() {
     const code = enrollmentCode.trim();
     if (!code) {
@@ -331,6 +342,7 @@ export default function PlayersPage() {
 
     setStatusMessage("Agente eliminado.");
     setDeviceToDelete(null);
+    setDeviceDeleteDetail(null);
     await refreshDevices();
   }
 
@@ -462,7 +474,18 @@ export default function PlayersPage() {
         />
       ) : null}
 
-      {deviceToDelete ? <AgentDeleteConfirmModal device={deviceToDelete} onClose={() => setDeviceToDelete(null)} onConfirm={() => void handleDeleteDevice()} /> : null}
+      {deviceToDelete ? (
+        <AgentDeleteConfirmModal
+          device={deviceToDelete}
+          detail={deviceDeleteDetail}
+          isLoadingDetail={isDeleteDetailLoading}
+          onClose={() => {
+            setDeviceToDelete(null);
+            setDeviceDeleteDetail(null);
+          }}
+          onConfirm={() => void handleDeleteDevice()}
+        />
+      ) : null}
 
       {deviceToUnlink ? <AgentUnlinkConfirmModal device={deviceToUnlink} onClose={() => setDeviceToUnlink(null)} onConfirm={() => void handleUnlinkDevice()} /> : null}
 
@@ -559,6 +582,7 @@ export default function PlayersPage() {
                     onLink={openLinkDialog}
                     onEdit={openEditDialog}
                     onUnlink={setDeviceToUnlink}
+                    onDelete={openDeleteDialog}
                     onConfirm={(deviceId) => {
                       void updateDeviceState(deviceId, "ready").then((updated) => updated && refreshDevices());
                     }}

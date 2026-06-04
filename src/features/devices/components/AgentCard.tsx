@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, Tv, Unlink2 } from "lucide-react";
+import { Building2, CheckCircle2, Copy, Link2, MapPin, Monitor, PencilLine, Trash2, Tv, Unlink2 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { StatusBadge } from "../../../components/admin/adminShared";
 import type { Device } from "../types";
@@ -31,8 +31,8 @@ function AgentActionButton({
   }[variant];
 
   return (
-    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`} type="button" onClick={onClick} disabled={disabled} title={title}>
-      <Icon className="h-3.5 w-3.5" />
+    <button className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${styles} ${className}`} type="button" onClick={onClick} disabled={disabled} title={title}>
+      <Icon className="h-3 w-3" />
       {children}
     </button>
   );
@@ -55,6 +55,7 @@ export type AgentCardProps = {
   onLink: (device: Device) => void;
   onEdit: (device: Device) => void;
   onUnlink: (device: Device) => void;
+  onDelete: (device: Device) => void;
   onConfirm: (deviceId: string) => void;
   onViewScreens: (deviceId: string) => void;
   onManageContent: (deviceId: string) => void;
@@ -77,6 +78,7 @@ const AgentCard = memo(function AgentCard({
   onLink,
   onEdit,
   onUnlink,
+  onDelete,
   onConfirm,
   onViewScreens,
   onManageContent,
@@ -269,6 +271,9 @@ const AgentCard = memo(function AgentCard({
               </AgentActionButton>
             </>
           ) : null}
+          <AgentActionButton variant="danger" icon={Trash2} onClick={() => onDelete(device)} className="px-2 text-[10px]">
+            Eliminar
+          </AgentActionButton>
         </div>
       </div>
     </article>

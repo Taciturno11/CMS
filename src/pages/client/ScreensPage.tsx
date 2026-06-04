@@ -61,7 +61,7 @@ export default function ClientScreensPage() {
   return (
     <section className="grid gap-6">
       <header>
-        <h2 className="text-xl font-semibold tracking-tight text-slate-950">Dispositivos y pantallas</h2>
+        <h2 className="text-xl font-semibold tracking-tight text-slate-950">Agentes y pantallas</h2>
         <p className="mt-1 text-sm text-slate-500">
           {devices.length} dispositivo{devices.length !== 1 ? "s" : ""} registrado{devices.length !== 1 ? "s" : ""}
         </p>
@@ -95,9 +95,6 @@ export default function ClientScreensPage() {
                       <span className="material-symbols-outlined text-sm text-blue-500">storefront</span>
                       <span className="truncate">{loc?.name ?? "Sin sede"}</span>
                     </div>
-                    <p className="mt-1 truncate font-mono text-[11px] text-slate-400" title={device.device_id}>
-                      ID: {device.device_id.slice(0, 20)}...
-                    </p>
                   </div>
                 </div>
 
@@ -142,6 +139,7 @@ export default function ClientScreensPage() {
                   {online ? "Conectado recientemente" : "Sin conexion reciente"}
                 </p>
               </div>
+
             </article>
           );
         })}

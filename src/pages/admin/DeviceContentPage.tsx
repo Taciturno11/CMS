@@ -1244,7 +1244,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     <div className="absolute inset-0 grid place-items-center text-white">
                       <div className="text-center">
                         <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
-                        <p className="mt-2 text-lg font-semibold">TV Live / Captura</p>
+                        <p className="mt-2 text-lg font-semibold">TV Live</p>
                         <p className="mt-1 text-sm text-slate-300">Configura la capturadora en el panel derecho.</p>
                       </div>
                     </div>
@@ -1328,47 +1328,49 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                   <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">TV Live</p>
                   <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion de captura</h3>
                 </div>
-                <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <label className="grid gap-1">
-                    <span className="text-[11px] font-bold text-slate-700">Source</span>
-                    <div className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600">
-                      {device.capture_devices.length > 0
-                        ? (() => {
-                            const cd = device.capture_devices.find((d) => d.capture_id === tvForm.input_source) ?? device.capture_devices[0];
-                            return `${cd.capture_id} (${cd.name || cd.device_path || "desconocido"})`;
-                          })()
-                        : tvForm.input_source}
-                    </div>
-                  </label>
-                  <div className="grid gap-2">
-                    <div className="grid grid-cols-2 gap-2">
-                      <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Width</span>
-                        <input
-                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                          min={1} type="number" value={tvForm.input_width}
-                          onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
-                        />
-                      </label>
-                      <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Height</span>
-                        <input
-                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                          min={1} type="number" value={tvForm.input_height}
-                          onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
-                        />
-                      </label>
-                    </div>
+                {!isClientScope ? (
+                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
                     <label className="grid gap-1">
-                      <span className="text-[11px] font-bold text-slate-700">FPS</span>
-                      <input
-                        className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1} type="number" value={tvForm.input_framerate}
-                        onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
-                      />
+                      <span className="text-[11px] font-bold text-slate-700">Source</span>
+                      <div className="min-w-0 truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600">
+                        {device.capture_devices.length > 0
+                          ? (() => {
+                              const cd = device.capture_devices.find((d) => d.capture_id === tvForm.input_source) ?? device.capture_devices[0];
+                              return cd.name || "Capturadora detectada";
+                            })()
+                          : tvForm.input_source}
+                      </div>
                     </label>
+                    <div className="grid gap-2">
+                      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+                        <label className="grid gap-1">
+                          <span className="text-[11px] font-bold text-slate-700">Width</span>
+                          <input
+                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            min={1} type="number" value={tvForm.input_width}
+                            onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
+                          />
+                        </label>
+                        <label className="grid gap-1">
+                          <span className="text-[11px] font-bold text-slate-700">Height</span>
+                          <input
+                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                            min={1} type="number" value={tvForm.input_height}
+                            onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
+                          />
+                        </label>
+                      </div>
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">FPS</span>
+                        <input
+                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                          min={1} type="number" value={tvForm.input_framerate}
+                          onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
+                        />
+                      </label>
+                    </div>
                   </div>
-                </div>
+                ) : null}
                 <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-bold text-slate-700">Overlay / banner</span>
@@ -1410,7 +1412,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     />
                   </label>
                   {tvForm.overlay_position === "L" ? (
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
                       <label className="grid gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Left %</span>
                         <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
@@ -1422,18 +1424,18 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     </div>
                   ) : null}
                   {tvForm.visibility_mode === "timed" ? (
-                    <div className="grid grid-cols-3 gap-2">
-                      <label className="grid gap-1">
+                    <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
+                      <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Visible</span>
-                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
+                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
                       </label>
-                      <label className="grid gap-1">
+                      <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Oculto</span>
-                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
+                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
                       </label>
-                      <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Transicion</span>
-                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
+                      <label className="grid min-w-0 gap-1">
+                        <span className="truncate text-[11px] font-bold text-slate-700">Transicion</span>
+                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
                       </label>
                     </div>
                   ) : null}

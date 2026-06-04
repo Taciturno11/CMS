@@ -59,7 +59,7 @@ export default function DeviceHardwareStatusPanel({
             captureDevices.map((captureDevice) => (
               <div key={captureDevice.id} className={`rounded-lg border px-3 py-2 text-sm ${captureDevice.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-900" : "border-emerald-200 bg-emerald-50 text-emerald-800"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-bold">{captureDevice.capture_id}</span>
+                  <span className="font-bold">{captureDevice.name || "Capturadora"}</span>
                   <span className="text-xs font-extrabold uppercase tracking-wide">{captureDevice.is_detected === false ? "Capturadora no detectada" : "Capturadora detectada"}</span>
                 </div>
                 {showCaptureDetails ? (

@@ -2,14 +2,13 @@ import path from "node:path";
 import dotenv from "dotenv";
 
 const prodRoot = process.env.ROOT_DIR;
-const serverDir = prodRoot
-  ? path.resolve(prodRoot)
-  : path.resolve(__dirname, "../..");
-dotenv.config({ path: path.join(serverDir, ".env") });
-
 const rootDir = prodRoot
   ? path.resolve(prodRoot)
   : path.resolve(__dirname, "../../..");
+const serverDir = prodRoot
+  ? path.join(rootDir, "server")
+  : path.resolve(__dirname, "../..");
+dotenv.config({ path: path.join(serverDir, ".env") });
 
 export type DatabaseClient = "sqlite" | "postgres" | "mysql";
 
