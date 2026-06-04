@@ -1394,14 +1394,16 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
                       />
                     </label>
-                    <label className="grid gap-1">
-                      <span className="text-[11px] font-bold text-slate-700">Tamano</span>
-                      <Select
-                        value={String(tvForm.overlay_size_percent)}
-                        options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
-                        onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
-                      />
-                    </label>
+                    {tvForm.overlay_position !== "L" ? (
+                      <label className="grid gap-1">
+                        <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                        <Select
+                          value={String(tvForm.overlay_size_percent)}
+                          options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
+                          onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
+                        />
+                      </label>
+                    ) : null}
                   </div>
                   <label className="grid gap-1">
                     <span className="text-[11px] font-bold text-slate-700">Visibilidad</span>
@@ -1412,14 +1414,14 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     />
                   </label>
                   {tvForm.overlay_position === "L" ? (
-                    <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
-                      <label className="grid gap-1">
+                    <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+                      <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Left %</span>
-                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
+                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
                       </label>
-                      <label className="grid gap-1">
+                      <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
-                        <input className="rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
+                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
                       </label>
                     </div>
                   ) : null}
