@@ -63,6 +63,7 @@ Important rules:
 - Do not protect `/device/*` with user JWT.
 - Do not hardcode `HDMI-1` or `HDMI-2`.
 - The Agent can report X screens and X capture devices.
+- For `tv_publicidad` / `tv_live` with overlay `position: "L"`, the CMS sends the original media file in `overlay.content.source`; it must not generate or send `generated/l-overlays/...`. The Agent renders the L shape using `position: "L"` plus `size.left_percent` and `size.bottom_percent`.
 
 ## /device/capabilities
 
@@ -214,6 +215,7 @@ When starting from a fresh chat and user asks to read project context, read thes
 
 - `docs/contexto-completo-avances-actuales.md`
 - `docs/device-agent-contract-current.md`
+- `docs/tv-live-forma-l-overlay.md`
 - `docs/contexto-actual-codex-2026-05-25.md`
 - `docs/backend-architecture.md`
 - `docs/device-enrollment-state-machine.md`

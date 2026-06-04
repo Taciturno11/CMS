@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "../../components/admin/adminShared";
+import useChartTheme from "../../hooks/useChartTheme";
 import { useClientDashboardData } from "../../hooks/useClientDashboardData";
 
 const statusLabels = {
@@ -12,6 +13,7 @@ const statusLabels = {
 
 export default function ClientDashboardPage() {
   const navigate = useNavigate();
+  const chartTheme = useChartTheme();
   const {
     locationsCount,
     devicesCount,
@@ -64,10 +66,13 @@ export default function ClientDashboardPage() {
           {screensByLocationData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={screensByLocationData} margin={{ top: 8, right: 8, left: -24, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} interval={0} height={48} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
+                <XAxis dataKey="name" tick={{ fill: chartTheme.axis, fontSize: 11 }} interval={0} height={48} />
+                <YAxis allowDecimals={false} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
+                <Tooltip
+                  contentStyle={{ background: chartTheme.tooltipBackground, borderColor: chartTheme.tooltipBorder, color: chartTheme.tooltipText }}
+                  labelStyle={{ color: chartTheme.tooltipText }}
+                />
                 <Bar dataKey="value" name="Pantallas" fill="#2563eb" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
@@ -82,10 +87,13 @@ export default function ClientDashboardPage() {
           {agentsByModeData.length > 0 ? (
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={agentsByModeData} layout="vertical" margin={{ top: 8, right: 16, left: 16, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e8f0" />
-                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
-                <YAxis dataKey="name" type="category" width={84} tick={{ fontSize: 11 }} />
-                <Tooltip />
+                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartTheme.grid} />
+                <XAxis type="number" allowDecimals={false} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
+                <YAxis dataKey="name" type="category" width={84} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
+                <Tooltip
+                  contentStyle={{ background: chartTheme.tooltipBackground, borderColor: chartTheme.tooltipBorder, color: chartTheme.tooltipText }}
+                  labelStyle={{ color: chartTheme.tooltipText }}
+                />
                 <Bar dataKey="value" name="Agentes" fill="#0ea5e9" radius={[0, 8, 8, 0]} />
               </BarChart>
             </ResponsiveContainer>

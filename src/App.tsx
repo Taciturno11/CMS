@@ -5,6 +5,7 @@ import type { LoginResponse, LoginSuccessResponse } from "./api/auth.api";
 import useAuthSession from "./hooks/useAuthSession";
 import { getCurrentMode } from "./lib/appMode";
 import LoginPage from "./pages/LoginPage";
+import { ThemeProvider } from "./providers/ThemeProvider";
 
 const AdminLayout = lazy(() => import("./layouts/admin/AdminLayout"));
 const ClientLayout = lazy(() => import("./layouts/client/ClientLayout"));
@@ -81,9 +82,10 @@ export default function App() {
   }
 
   return (
-    <BrowserRouter>
-      <Suspense fallback={<LoadingScreen />}>
-        <Routes>
+    <ThemeProvider>
+      <BrowserRouter>
+        <Suspense fallback={<LoadingScreen />}>
+          <Routes>
           <Route path="/login" element={<Navigate replace to="/" />} />
           <Route path="/player" element={<PlayerPage />} />
 
@@ -145,8 +147,9 @@ export default function App() {
           )}
 
           <Route path="*" element={<Navigate replace to={authRole === "client" ? "/client" : "/admin/dashboard"} />} />
-        </Routes>
-      </Suspense>
-    </BrowserRouter>
+          </Routes>
+        </Suspense>
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

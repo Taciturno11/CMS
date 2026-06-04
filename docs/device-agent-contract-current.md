@@ -345,6 +345,60 @@ Reglas:
 - `visibility` puede ser `permanent` o `timed`.
 - Para banner animado se manejan `visible_seconds` y `hidden_seconds`.
 
+### Forma L
+
+Para `overlay.position = "L"`:
+
+- El CMS envia la imagen/video original completo en `overlay.content.source`.
+- El CMS no recorta la imagen.
+- El CMS no genera assets derivados en `generated/l-overlays/...`.
+- El Agent renderiza la zona en Forma L usando `position: "L"` y `size.left_percent` / `size.bottom_percent`.
+- El espacio restante queda para la capturadora en vivo.
+
+Ejemplo correcto:
+
+```json
+{
+  "overlay": {
+    "enabled": true,
+    "position": "L",
+    "content": {
+      "type": "image",
+      "source": "img-1780599996199.jpeg",
+      "fit": "contain"
+    },
+    "size": {
+      "left_percent": 25,
+      "bottom_percent": 25
+    },
+    "visibility": {
+      "mode": "timed",
+      "visible_seconds": 15,
+      "hidden_seconds": 5,
+      "transition_seconds": 1
+    }
+  }
+}
+```
+
+Ejemplo incorrecto para el contrato actual:
+
+```json
+{
+  "content": {
+    "type": "image",
+    "source": "generated/l-overlays/img-1780067864202__l_1280x720_left25_bottom25.png",
+    "fit": "contain"
+  }
+}
+```
+
+Documento especifico:
+
+```text
+docs/tv-live-forma-l-overlay.md
+```
+
 ## 9. Reglas actuales de consistencia
 
 - `ready` requiere cliente valido.

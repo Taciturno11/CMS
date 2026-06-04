@@ -29,6 +29,14 @@ POST /device/capabilities
 POST /device/status
 ```
 
+TV + publicidad / Forma L:
+
+- `overlay.position = "L"` describes the geometry.
+- `overlay.size.left_percent` and `overlay.size.bottom_percent` describe the L dimensions.
+- `overlay.content.source` must keep the original assigned media file.
+- The CMS must not generate or send derived assets like `generated/l-overlays/...`.
+- The Device Agent owns the actual L-shape rendering and leaves the remaining area for the live capture input.
+
 ## Consequences
 
 Benefits:

@@ -67,10 +67,17 @@ body.theme-dark .app-shell {
   color: #e2e8f0;
 }
 
+body.theme-dark .app-loading-screen {
+  background: #020617 !important;
+  color: #94a3b8 !important;
+}
+
 body.theme-dark .app-sidebar,
 body.theme-dark .app-header,
 body.theme-dark .app-card,
-body.theme-dark .app-stat {
+body.theme-dark .app-stat,
+body.theme-dark .app-table,
+body.theme-dark .app-modal {
   border-color: #1e293b !important;
   background: rgba(15, 23, 42, 0.92) !important;
   color: #e2e8f0 !important;
@@ -86,6 +93,26 @@ body.theme-dark .app-nav-item:hover,
 body.theme-dark .app-theme-toggle:hover {
   background: #1e293b !important;
   color: #f8fafc !important;
+}
+
+body.theme-dark .app-nav-item.bg-blue-50 {
+  border-color: rgba(96, 165, 250, 0.35) !important;
+  background: rgba(37, 99, 235, 0.16) !important;
+  color: #bfdbfe !important;
+  box-shadow: inset 0 0 0 1px rgba(96, 165, 250, 0.16);
+}
+
+body.theme-dark .app-nav-item .text-blue-600 {
+  color: #93c5fd !important;
+}
+
+body.theme-dark .app-nav-item .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+body.theme-dark .app-theme-toggle {
+  border-color: #334155 !important;
+  background: #0f172a !important;
 }
 
 body.theme-dark .app-status-badge.bg-slate-100 {
@@ -113,6 +140,46 @@ body.theme-dark .app-input::placeholder {
   color: #64748b !important;
 }
 
+body.theme-dark .app-select-trigger {
+  border-color: #334155 !important;
+  background: #0f172a !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-select-trigger:hover {
+  border-color: #475569 !important;
+}
+
+body.theme-dark .app-select-input,
+body.theme-dark .app-select-trigger .text-slate-900 {
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-select-menu {
+  border-color: #334155 !important;
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+  box-shadow: 0 24px 60px rgba(2, 6, 23, 0.5);
+}
+
+body.theme-dark .app-select-option {
+  color: #cbd5e1 !important;
+}
+
+body.theme-dark .app-select-option:hover {
+  background: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-select-option.bg-blue-50 {
+  background: rgba(37, 99, 235, 0.16) !important;
+  color: #bfdbfe !important;
+}
+
+body.theme-dark .app-select-empty {
+  color: #94a3b8 !important;
+}
+
 body.theme-dark .app-field span,
 body.theme-dark .app-card p,
 body.theme-dark .app-card h1,
@@ -124,7 +191,15 @@ body.theme-dark .app-stat p,
 body.theme-dark .app-stat h3,
 body.theme-dark .app-sidebar p,
 body.theme-dark .app-sidebar h1,
-body.theme-dark .app-header p {
+body.theme-dark .app-header p,
+body.theme-dark .app-table p,
+body.theme-dark .app-table td,
+body.theme-dark .app-table th,
+body.theme-dark .app-modal p,
+body.theme-dark .app-modal h1,
+body.theme-dark .app-modal h2,
+body.theme-dark .app-modal h3,
+body.theme-dark .app-modal h4 {
   color: inherit;
 }
 
@@ -135,10 +210,17 @@ body.theme-dark .app-toggle {
 
 body.theme-dark .app-shell .bg-white,
 body.theme-dark .app-shell .bg-slate-50,
+body.theme-dark .app-shell .bg-slate-100,
 body.theme-dark .app-card.bg-slate-50,
+body.theme-dark .app-card.bg-slate-100,
 body.theme-dark .app-surface,
 body.theme-dark .app-option-card,
-body.theme-dark .app-preview-surface {
+body.theme-dark .app-preview-surface,
+body.theme-dark .app-pagination {
+  background: #0f172a !important;
+}
+
+body.theme-dark .app-shell .bg-\[\#F8F9FA\] {
   background: #0f172a !important;
 }
 
@@ -148,11 +230,13 @@ body.theme-dark .app-shell .bg-white\/95 {
 
 body.theme-dark .app-shell .border-slate-200,
 body.theme-dark .app-shell .border-slate-300,
+body.theme-dark .app-shell .border-slate-100,
 body.theme-dark .app-surface,
 body.theme-dark .app-option-card,
 body.theme-dark .app-preview-surface,
 body.theme-dark .app-icon-button,
-body.theme-dark .app-button-secondary {
+body.theme-dark .app-button-secondary,
+body.theme-dark .app-pagination {
   border-color: #334155 !important;
 }
 
@@ -170,6 +254,23 @@ body.theme-dark .app-shell .text-slate-600,
 body.theme-dark .app-shell .text-slate-500,
 body.theme-dark .app-shell .text-slate-400 {
   color: #94a3b8 !important;
+}
+
+body.theme-dark .app-shell .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
+body.theme-dark .app-shell .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
+  border-color: #1e293b !important;
+}
+
+body.theme-dark .app-shell thead.bg-slate-50 {
+  background: #111827 !important;
+  color: #94a3b8 !important;
+}
+
+body.theme-dark .app-shell tr:hover,
+body.theme-dark .app-shell .hover\:bg-slate-50:hover,
+body.theme-dark .app-shell .hover\:bg-sky-50:hover,
+body.theme-dark .app-shell .hover\:bg-sky-50\/50:hover {
+  background: #1e293b !important;
 }
 
 body.theme-dark .app-button-secondary {
@@ -211,6 +312,21 @@ body.theme-dark .app-button-live {
 
 body.theme-dark .app-button-live:hover {
   background: #ef4444 !important;
+}
+
+body.theme-dark .app-modal {
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.55);
+}
+
+body.theme-dark .app-modal input,
+body.theme-dark .app-modal textarea {
+  border-color: #334155 !important;
+  background: #020617 !important;
+  color: #f8fafc !important;
+}
+
+body.theme-dark .app-table {
+  box-shadow: 0 20px 45px rgba(2, 6, 23, 0.25);
 }
 
 body.theme-dark .app-preview-surface {

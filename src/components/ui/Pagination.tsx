@@ -24,7 +24,7 @@ export default function Pagination({ page, pageSize, totalItems, totalPages, ite
   const visibleLabel = visibleItems === 1 ? singularize(itemLabel) : itemLabel;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm">
+    <div className="app-pagination flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-4 py-2.5 text-sm">
       <p className="text-xs font-bold text-slate-600">
         {visibleItems} {visibleLabel} / {totalItems} total
       </p>

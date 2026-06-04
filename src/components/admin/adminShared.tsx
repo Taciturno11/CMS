@@ -92,7 +92,7 @@ export function StatsCard({ label, value, supporting, icon = "analytics", tone =
 
 export function ChartCard({ title, description, children, className = "" }) {
   return (
-    <section className={`min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
+    <section className={`app-card min-w-0 overflow-hidden rounded-lg border border-slate-200 bg-white p-4 shadow-sm ${className}`}>
       <div className="mb-4">
         <h2 className="font-semibold text-slate-950">{title}</h2>
         {description ? <p className="mt-1 text-sm text-slate-500">{description}</p> : null}
@@ -104,7 +104,7 @@ export function ChartCard({ title, description, children, className = "" }) {
 
 export function AdminEmptyAction({ icon, title, description }) {
   return (
-    <div className="rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center">
+    <div className="app-card rounded-lg border border-dashed border-slate-300 bg-white p-6 text-center">
       <div className="mx-auto grid h-11 w-11 place-items-center rounded-lg bg-sky-50 text-blue-600">
         <MaterialIcon>{icon}</MaterialIcon>
       </div>

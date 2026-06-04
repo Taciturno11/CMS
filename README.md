@@ -11,9 +11,10 @@ Incluye:
 - Frontend React + Vite + TypeScript.
 - SPA con rutas para admin, cliente y player.
 - Login real con JWT.
+- 2FA por correo.
 - Dashboard admin.
 - Portal cliente.
-- Workspace visual de pantallas por sede.
+- Modulos reales de clientes, sedes, usuarios, agentes, pantallas, contenido y seguridad.
 - Backend Express + TypeScript.
 - Arquitectura backend MVC modular.
 - Configuracion separada por entorno:
@@ -21,14 +22,32 @@ Incluye:
   - backend en `server/.env`
 - PostgreSQL con Knex.
 - Upload/list/delete de media.
-- Configuracion live con SSE.
+- Contrato `/device/*` para Device Agent.
 
 No incluye aun:
 
-- CRUD completo conectado a base de datos.
-- Permisos reales por cliente.
-- 2FA por correo.
-- Produccion validada.
+- Scheduling real.
+- Incidents real.
+- Persistencia completa de capturadoras como modelo separado.
+- Stale screens/stale capture devices.
+
+## Device Agent / TV live
+
+`/device/*` es el contrato publico consumido por el Device Agent. No debe cambiarse sin decision explicita.
+
+En `tv_publicidad` / `tv_live`, la Forma L funciona asi:
+
+- El CMS envia `overlay.position = "L"`.
+- El CMS envia `overlay.size.left_percent` y `overlay.size.bottom_percent`.
+- El CMS envia el archivo original en `overlay.content.source`.
+- El CMS no genera ni envia `generated/l-overlays/...`.
+- El Agent renderiza la imagen dentro de la zona L y deja el espacio restante para la capturadora.
+
+Documento especifico:
+
+```text
+docs/tv-live-forma-l-overlay.md
+```
 
 ## Stack
 
@@ -203,6 +222,8 @@ npm run server
 - `docs/project-overview.md`
 - `docs/backend-architecture.md`
 - `docs/device-integration.md`
+- `docs/device-agent-contract-current.md`
+- `docs/tv-live-forma-l-overlay.md`
 - `docs/device-enrollment-state-machine.md`
 - `docs/cms-player-backend-design.md`
 - `docs/device-phase-1-implementation.md`

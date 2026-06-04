@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import { MaterialIcon } from "../admin/adminShared";
+import { useTheme } from "../../providers/ThemeProvider";
 
 export type SidebarSection = {
   key: string;
@@ -50,10 +51,13 @@ export default function Sidebar({
   subtitle = "Centro control Unitek",
 }: SidebarProps) {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const { isDark, toggleTheme } = useTheme();
+  const themeLabel = isDark ? "Tema claro" : "Tema noche";
+  const themeTitle = isDark ? "Activar tema claro" : "Activar tema noche";
 
   return (
     <aside
-      className={`hidden shrink-0 overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-out will-change-[width] lg:flex lg:flex-col ${
+      className={`app-sidebar hidden shrink-0 overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-out will-change-[width] lg:flex lg:flex-col ${
         isSidebarCollapsed ? "w-[76px]" : "w-[244px]"
       }`}
     >
@@ -104,6 +108,26 @@ export default function Sidebar({
           <SidebarNavItem key={section.key} collapsed={isSidebarCollapsed} icon={section.icon} label={section.label} path={section.path} />
         ))}
       </nav>
+
+      <div className="mt-auto border-t border-slate-100 px-3.5 py-4">
+        <button
+          className="app-theme-toggle flex h-10 w-[216px] items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm font-semibold text-slate-600 transition-colors hover:border-blue-200 hover:bg-sky-50 hover:text-blue-700"
+          type="button"
+          onClick={toggleTheme}
+          title={isSidebarCollapsed ? themeTitle : undefined}
+        >
+          <MaterialIcon className={`shrink-0 text-xl ${isDark ? "text-amber-300" : "text-slate-400"}`}>
+            {isDark ? "light_mode" : "dark_mode"}
+          </MaterialIcon>
+          <span
+            className={`min-w-0 truncate transition-opacity duration-150 ease-out ${
+              isSidebarCollapsed ? "opacity-0" : "opacity-100"
+            }`}
+          >
+            {themeLabel}
+          </span>
+        </button>
+      </div>
     </aside>
   );
 }

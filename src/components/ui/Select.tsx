@@ -92,11 +92,11 @@ export default function Select({ options, value, onChange, placeholder = "Selecc
     ? createPortal(
         <div
           ref={menuRef}
-          className="fixed z-[10000] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-2xl"
+          className="app-select-menu fixed z-[10000] overflow-y-auto rounded-lg border border-slate-200 bg-white p-1 shadow-2xl"
           style={{ left: menuPosition.left, top: menuPosition.top, width: menuPosition.width, maxHeight: menuPosition.maxHeight }}
         >
           {visibleOptions.length === 0 ? (
-            <div className="px-3 py-3 text-sm text-slate-500">Sin resultados</div>
+            <div className="app-select-empty px-3 py-3 text-sm text-slate-500">Sin resultados</div>
           ) : null}
 
           {visibleOptions.map((option) => {
@@ -104,7 +104,7 @@ export default function Select({ options, value, onChange, placeholder = "Selecc
             return (
               <button
                 key={option.value}
-                className={`flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition ${
+                className={`app-select-option flex w-full items-center justify-between gap-3 rounded-md px-3 py-2 text-left text-sm transition ${
                   active ? "bg-blue-50 font-semibold text-blue-700" : "text-slate-700 hover:bg-slate-50"
                 }`}
                 type="button"
@@ -127,7 +127,7 @@ export default function Select({ options, value, onChange, placeholder = "Selecc
     <div ref={containerRef} className={`relative ${className}`}>
       {searchable ? (
         <div
-          className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm outline-none transition ${
+          className={`app-select-trigger flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm outline-none transition ${
             disabled
               ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
               : isOpen
@@ -137,7 +137,7 @@ export default function Select({ options, value, onChange, placeholder = "Selecc
         >
           <input
             ref={inputRef}
-            className="min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed disabled:text-slate-400"
+            className="app-select-input min-w-0 flex-1 bg-transparent text-sm font-medium text-slate-900 outline-none placeholder:text-slate-400 disabled:cursor-not-allowed disabled:text-slate-400"
             disabled={disabled}
             placeholder={placeholder}
             type="text"
@@ -170,7 +170,7 @@ export default function Select({ options, value, onChange, placeholder = "Selecc
         </div>
       ) : (
         <button
-          className={`flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm outline-none transition ${
+          className={`app-select-trigger flex w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left text-sm outline-none transition ${
             disabled
               ? "cursor-not-allowed border-slate-200 bg-slate-50 text-slate-400"
               : isOpen

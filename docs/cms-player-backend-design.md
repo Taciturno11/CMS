@@ -511,6 +511,25 @@ capture /dev/video0 + overlay banner.png
 
 El contenido base es la captura/TV en vivo del agent. La configuracion se centra en fuente de captura y overlays, no en contenido independiente por pantalla.
 
+### Forma L
+
+Para overlays con `position = "L"`, el backend/CMS no debe procesar ni recortar la imagen.
+
+El CMS entrega:
+
+- `position: "L"`,
+- `size.left_percent`,
+- `size.bottom_percent`,
+- `content.source` con el archivo original asignado.
+
+El Agent se encarga de renderizar la imagen dentro de la zona L y mantener visible la capturadora en el espacio restante.
+
+No usar assets derivados tipo:
+
+```text
+generated/l-overlays/...
+```
+
 Cada layout debe guardar:
 
 - modo,

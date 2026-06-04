@@ -1,6 +1,7 @@
 import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { useNavigate } from "react-router-dom";
 import type { AdminDashboardData, DashboardChartItem } from "../../features/admin/useAdminDashboardData";
+import useChartTheme from "../../hooks/useChartTheme";
 import { ChartCard, MaterialIcon, StatsCard, StatusBadge } from "./adminShared";
 
 type AdminDashboardViewProps = {
@@ -36,10 +37,10 @@ function splitChartLabel(value: string) {
   return [firstLine, secondLine].map((part) => (part.length > 12 ? `${part.slice(0, 12)}...` : part));
 }
 
-function ClientAxisTick({ x = 0, y = 0, payload }: { x?: number; y?: number; payload?: { value: string } }) {
+function ClientAxisTick({ color, x = 0, y = 0, payload }: { color: string; x?: number; y?: number; payload?: { value: string } }) {
   const lines = splitChartLabel(payload?.value || "");
   return (
-    <text x={x} y={y + 12} textAnchor="middle" fill="#64748b" fontSize={11}>
+    <text x={x} y={y + 12} textAnchor="middle" fill={color} fontSize={11}>
       {lines.map((line, index) => (
         <tspan key={`${line}-${index}`} x={x} dy={index === 0 ? 0 : 12}>
           {line}
@@ -51,6 +52,7 @@ function ClientAxisTick({ x = 0, y = 0, payload }: { x?: number; y?: number; pay
 
 export default function AdminDashboardView({ data, error, isLoading, onRefresh }: AdminDashboardViewProps) {
   const navigate = useNavigate();
+  const chartTheme = useChartTheme();
   const { totals } = data;
 
   return (
@@ -78,11 +80,11 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
           {hasChartData(data.entityData) ? (
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.entityData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.axis }} />
                 <YAxis allowDecimals={false} hide width={0} />
                 <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
-                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -95,11 +97,11 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
           {hasChartData(data.agentsByClientData) ? (
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.agentsByClientData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} height={42} tick={<ClientAxisTick />} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} height={42} tick={<ClientAxisTick color={chartTheme.axis} />} />
                 <YAxis allowDecimals={false} hide width={0} />
                 <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
-                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>
@@ -112,11 +114,11 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
           {hasChartData(data.agentStateData) ? (
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.agentStateData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.axis }} />
                 <YAxis allowDecimals={false} hide width={0} />
                 <Bar dataKey="value" fill="#2563eb" radius={[8, 8, 0, 0]}>
-                  <LabelList dataKey="value" position="top" fill="#334155" fontSize={12} fontWeight={700} />
+                  <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
             </ResponsiveContainer>

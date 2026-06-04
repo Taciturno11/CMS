@@ -506,6 +506,14 @@ Reglas actuales del contrato:
 - `visibility` puede ser `permanent` o `timed`.
 - Para banner animado se usan `visible_seconds` y `hidden_seconds`.
 
+Regla confirmada para Forma L:
+
+- El CMS solo configura visualmente la Forma L.
+- El CMS envia `position: "L"` y `size.left_percent` / `size.bottom_percent`.
+- El CMS envia la imagen original completa en `overlay.content.source`.
+- El CMS no debe generar ni enviar `generated/l-overlays/...`.
+- El Agent renderiza la imagen dentro de la zona L y deja libre el espacio restante para la capturadora.
+
 Ejemplo runtime actual posible:
 
 ```json
