@@ -1241,7 +1241,19 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
               <div className="p-2.5">
                 <div className="rounded-lg bg-slate-100 p-2.5">
                   <div className="relative mx-auto w-[800px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
-                    <div className="absolute inset-0 grid place-items-center text-white">
+                    <div
+                      className="absolute grid place-items-center text-white"
+                      style={
+                        tvForm.overlay_enabled && tvForm.overlay_position === "L"
+                          ? {
+                              left: `${tvForm.overlay_left_percent}%`,
+                              top: "0%",
+                              width: `${100 - tvForm.overlay_left_percent}%`,
+                              height: `${100 - tvForm.overlay_bottom_percent}%`,
+                            }
+                          : { inset: 0 }
+                      }
+                    >
                       <div className="text-center">
                         <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
                         <p className="mt-2 text-lg font-semibold">TV Live</p>
@@ -1300,18 +1312,15 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         }
 
                         if (overlayPosition === "L") {
+                          const lClipPath = `polygon(0% 0%, ${leftPct}% 0%, ${leftPct}% ${100 - bottomPct}%, 100% ${100 - bottomPct}%, 100% 100%, 0% 100%)`;
+                          const lOverlayClasses = "absolute inset-0 z-10 pointer-events-none overflow-hidden border-2 border-dashed border-blue-400/60 bg-blue-600/15 transition-all duration-200";
+
                           return (
-                            <>
-                              <div className={`${commonClasses} bottom-0 left-0 right-0 overflow-hidden`} style={{ height: `${bottomPct}%` }}>
-                                {overlayContent?.type === "image" ? <img className="absolute bottom-0 left-0" style={{ width: "100%", height: "auto" }} src={overlayContent.url} alt="" /> : null}
-                                {overlayContent?.type === "video" ? <video className="absolute bottom-0 left-0" style={{ width: "100%", height: "auto" }} src={overlayContent.url} muted loop playsInline /> : null}
-                                <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white z-10">Overlay</span>
-                              </div>
-                              <div className={`${commonClasses} bottom-0 left-0 top-0 overflow-hidden`} style={{ width: `${leftPct}%` }}>
-                                {overlayContent?.type === "image" ? <img className="absolute bottom-0 left-0" style={{ width: "auto", height: "100%" }} src={overlayContent.url} alt="" /> : null}
-                                {overlayContent?.type === "video" ? <video className="absolute bottom-0 left-0" style={{ width: "auto", height: "100%" }} src={overlayContent.url} muted loop playsInline /> : null}
-                              </div>
-                            </>
+                            <div className={lOverlayClasses} style={{ clipPath: lClipPath }}>
+                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
+                              <span className="absolute left-2 top-1.5 z-10 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
+                            </div>
                           );
                         }
 

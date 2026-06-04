@@ -1,4 +1,8 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import sharp from "sharp";
 import type { AuthenticatedRequestUser } from "../auth/auth.types";
+import { serverEnv } from "../../config/env";
 import type { DeviceRepository } from "./device.repository";
 import type {
   DeviceCaptureDeviceInput,
@@ -69,6 +73,12 @@ type TvConfigPayload = {
   transition_seconds: number;
 };
 
+type RuntimeContent = {
+  type: string;
+  source: string;
+  fit: string;
+};
+
 export class DeviceService {
   constructor(private readonly deviceRepository: DeviceRepository) {}
 
@@ -116,7 +126,7 @@ export class DeviceService {
 
       const assignments = await this.deviceRepository.listDeviceContentAssignments(device.device_id);
       const assignmentByTarget = new Map(assignments.map((assignment) => [assignment.target_key, assignment]));
-      const toContent = (targetKey: string) => {
+      const toContent = (targetKey: string): RuntimeContent | null => {
         const assignment = assignmentByTarget.get(targetKey);
         if (!assignment) return null;
 
@@ -153,7 +163,7 @@ export class DeviceService {
           layout: {
             type: "single",
             input: this.buildTvInput(tvConfig),
-            overlay: this.buildTvOverlay(tvConfig, toContent("overlay")),
+            overlay: await this.buildTvOverlay(tvConfig, toContent("overlay")),
           },
         };
       }
@@ -1131,17 +1141,19 @@ export class DeviceService {
     };
   }
 
-  private buildTvOverlay(config: DeviceTvConfigRecord | undefined, content: { type: string; source: string } | null) {
+  private async buildTvOverlay(config: DeviceTvConfigRecord | undefined, content: RuntimeContent | null) {
     if (!config?.overlay_enabled || !content) {
       return {
         enabled: false,
       };
     }
 
+    const overlayContent = config.overlay_position === "L" ? await this.buildLShapeOverlayContent(config, content) : content;
+
     return {
       enabled: true,
       position: config.overlay_position,
-      content,
+      content: overlayContent,
       size: this.buildTvOverlaySize(config),
       visibility:
         config.visibility_mode === "timed"
@@ -1155,6 +1167,117 @@ export class DeviceService {
               mode: "permanent",
             },
     };
+  }
+
+  private async buildLShapeOverlayContent(config: DeviceTvConfigRecord, content: RuntimeContent): Promise<RuntimeContent> {
+    if (content.type !== "image") return content;
+
+    const sourcePath = this.resolveUploadSourcePath(content.source);
+    if (!sourcePath) return content;
+
+    const width = Math.max(1, Math.round(config.input_width || 1280));
+    const height = Math.max(1, Math.round(config.input_height || 720));
+    const leftPercent = Math.min(100, Math.max(1, Math.round(config.overlay_left_percent || 20)));
+    const bottomPercent = Math.min(100, Math.max(1, Math.round(config.overlay_bottom_percent || 25)));
+    const leftWidth = Math.round((width * leftPercent) / 100);
+    const bottomHeight = Math.round((height * bottomPercent) / 100);
+    const outputRelativePath = this.buildGeneratedLShapeOverlayPath(content.source, width, height, leftPercent, bottomPercent);
+    const outputPath = path.join(serverEnv.uploadsDir, outputRelativePath);
+
+    try {
+      await fs.access(outputPath);
+      return { ...content, source: outputRelativePath.replace(/\\/g, "/") };
+    } catch {
+      // Generate the derived transparent L overlay below.
+    }
+
+    try {
+      await fs.mkdir(path.dirname(outputPath), { recursive: true });
+
+      const resizedContent = await sharp(sourcePath)
+        .resize(width, height, { fit: "cover", position: "center" })
+        .png()
+        .toBuffer();
+
+      const leftMask = await sharp({
+        create: {
+          width,
+          height,
+          channels: 4,
+          background: { r: 0, g: 0, b: 0, alpha: 0 },
+        },
+      })
+        .composite([
+          {
+            input: {
+              create: {
+                width: leftWidth,
+                height,
+                channels: 4,
+                background: { r: 255, g: 255, b: 255, alpha: 1 },
+              },
+            },
+            left: 0,
+            top: 0,
+          },
+          {
+            input: {
+              create: {
+                width,
+                height: bottomHeight,
+                channels: 4,
+                background: { r: 255, g: 255, b: 255, alpha: 1 },
+              },
+            },
+            left: 0,
+            top: height - bottomHeight,
+          },
+        ])
+        .png()
+        .toBuffer();
+
+      await sharp(resizedContent)
+        .composite([{ input: leftMask, blend: "dest-in" }])
+        .png()
+        .toFile(outputPath);
+
+      return { ...content, source: outputRelativePath.replace(/\\/g, "/") };
+    } catch {
+      return content;
+    }
+  }
+
+  private resolveUploadSourcePath(source: string) {
+    const relativePath = this.getUploadRelativePath(source);
+    if (!relativePath) return null;
+
+    const resolvedPath = path.resolve(serverEnv.uploadsDir, relativePath);
+    const relativeToUploads = path.relative(serverEnv.uploadsDir, resolvedPath);
+
+    if (relativeToUploads.startsWith("..") || path.isAbsolute(relativeToUploads)) return null;
+
+    return resolvedPath;
+  }
+
+  private getUploadRelativePath(source: string) {
+    const cleanSource = source.split("?")[0].replace(/\\/g, "/");
+    const uploadPrefix = "/uploads/";
+    const relativeSource = cleanSource.startsWith(uploadPrefix) ? cleanSource.slice(uploadPrefix.length) : cleanSource.replace(/^\/+/, "");
+    const decodedSource = decodeURIComponent(relativeSource);
+
+    if (!decodedSource || decodedSource.startsWith("../") || decodedSource.includes("/../") || path.isAbsolute(decodedSource)) {
+      return null;
+    }
+
+    return decodedSource;
+  }
+
+  private buildGeneratedLShapeOverlayPath(source: string, width: number, height: number, leftPercent: number, bottomPercent: number) {
+    const relativeSource = this.getUploadRelativePath(source) ?? this.getSourceFromUrl(source);
+    const parsed = path.parse(relativeSource);
+    const safeName = parsed.name.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "overlay";
+
+    return path.join("generated", "l-overlays", `${safeName}__l_${width}x${height}_left${leftPercent}_bottom${bottomPercent}.png`);
   }
 
   private buildTvOverlaySize(config: DeviceTvConfigRecord) {
