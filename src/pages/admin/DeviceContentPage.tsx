@@ -1417,11 +1417,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
                       <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Left %</span>
-                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
+                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
                       </label>
                       <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
-                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
+                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
                       </label>
                     </div>
                   ) : null}
