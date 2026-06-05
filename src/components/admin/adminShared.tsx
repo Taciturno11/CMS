@@ -68,7 +68,7 @@ export function StatsCard({ label, value, supporting, icon = "analytics", tone =
       </div>
       <div className="flex shrink-0 items-center gap-3">
         <h3 className="text-2xl font-semibold tracking-tight text-slate-950">{value}</h3>
-        <div className={`grid h-10 w-10 place-items-center rounded-lg ring-1 ${tones[tone]}`}>
+        <div className={`app-stat-icon app-stat-icon-${tone} grid h-10 w-10 place-items-center rounded-lg ring-1 ${tones[tone]}`}>
           <MaterialIcon className="text-xl">{icon}</MaterialIcon>
         </div>
       </div>

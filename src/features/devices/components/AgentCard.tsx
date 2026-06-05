@@ -96,7 +96,7 @@ const AgentCard = memo(function AgentCard({
 
   return (
     <article
-      className={`flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
+      className={`app-card flex flex-col gap-3 rounded-2xl border border-slate-300 bg-[#F8F9FA] p-4 shadow-[0_14px_32px_rgba(15,23,42,0.12)] transition hover:-translate-y-0.5 hover:border-blue-200 hover:shadow-[0_18px_42px_rgba(15,23,42,0.16)] ${
         stateCardStyles[device.state]
       }`}
     >

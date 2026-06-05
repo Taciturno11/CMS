@@ -8,7 +8,7 @@ type ShellProps = {
 
 export default function Shell({ children, header, sidebar }: ShellProps) {
   return (
-    <div className="app-shell min-h-screen bg-[#f6f8fb] font-['Inter'] text-sm text-slate-900">
+    <div className="app-shell min-h-screen font-['Inter'] text-sm text-slate-900">
       <div className="min-h-screen lg:flex">
         {sidebar}
         <div className="min-w-0 flex-1">

@@ -22,7 +22,7 @@ function SidebarNavItem({ icon, label, path, collapsed = false }) {
     <NavLink
       className={({ isActive }) =>
         `app-nav-item flex h-10 w-[216px] items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors ${
-          isActive ? "bg-blue-50 text-blue-700 ring-1 ring-blue-100" : "text-slate-600 hover:bg-sky-50 hover:text-blue-700"
+          isActive ? "active bg-blue-50 text-blue-700 ring-1 ring-blue-100" : "text-slate-600 hover:bg-sky-50 hover:text-blue-700"
         }`
       }
       title={collapsed ? label : undefined}
@@ -30,7 +30,7 @@ function SidebarNavItem({ icon, label, path, collapsed = false }) {
     >
       {({ isActive }) => (
         <>
-          <MaterialIcon className={`shrink-0 text-xl ${isActive ? "text-blue-600" : "text-slate-400"}`}>{icon}</MaterialIcon>
+          <MaterialIcon className={`nav-icon shrink-0 text-xl ${isActive ? "text-blue-600" : "text-slate-400"}`}>{icon}</MaterialIcon>
           <span
             className={`min-w-0 truncate font-medium transition-opacity duration-150 ease-out ${
               collapsed ? "opacity-0" : "opacity-100"
@@ -116,7 +116,7 @@ export default function Sidebar({
           onClick={toggleTheme}
           title={isSidebarCollapsed ? themeTitle : undefined}
         >
-          <MaterialIcon className={`shrink-0 text-xl ${isDark ? "text-amber-300" : "text-slate-400"}`}>
+          <MaterialIcon className={`toggle-icon shrink-0 text-xl ${isDark ? "text-amber-300" : "text-slate-400"}`}>
             {isDark ? "light_mode" : "dark_mode"}
           </MaterialIcon>
           <span

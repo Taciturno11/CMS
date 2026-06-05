@@ -86,18 +86,18 @@ export default function Header({
             <button
               aria-expanded={isUserMenuOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-slate-50"
+              className="app-user-button inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white py-1.5 pl-1.5 pr-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:border-blue-200 hover:bg-slate-50"
               type="button"
               onClick={() => setIsUserMenuOpen((current) => !current)}
             >
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-[#00607A] text-xs font-bold text-white">
+              <span className="app-user-avatar grid h-8 w-8 place-items-center rounded-full bg-[#00607A] text-xs font-bold text-white">
                 {initials || "U"}
               </span>
               <span className="hidden max-w-32 truncate sm:inline">{userName}</span>
             </button>
 
             {isUserMenuOpen ? (
-              <div className="absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl" role="menu">
+              <div className="app-modal absolute right-0 mt-2 w-64 rounded-lg border border-slate-200 bg-white p-2 shadow-xl" role="menu">
                 <div className="border-b border-slate-100 px-3 py-2">
                   <p className="truncate text-sm font-bold text-slate-950">{userName}</p>
                   <p className="mt-0.5 text-xs font-semibold text-slate-500">{userRoleLabel}</p>

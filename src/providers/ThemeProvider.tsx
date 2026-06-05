@@ -22,11 +22,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<ThemeMode>(getStoredTheme);
 
   useEffect(() => {
+    const themeClass = `theme-${theme}`;
+    document.documentElement.classList.remove("theme-light", "theme-dark");
+    document.documentElement.classList.add(themeClass);
+    document.documentElement.style.colorScheme = theme;
+
     document.body.classList.remove("theme-light", "theme-dark");
-    document.body.classList.add(`theme-${theme}`);
+    document.body.classList.add(themeClass);
     window.localStorage.setItem(THEME_STORAGE_KEY, theme);
 
     return () => {
+      document.documentElement.classList.remove("theme-light", "theme-dark");
+      document.documentElement.style.colorScheme = "";
       document.body.classList.remove("theme-light", "theme-dark");
     };
   }, [theme]);

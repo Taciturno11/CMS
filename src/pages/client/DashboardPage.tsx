@@ -67,13 +67,13 @@ export default function ClientDashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={screensByLocationData} margin={{ top: 8, right: 8, left: -24, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
-                <XAxis dataKey="name" tick={{ fill: chartTheme.axis, fontSize: 11 }} interval={0} height={48} />
-                <YAxis allowDecimals={false} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
+                <XAxis dataKey="name" tick={{ fill: chartTheme.tick, fontSize: 11 }} interval={0} height={48} />
+                <YAxis allowDecimals={false} tick={{ fill: chartTheme.tick, fontSize: 11 }} />
                 <Tooltip
                   contentStyle={{ background: chartTheme.tooltipBackground, borderColor: chartTheme.tooltipBorder, color: chartTheme.tooltipText }}
                   labelStyle={{ color: chartTheme.tooltipText }}
                 />
-                <Bar dataKey="value" name="Pantallas" fill="#2563eb" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="value" name="Pantallas" fill={chartTheme.barFill} radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -88,13 +88,13 @@ export default function ClientDashboardPage() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={agentsByModeData} layout="vertical" margin={{ top: 8, right: 16, left: 16, bottom: 8 }}>
                 <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke={chartTheme.grid} />
-                <XAxis type="number" allowDecimals={false} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
-                <YAxis dataKey="name" type="category" width={84} tick={{ fill: chartTheme.axis, fontSize: 11 }} />
+                <XAxis type="number" allowDecimals={false} tick={{ fill: chartTheme.tick, fontSize: 11 }} />
+                <YAxis dataKey="name" type="category" width={84} tick={{ fill: chartTheme.tick, fontSize: 11 }} />
                 <Tooltip
                   contentStyle={{ background: chartTheme.tooltipBackground, borderColor: chartTheme.tooltipBorder, color: chartTheme.tooltipText }}
                   labelStyle={{ color: chartTheme.tooltipText }}
                 />
-                <Bar dataKey="value" name="Agentes" fill="#0ea5e9" radius={[0, 8, 8, 0]} />
+                <Bar dataKey="value" name="Agentes" fill={chartTheme.barFillSecondary} radius={[0, 8, 8, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (

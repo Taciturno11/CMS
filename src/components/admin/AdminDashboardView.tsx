@@ -81,9 +81,9 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.entityData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.axis }} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.tick }} />
                 <YAxis allowDecimals={false} hide width={0} />
-                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
+                <Bar dataKey="value" fill={chartTheme.barFillSecondary} radius={[8, 8, 0, 0]}>
                   <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
@@ -98,9 +98,9 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.agentsByClientData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} height={42} tick={<ClientAxisTick color={chartTheme.axis} />} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} interval={0} height={42} tick={<ClientAxisTick color={chartTheme.tick} />} />
                 <YAxis allowDecimals={false} hide width={0} />
-                <Bar dataKey="value" fill="#38bdf8" radius={[8, 8, 0, 0]}>
+                <Bar dataKey="value" fill={chartTheme.barFillSecondary} radius={[8, 8, 0, 0]}>
                   <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
@@ -115,9 +115,9 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
             <ResponsiveContainer width="100%" height="100%" debounce={180}>
               <BarChart data={data.agentStateData} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={chartTheme.grid} />
-                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.axis }} />
+                <XAxis dataKey="name" tickLine={false} axisLine={false} fontSize={12} tick={{ fill: chartTheme.tick }} />
                 <YAxis allowDecimals={false} hide width={0} />
-                <Bar dataKey="value" fill="#2563eb" radius={[8, 8, 0, 0]}>
+                <Bar dataKey="value" fill={chartTheme.barFill} radius={[8, 8, 0, 0]}>
                   <LabelList dataKey="value" position="top" fill={chartTheme.label} fontSize={12} fontWeight={700} />
                 </Bar>
               </BarChart>
@@ -186,33 +186,33 @@ export default function AdminDashboardView({ data, error, isLoading, onRefresh }
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="app-card app-health-card rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-400">Salud operativa</p>
               <h2 className="mt-1 text-lg font-semibold text-slate-950">{totals.onlinePercent}% online</h2>
             </div>
-            <div className="grid h-11 w-11 place-items-center rounded-lg bg-sky-50 text-blue-600 ring-1 ring-sky-100">
+            <div className="app-health-icon grid h-11 w-11 place-items-center rounded-lg bg-sky-50 text-blue-600 ring-1 ring-sky-100">
               <MaterialIcon>monitor_heart</MaterialIcon>
             </div>
           </div>
-          <div className="mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
-            <div className="h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${totals.onlinePercent}%` }} />
+          <div className="app-health-progress mt-5 h-3 overflow-hidden rounded-full bg-slate-100">
+            <div className="app-health-progress-fill h-full rounded-full bg-gradient-to-r from-sky-400 to-blue-600" style={{ width: `${totals.onlinePercent}%` }} />
           </div>
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-md bg-emerald-50 p-3">
+            <div className="app-health-metric app-health-metric-online rounded-md bg-emerald-50 p-3">
               <p className="text-xs text-emerald-700">Online</p>
               <p className="mt-1 text-xl font-semibold text-emerald-900">{totals.onlineAgents}</p>
             </div>
-            <div className="rounded-md bg-red-50 p-3">
+            <div className="app-health-metric app-health-metric-offline rounded-md bg-red-50 p-3">
               <p className="text-xs text-red-700">Offline</p>
               <p className="mt-1 text-xl font-semibold text-red-900">{totals.offlineAgents}</p>
             </div>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs font-semibold text-slate-600">
-            <span className="rounded-md bg-amber-50 px-2 py-2 text-amber-700">{totals.provisioningAgents} pendientes</span>
-            <span className="rounded-md bg-sky-50 px-2 py-2 text-sky-700">{totals.identifyScreensAgents} detectando</span>
-            <span className="rounded-md bg-emerald-50 px-2 py-2 text-emerald-700">{totals.readyAgents} listos</span>
+            <span className="app-health-chip app-health-chip-warning rounded-md bg-amber-50 px-2 py-2 text-amber-700">{totals.provisioningAgents} pendientes</span>
+            <span className="app-health-chip app-health-chip-info rounded-md bg-sky-50 px-2 py-2 text-sky-700">{totals.identifyScreensAgents} detectando</span>
+            <span className="app-health-chip app-health-chip-success rounded-md bg-emerald-50 px-2 py-2 text-emerald-700">{totals.readyAgents} listos</span>
           </div>
         </div>
       </section>
