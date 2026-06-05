@@ -57,7 +57,7 @@ export default function Sidebar({
 
   return (
     <aside
-      className={`app-sidebar hidden shrink-0 overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-out will-change-[width] lg:flex lg:flex-col ${
+      className={`app-sidebar hidden shrink-0 overflow-hidden border-r border-slate-200 bg-white transition-[width] duration-200 ease-out will-change-[width] lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col ${
         isSidebarCollapsed ? "w-[76px]" : "w-[244px]"
       }`}
     >
@@ -110,8 +110,11 @@ export default function Sidebar({
       </nav>
 
       <div className="mt-auto border-t border-slate-100 px-3.5 py-4">
+        {/* Keep the collapsed theme button square so its border stays fully visible. */}
         <button
-          className="app-theme-toggle flex h-10 w-[216px] items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm font-semibold text-slate-600 transition-colors hover:border-blue-200 hover:bg-sky-50 hover:text-blue-700"
+          className={`app-theme-toggle flex h-10 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm font-semibold text-slate-600 transition-[width,background-color,border-color,color] hover:border-blue-200 hover:bg-sky-50 hover:text-blue-700 ${
+            isSidebarCollapsed ? "w-12 justify-left px-0" : "w-[216px]"
+          }`}
           type="button"
           onClick={toggleTheme}
           title={isSidebarCollapsed ? themeTitle : undefined}

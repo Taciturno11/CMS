@@ -1765,7 +1765,7 @@ body.theme-dark .app-nav-item:hover {
 }
 
 body.theme-dark .app-nav-item.active {
-  background: rgba(255, 0, 51, 0.1) !important;
+  background: rgba(14, 165, 233, 0.12) !important;
   color: var(--mn-text-primary) !important;
 }
 
@@ -1992,14 +1992,14 @@ body.theme-dark {
   --consult-text-primary: #ffffff;
   --consult-text-secondary: #888888;
   --consult-text-muted: #555555;
-  --consult-accent-red: #ff0033;
-  --consult-accent-red-hover: #cc0029;
+  --consult-accent-red: #0ea5e9;
+  --consult-accent-red-hover: #0284c7;
   --consult-accent-green: #00c853;
   --consult-accent-blue: #2196f3;
   --consult-accent-orange: #ff9800;
   --consult-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.4), 0 4px 12px rgba(0, 0, 0, 0.3), 0 2px 6px rgba(0, 0, 0, 0.2);
   --consult-card-shadow-hover: 0 12px 32px rgba(0, 0, 0, 0.5), 0 6px 16px rgba(0, 0, 0, 0.38), 0 3px 10px rgba(0, 0, 0, 0.3);
-  --consult-red-shadow: 0 8px 20px rgba(255, 0, 51, 0.45), 0 4px 12px rgba(255, 0, 51, 0.32), 0 2px 6px rgba(255, 0, 51, 0.2);
+  --consult-red-shadow: 0 8px 20px rgba(14, 165, 233, 0.42), 0 4px 12px rgba(14, 165, 233, 0.3), 0 2px 6px rgba(14, 165, 233, 0.18);
   --uk-bg-deep: var(--consult-bg-dark);
   --uk-bg-base: var(--consult-bg-dark);
   --uk-bg-elevated: var(--consult-bg-input);
@@ -2018,16 +2018,16 @@ body.theme-dark {
   --uk-text-muted: var(--consult-text-muted);
   --uk-accent: var(--consult-accent-red);
   --uk-accent-hover: var(--consult-accent-red-hover);
-  --uk-accent-soft: rgba(255, 0, 51, 0.1);
-  --uk-accent-glow: rgba(255, 0, 51, 0.3);
+  --uk-accent-soft: rgba(14, 165, 233, 0.12);
+  --uk-accent-glow: rgba(14, 165, 233, 0.28);
   --uk-success: var(--consult-accent-green);
   --uk-success-soft: rgba(0, 200, 83, 0.1);
   --uk-success-glow: rgba(0, 200, 83, 0.3);
   --uk-warning: var(--consult-accent-orange);
   --uk-warning-soft: rgba(255, 152, 0, 0.1);
   --uk-danger: var(--consult-accent-red);
-  --uk-danger-soft: rgba(255, 0, 51, 0.1);
-  --uk-danger-glow: rgba(255, 0, 51, 0.3);
+  --uk-danger-soft: rgba(239, 68, 68, 0.12);
+  --uk-danger-glow: rgba(239, 68, 68, 0.28);
   --app-bg-base: var(--consult-bg-dark);
   --app-bg-surface: var(--consult-bg-card);
   --app-bg-elevated: var(--consult-bg-input);
@@ -2094,13 +2094,13 @@ body.theme-dark .app-nav-item:hover {
 }
 
 body.theme-dark .app-nav-item.active {
-  background: rgba(255, 0, 51, 0.1) !important;
+  background: rgba(14, 165, 233, 0.12) !important;
   color: var(--consult-accent-red) !important;
 }
 
 body.theme-dark .app-nav-item.active::after {
   background: var(--consult-accent-red) !important;
-  box-shadow: 0 0 10px rgba(255, 0, 51, 0.35) !important;
+  box-shadow: 0 0 10px rgba(14, 165, 233, 0.35) !important;
 }
 
 body.theme-dark .app-nav-item.active .nav-icon,
@@ -2133,7 +2133,7 @@ body.theme-dark .app-button-primary {
   background: var(--consult-accent-red) !important;
   border: none !important;
   color: #ffffff !important;
-  box-shadow: 0 6px 16px rgba(255, 0, 51, 0.4), 0 4px 12px rgba(255, 0, 51, 0.3), 0 2px 6px rgba(255, 0, 51, 0.2) !important;
+  box-shadow: 0 6px 16px rgba(14, 165, 233, 0.38), 0 4px 12px rgba(14, 165, 233, 0.28), 0 2px 6px rgba(14, 165, 233, 0.18) !important;
 }
 
 body.theme-dark .app-button-primary:hover {
@@ -2157,7 +2157,7 @@ body.theme-dark .app-input:focus,
 body.theme-dark .app-select-trigger:focus,
 body.theme-dark .app-select-input:focus {
   border-color: var(--consult-accent-red) !important;
-  box-shadow: 0 0 0 3px rgba(255, 0, 51, 0.3), 0 6px 16px rgba(255, 0, 51, 0.2), 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.26), 0 6px 16px rgba(14, 165, 233, 0.18), 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 2px rgba(255, 255, 255, 0.08) !important;
 }
 
 body.theme-dark .app-select-menu,
@@ -2173,7 +2173,7 @@ body.theme-dark .app-select-option:hover {
 
 body.theme-dark .app-select-option.bg-blue-50,
 body.theme-dark .app-select-option.selected {
-  background: rgba(255, 0, 51, 0.1) !important;
+  background: rgba(14, 165, 233, 0.12) !important;
   color: var(--consult-accent-red) !important;
 }
 
@@ -2211,9 +2211,9 @@ body.theme-dark .app-health-metric-offline,
 body.theme-dark .app-status-badge.bg-red-100,
 body.theme-dark .app-status-badge.bg-rose-100,
 body.theme-dark .app-status-danger {
-  background: rgba(255, 0, 51, 0.1) !important;
-  border-color: rgba(255, 0, 51, 0.24) !important;
-  color: var(--consult-accent-red) !important;
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.26) !important;
+  color: #f87171 !important;
 }
 
 body.theme-dark .app-health-progress {
