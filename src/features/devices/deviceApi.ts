@@ -93,6 +93,20 @@ export async function updateMyDeviceTvConfig(deviceId: string, payload: UpdateDe
   return result?.data ?? null;
 }
 
+export async function publishMyDeviceTvLive(deviceId: string, payload: PublishDeviceTvLivePayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/publish`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: unknown }>(response);
+  return result?.data ?? null;
+}
+
 export async function listDevices() {
   const response = await fetch(DEVICES_API_URL, {
     cache: "no-store",
@@ -234,6 +248,11 @@ export type UpdateDeviceTvConfigPayload = {
   transition_seconds: number;
 };
 
+export type PublishDeviceTvLivePayload = {
+  tv_config: UpdateDeviceTvConfigPayload;
+  content: UpdateDeviceContentPayload["assignments"][number];
+};
+
 export async function updateDeviceTvConfig(deviceId: string, payload: UpdateDeviceTvConfigPayload) {
   const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-config`, {
     method: "PUT",
@@ -245,6 +264,20 @@ export async function updateDeviceTvConfig(deviceId: string, payload: UpdateDevi
   });
 
   const result = await parseJson<{ status: string; data: DeviceTvConfig }>(response);
+  return result?.data ?? null;
+}
+
+export async function publishDeviceTvLive(deviceId: string, payload: PublishDeviceTvLivePayload) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/publish`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: unknown }>(response);
   return result?.data ?? null;
 }
 

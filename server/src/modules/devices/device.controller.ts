@@ -54,6 +54,10 @@ export class DeviceController {
     res.json(await this.deviceService.updateClientDeviceTvConfig(req.authUser!, String(req.params.deviceId), req.body));
   };
 
+  publishClientDeviceTvLive = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.publishClientDeviceTvLive(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
   getDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.getDevice(String(req.params.deviceId)));
   };
@@ -96,6 +100,10 @@ export class DeviceController {
 
   updateDeviceTvConfig = async (req: Request, res: Response) => {
     res.json(await this.deviceService.updateDeviceTvConfig(String(req.params.deviceId), req.body));
+  };
+
+  publishDeviceTvLive = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.publishDeviceTvLive(String(req.params.deviceId), req.body));
   };
 
   receiveConfig = async (req: Request, res: Response) => {

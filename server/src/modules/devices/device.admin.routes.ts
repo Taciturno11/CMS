@@ -25,6 +25,7 @@ export function createDeviceAdminRouter(databaseService: DatabaseService) {
   router.patch("/:deviceId/state", asyncHandler(deviceController.updateDeviceState));
   router.put("/:deviceId/content", asyncHandler(deviceController.updateDeviceContent));
   router.put("/:deviceId/tv-config", asyncHandler(deviceController.updateDeviceTvConfig));
+  router.put("/:deviceId/tv-live/publish", asyncHandler(deviceController.publishDeviceTvLive));
 
   return router;
 }

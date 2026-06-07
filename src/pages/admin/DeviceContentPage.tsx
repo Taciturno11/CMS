@@ -47,15 +47,15 @@ import {
   getDevice,
   getMyDevice,
   updateDeviceContent,
+  publishDeviceTvLive,
   updateDeviceScreen,
   updateDeviceScreensLayout,
   updateDeviceScreensOrder,
-  updateDeviceTvConfig,
   updateMyDeviceContent,
+  publishMyDeviceTvLive,
   updateMyDeviceScreen,
   updateMyDeviceScreensLayout,
   updateMyDeviceScreensOrder,
-  updateMyDeviceTvConfig,
 } from "../../features/devices/deviceApi";
 import { getBusinessModelLabel, getModeLabel } from "../../features/devices/agentUi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
@@ -147,7 +147,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const saveDeviceScreen = isClientScope ? updateMyDeviceScreen : updateDeviceScreen;
   const saveDeviceScreensLayout = isClientScope ? updateMyDeviceScreensLayout : updateDeviceScreensLayout;
   const saveDeviceScreensOrder = isClientScope ? updateMyDeviceScreensOrder : updateDeviceScreensOrder;
-  const saveDeviceTvConfig = isClientScope ? updateMyDeviceTvConfig : updateDeviceTvConfig;
+  const publishDeviceTvLiveConfig = isClientScope ? publishMyDeviceTvLive : publishDeviceTvLive;
   const backPath = isClientScope ? "/client/locations" : "/admin/players";
   const backLabel = isClientScope ? "Volver a Mis sedes" : "Volver a Agentes";
   const returnToScreens = searchParams.get("from") === "screens";
@@ -498,6 +498,32 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
     setIsTransmitting(true);
 
+    if (device.mode === "tv_live") {
+      const overlayAssignment = assignments.find((assignment) => assignment.target_key === "overlay");
+
+      if (!overlayAssignment) {
+        setStatusMessage("Selecciona una imagen o video para el overlay antes de transmitir.");
+        setIsTransmitting(false);
+        return;
+      }
+
+      const published = await publishDeviceTvLiveConfig(device.device_id, {
+        tv_config: tvForm,
+        content: overlayAssignment,
+      });
+
+      if (!published) {
+        setStatusMessage("No se pudo publicar TV Live.");
+        setIsTransmitting(false);
+        return;
+      }
+
+      setDevice(await readDevice(device.device_id));
+      setIsTransmitting(false);
+      setStatusMessage("Configuracion y contenido transmitidos correctamente.");
+      return;
+    }
+
     const saved = await saveDeviceContent(device.device_id, { assignments });
     if (!saved) {
       setStatusMessage("No se pudo guardar el contenido.");
@@ -664,17 +690,8 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     setStatusMessage("Distribucion detectada restaurada. Confirma para guardarla.");
   }
 
-  async function handleTvConfigSave() {
-    if (!device) return;
-
-    const saved = await saveDeviceTvConfig(device.device_id, tvForm);
-    if (!saved) {
-      setStatusMessage("No se pudo guardar la configuracion TV.");
-      return;
-    }
-
-    setStatusMessage("Configuracion TV actualizada.");
-    setDevice(await readDevice(device.device_id));
+  function handleTvConfigSave() {
+    setStatusMessage("Borrador local listo. Presiona Transmitir para publicarlo con el contenido.");
   }
 
   function updateTvForm<K extends keyof TvFormState>(key: K, value: TvFormState[K]) {
@@ -1275,7 +1292,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           return (
                             <div className={`${commonClasses} bottom-0 left-0 right-0`} style={{ height: `${sizePct}%` }}>
                               {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
                               <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
                             </div>
                           );
@@ -1285,7 +1302,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           return (
                             <div className={`${commonClasses} left-0 right-0 top-0`} style={{ height: `${sizePct}%` }}>
                               {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
                               <span className="absolute left-2 bottom-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
                             </div>
                           );
@@ -1295,7 +1312,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           return (
                             <div className={`${commonClasses} bottom-0 left-0 top-0`} style={{ width: `${sizePct}%` }}>
                               {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
                               <span className="absolute right-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
                             </div>
                           );
@@ -1305,7 +1322,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           return (
                             <div className={`${commonClasses} bottom-0 right-0 top-0`} style={{ width: `${sizePct}%` }}>
                               {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted loop playsInline /> : null}
+                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
                               <span className="absolute left-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
                             </div>
                           );
@@ -1453,8 +1470,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                 </div>
                 <Button className="w-full text-xs" variant="primary" onClick={handleTvConfigSave}>
                   <MaterialIcon className="text-base">save</MaterialIcon>
-                  Guardar configuracion
+                  Guardar borrador
                 </Button>
+                <p className="text-[11px] font-medium leading-4 text-slate-500">
+                  Este borrador no actualiza al agente. Transmitir publica la configuracion actual junto con la imagen o video seleccionado.
+                </p>
               </div>
             </Card>
           </div>

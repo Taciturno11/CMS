@@ -502,6 +502,63 @@ export class DeviceRepository {
     return this.listDeviceContentAssignments(deviceId);
   }
 
+  async publishDeviceTvLive(deviceId: string, tvConfig: DeviceTvConfigInput, assignment: DeviceContentAssignmentInput) {
+    const now = new Date();
+
+    await this.db.transaction(async (trx) => {
+      const existingTvConfig = await trx<DeviceTvConfigRecord>("device_tv_configs").where({ device_id: deviceId }).first();
+      const tvConfigRecord = {
+        input_source: tvConfig.inputSource,
+        input_width: tvConfig.inputWidth,
+        input_height: tvConfig.inputHeight,
+        input_framerate: tvConfig.inputFramerate,
+        overlay_enabled: tvConfig.overlayEnabled,
+        overlay_position: tvConfig.overlayPosition,
+        overlay_size_percent: tvConfig.overlaySizePercent,
+        overlay_left_percent: tvConfig.overlayLeftPercent,
+        overlay_bottom_percent: tvConfig.overlayBottomPercent,
+        visibility_mode: tvConfig.visibilityMode,
+        visible_seconds: tvConfig.visibleSeconds,
+        hidden_seconds: tvConfig.hiddenSeconds,
+        transition_seconds: tvConfig.transitionSeconds,
+        updated_at: now,
+      };
+
+      if (existingTvConfig) {
+        await trx("device_tv_configs").where({ device_id: deviceId }).update(tvConfigRecord);
+      } else {
+        await trx("device_tv_configs").insert({
+          id: randomUUID(),
+          device_id: deviceId,
+          ...tvConfigRecord,
+          created_at: now,
+        });
+      }
+
+      await trx("device_content_assignments").where({ device_id: deviceId, target_key: assignment.targetKey }).del();
+      await trx("device_content_assignments").insert({
+        id: randomUUID(),
+        device_id: deviceId,
+        target_key: assignment.targetKey,
+        content_type: assignment.contentType,
+        content_url: assignment.contentUrl,
+        content_name: assignment.contentName,
+        fit_mode: assignment.fitMode,
+        created_at: now,
+        updated_at: now,
+      });
+
+      await trx("devices").where({ device_id: deviceId }).update({
+        updated_at: now,
+      });
+    });
+
+    return {
+      tvConfig: await this.findDeviceTvConfig(deviceId),
+      assignments: await this.listDeviceContentAssignments(deviceId),
+    };
+  }
+
   async findDeviceTvConfig(deviceId: string) {
     return this.db<DeviceTvConfigRecord>("device_tv_configs").where({ device_id: deviceId }).first();
   }

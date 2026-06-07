@@ -69,6 +69,11 @@ type TvConfigPayload = {
   transition_seconds: number;
 };
 
+type TvLivePublishPayload = {
+  tv_config: TvConfigPayload;
+  content: ContentAssignmentPayload["assignments"][number];
+};
+
 type RuntimeContent = {
   type: string;
   source: string;
@@ -295,6 +300,11 @@ export class DeviceService {
   async updateClientDeviceTvConfig(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
     await this.assertClientOwnsDevice(user, deviceId);
     return this.updateDeviceTvConfig(deviceId, payload);
+  }
+
+  async publishClientDeviceTvLive(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.publishDeviceTvLive(deviceId, payload);
   }
 
   async getDevice(deviceId: string) {
@@ -587,6 +597,69 @@ export class DeviceService {
     return {
       status: "ok",
       data: tvConfig,
+    };
+  }
+
+  async publishDeviceTvLive(deviceId: string, payload: unknown) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (device.business_model !== "tv_publicidad" && device.mode !== "tv_live") {
+      throw this.badRequest("El device debe ser tv_publicidad para publicar TV Live.");
+    }
+
+    if (device.state !== "ready") {
+      throw this.badRequest("El device debe estar en ready para publicar TV Live.");
+    }
+
+    const screens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
+    if (!screens.length) {
+      throw this.badRequest("No se puede publicar TV Live sin pantallas detectadas.");
+    }
+
+    const parsed = this.parseTvLivePublishPayload(payload);
+
+    if (parsed.content.target_key !== "overlay") {
+      throw this.badRequest("TV Live solo permite target_key overlay.");
+    }
+
+    const result = await this.deviceRepository.publishDeviceTvLive(
+      deviceId,
+      {
+        inputSource: parsed.tv_config.input_source,
+        inputWidth: parsed.tv_config.input_width,
+        inputHeight: parsed.tv_config.input_height,
+        inputFramerate: parsed.tv_config.input_framerate,
+        overlayEnabled: parsed.tv_config.overlay_enabled,
+        overlayPosition: parsed.tv_config.overlay_position,
+        overlaySizePercent: parsed.tv_config.overlay_size_percent,
+        overlayLeftPercent: parsed.tv_config.overlay_left_percent,
+        overlayBottomPercent: parsed.tv_config.overlay_bottom_percent,
+        visibilityMode: parsed.tv_config.visibility_mode,
+        visibleSeconds: parsed.tv_config.visible_seconds,
+        hiddenSeconds: parsed.tv_config.hidden_seconds,
+        transitionSeconds: parsed.tv_config.transition_seconds,
+      },
+      {
+        targetKey: parsed.content.target_key,
+        contentType: parsed.content.content_type,
+        contentUrl: parsed.content.content_url,
+        contentName: parsed.content.content_name,
+        fitMode: parsed.content.fit_mode,
+      },
+    );
+
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_publish", "Configuracion TV Live y contenido publicados.", {
+      tv_config: parsed.tv_config,
+      content: parsed.content,
+    });
+
+    return {
+      status: "ok",
+      data: result,
     };
   }
 
@@ -947,6 +1020,19 @@ export class DeviceService {
       visible_seconds: this.parsePositiveNumber(body.visible_seconds, 120),
       hidden_seconds: this.parsePositiveNumber(body.hidden_seconds, 30),
       transition_seconds: this.parsePositiveNumber(body.transition_seconds, 1),
+    };
+  }
+
+  private parseTvLivePublishPayload(payload: unknown): TvLivePublishPayload {
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      throw this.badRequest("Payload debe ser un objeto JSON.");
+    }
+
+    const body = payload as { tv_config?: unknown; content?: unknown };
+
+    return {
+      tv_config: this.parseTvConfigPayload(body.tv_config),
+      content: this.parseContentAssignment(body.content),
     };
   }
 

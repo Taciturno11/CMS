@@ -113,7 +113,7 @@ export default function Sidebar({
         {/* Keep the collapsed theme button square so its border stays fully visible. */}
         <button
           className={`app-theme-toggle flex h-10 items-center gap-3 rounded-lg border border-slate-200 bg-white px-3 text-left text-sm font-semibold text-slate-600 transition-[width,background-color,border-color,color] hover:border-blue-200 hover:bg-sky-50 hover:text-blue-700 ${
-            isSidebarCollapsed ? "w-12 justify-left px-0" : "w-[216px]"
+            isSidebarCollapsed ? "w-12  px-0" : "w-[216px]"
           }`}
           type="button"
           onClick={toggleTheme}
