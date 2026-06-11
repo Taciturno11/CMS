@@ -3,12 +3,9 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
 import Card from "../../components/ui/Card";
-import Select from "../../components/ui/Select";
 import Toast from "../../components/ui/Toast";
 import {
-  CONTENT_FIT_OPTIONS,
   GAP_BETWEEN_SCREENS,
-  MOVE_DIRECTIONS,
   SCREEN_PREVIEW_FLOOR_WIDTH,
   SCREEN_PREVIEW_MAX_WIDTH,
   WORKSPACE_EDGE_PADDING,
@@ -16,7 +13,6 @@ import {
   WORKSPACE_MIN_HEIGHT,
   WORKSPACE_VISIBLE_MIN_HEIGHT,
   compareOutputName,
-  formatDate,
   getBoardBounds,
   getCellFromLayout,
   getContentTargetLabels,
@@ -26,8 +22,6 @@ import {
   getDirectionFromDrag,
   getLayoutFromCell,
   getOrientationFromDimensions,
-  getObjectFitClass,
-  getOrientationLabel,
   getScreenVisualOrientation,
   getToastTone,
   moveScreenInLayout,
@@ -43,6 +37,12 @@ import {
 } from "../../features/devices/deviceContentLayout";
 import DeviceBlockedState from "../../features/devices/components/DeviceBlockedState";
 import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceHardwareStatusPanel";
+import IndividualScreenInspector from "../../features/devices/components/IndividualScreenInspector";
+import IndividualScreenWorkspace from "../../features/devices/components/IndividualScreenWorkspace";
+import MediaGalleryPanel from "../../features/devices/components/MediaGalleryPanel";
+import TvLiveCaptureConfigPanel from "../../features/devices/components/TvLiveCaptureConfigPanel";
+import TvLivePreviewPanel from "../../features/devices/components/TvLivePreviewPanel";
+import VideowallPreviewPanel from "../../features/devices/components/VideowallPreviewPanel";
 import {
   getDevice,
   getMyDevice,
@@ -66,7 +66,6 @@ import {
   type PublishDeviceTvLivePayload,
   type TvLivePlaylistItemPayload,
 } from "../../features/devices/deviceApi";
-import { getBusinessModelLabel, getModeLabel } from "../../features/devices/agentUi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
 import type { MediaItem } from "../../features/media/types";
@@ -1063,845 +1062,99 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       <div className="grid gap-5">
         {device.mode === "individual" ? (
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_300px] 2xl:grid-cols-[minmax(0,1fr)_320px]">
-            <Card
-              className="overflow-hidden bg-slate-100 p-0 shadow-sm"
-              style={{
-                backgroundImage:
-                  "linear-gradient(to right, rgba(15,23,42,0.06) 1px, transparent 1px), linear-gradient(to bottom, rgba(15,23,42,0.06) 1px, transparent 1px)",
-                backgroundSize: "32px 32px",
-              }}
-            >
-              <div
-                ref={workspaceRef}
-                className="min-h-[560px] overflow-y-auto overflow-x-hidden md:min-h-[620px]"
-              >
-                {layoutScreens.length ? (
-                  <div
-                    className="relative"
-                    style={{
-                      width: "100%",
-                      minWidth: "100%",
-                      minHeight: Math.max(freeLayoutMetrics.height, WORKSPACE_VISIBLE_MIN_HEIGHT),
-                    }}
-                  >
-                    <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-                      <div className="flex min-w-0 flex-wrap items-center gap-2">
-                        <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-[11px] font-extrabold text-slate-800">
-                          {detectedScreens.length} pantallas
-                        </span>
-                        {latestHardwareReport ? <span className="text-xs font-semibold text-slate-500">{formatDate(latestHardwareReport)}</span> : null}
-                        {missingScreens.length ? <span className="rounded-full bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-700">{missingScreens.length} no detectadas</span> : null}
-                        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white/70 px-3 py-1.5 text-[11px] font-bold text-slate-600 backdrop-blur-sm">
-                          <MaterialIcon className="text-base">open_with</MaterialIcon>
-                          {isEditingDistribution ? "Modo edicion" : "Distribucion detectada"}
-                        </span>
-                        {hasUnconfirmedScreens ? (
-                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800">
-                            El agente reporto cambios en las pantallas detectadas
-                          </span>
-                        ) : null}
-                        {missingScreensWithContent.length || configuredCapture?.is_detected === false ? (
-                          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] font-bold text-amber-800">Revisar hardware</span>
-                        ) : null}
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                        {isEditingDistribution ? (
-                          <>
-                            <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" onClick={handleSaveScreenLayout}>
-                              <MaterialIcon className="text-base">save</MaterialIcon>
-                              Guardar
-                            </Button>
-                            <Button className="px-2.5 py-1.5 text-[11px]" onClick={handleCancelDistributionEdit}>
-                              Cancelar
-                            </Button>
-                            <Button className="col-span-2 px-2.5 py-1.5 text-[11px] sm:col-span-1" onClick={handleRestoreDetectedDistribution}>
-                              Restaurar
-                            </Button>
-                          </>
-                        ) : (
-                          <>
-                            <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
-                              <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
-                              {isTransmitting ? "Transmitiendo..." : "Transmitir"}
-                            </Button>
-                            {hasPendingLayoutSave ? (
-                              <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" onClick={handleSaveScreenLayout}>
-                                <MaterialIcon className="text-base">task_alt</MaterialIcon>
-                                Confirmar
-                              </Button>
-                            ) : null}
-                            <Button className="px-2.5 py-1.5 text-[11px]" onClick={() => setIsEditingDistribution(true)}>
-                              Editar
-                            </Button>
-                            {hasUnconfirmedScreens ? (
-                              <Button className="col-span-2 px-2.5 py-1.5 text-[11px] sm:col-span-1" onClick={handleRestoreDetectedDistribution}>
-                                Restaurar
-                              </Button>
-                            ) : null}
-                          </>
-                        )}
-                      </div>
-                    </div>
-                    <div className="pointer-events-none absolute inset-0 rounded-xl border border-slate-300/50 bg-white/10" />
-                    <div
-                      className="flex items-center justify-center"
-                      style={{
-                        minHeight: Math.max(
-                          WORKSPACE_VISIBLE_MIN_HEIGHT - WORKSPACE_HEADER_OFFSET,
-                          freeLayoutMetrics.groupHeight + WORKSPACE_EDGE_PADDING * 2,
-                        ),
-                      }}
-                    >
-                      <div
-                        className="relative"
-                        style={{
-                          width: freeLayoutMetrics.groupWidth,
-                          height: freeLayoutMetrics.groupHeight,
-                        }}
-                      >
-                        {layoutScreens.map((screen) => {
-                          const position = freeLayoutMetrics.positions.get(screen.output_name) ?? { left: 0, top: 0 };
-                          const content = getContentItem(screen.output_name);
-                          const isSelected = selectedTargetKey === screen.output_name;
-                          const dragState = screenDragState?.outputName === screen.output_name ? screenDragState : null;
-                          const isDragging = Boolean(dragState);
-                          const placeholderIcon = content?.type === "video" ? "videocam" : "image";
-                          const rotation = ((screen.rotation || 0) % 360 + 360) % 360;
-                          const fitMode = getContentFitMode(screen.output_name);
-                          const isQuarterTurn = rotation === 90 || rotation === 270;
-                          const usesRotatedImageCanvas = content?.type === "image" && isQuarterTurn;
-                          const contentLayerStyle = usesRotatedImageCanvas
-                            ? {
-                                width: freeLayoutMetrics.previewHeight,
-                                height: freeLayoutMetrics.previewWidth,
-                                left: Math.round((freeLayoutMetrics.previewWidth - freeLayoutMetrics.previewHeight) / 2),
-                                top: Math.round((freeLayoutMetrics.previewHeight - freeLayoutMetrics.previewWidth) / 2),
-                                transform: `rotate(${-rotation}deg)`,
-                                transformOrigin: "center center",
-                              }
-                            : {
-                                inset: 0,
-                              };
+            <IndividualScreenWorkspace
+              configuredCaptureIsMissing={configuredCapture?.is_detected === false}
+              detectedScreensCount={detectedScreens.length}
+              freeLayoutMetrics={freeLayoutMetrics}
+              getContentFitMode={getContentFitMode}
+              getContentItem={getContentItem}
+              hasPendingLayoutSave={hasPendingLayoutSave}
+              hasUnconfirmedScreens={hasUnconfirmedScreens}
+              isEditingDistribution={isEditingDistribution}
+              isTransmitting={isTransmitting}
+              latestHardwareReport={latestHardwareReport}
+              layoutScreens={layoutScreens}
+              missingScreensCount={missingScreens.length}
+              missingScreensWithContentCount={missingScreensWithContent.length}
+              screenDragState={screenDragState}
+              selectedTargetKey={selectedTargetKey}
+              workspaceRef={workspaceRef}
+              onCancelDistributionEdit={handleCancelDistributionEdit}
+              onClearScreenDrag={clearScreenDrag}
+              onRestoreDetectedDistribution={handleRestoreDetectedDistribution}
+              onSaveScreenLayout={handleSaveScreenLayout}
+              onScreenPointerDown={handleScreenPointerDown}
+              onScreenPointerMove={handleScreenPointerMove}
+              onScreenPointerUp={handleScreenPointerUp}
+              onSelectTarget={setSelectedTargetKey}
+              onSetEditingDistribution={setIsEditingDistribution}
+              onTransmitContent={handleTransmitContent}
+            />
 
-                          return (
-                            <div
-                              key={screen.id}
-                              className={`group absolute grid place-items-center text-left ${isEditingDistribution ? "cursor-grab active:cursor-grabbing" : "cursor-pointer"} ${isDragging ? "scale-[0.98] opacity-80" : ""} transition`}
-                              role="button"
-                              tabIndex={0}
-                              style={{
-                                left: position.left,
-                                top: position.top,
-                                width: freeLayoutMetrics.previewWidth,
-                                height: freeLayoutMetrics.previewHeight,
-                                touchAction: "none",
-                                transform: dragState ? `translate(${dragState.deltaX}px, ${dragState.deltaY}px) scale(1.03)` : undefined,
-                                transformOrigin: "center center",
-                                zIndex: isDragging ? 20 : isSelected ? 10 : 1,
-                              }}
-                              onPointerDown={(event) => handleScreenPointerDown(event, screen.output_name)}
-                              onPointerMove={handleScreenPointerMove}
-                              onPointerUp={handleScreenPointerUp}
-                              onPointerCancel={clearScreenDrag}
-                              onLostPointerCapture={clearScreenDrag}
-                              onClick={() => setSelectedTargetKey(screen.output_name)}
-                              onKeyDown={(event) => {
-                                if (event.key === "Enter" || event.key === " ") setSelectedTargetKey(screen.output_name);
-                              }}
-                            >
-                              <div
-                                className={`relative overflow-hidden rounded-lg bg-slate-900 shadow-[0_18px_38px_rgba(15,23,42,0.20)] ${
-                                  isSelected
-                                    ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100"
-                                    : "ring-1 ring-slate-900/10 group-hover:ring-2 group-hover:ring-blue-300"
-                                }`}
-                                style={{
-                                  width: freeLayoutMetrics.previewWidth,
-                                  height: freeLayoutMetrics.previewHeight,
-                                  transform: `rotate(${rotation}deg)`,
-                                  transformOrigin: "center center",
-                                }}
-                              >
-                                <div className="absolute" style={contentLayerStyle}>
-                                  {content?.type === "image" ? <img className={`h-full w-full ${getObjectFitClass(fitMode)} opacity-95`} src={content.url} alt="" draggable={false} /> : null}
-                                  {content?.type === "video" ? <video className={`h-full w-full ${getObjectFitClass(fitMode)} opacity-95`} src={content.url} muted loop autoPlay playsInline /> : null}
-                                  {!content ? (
-                                    <div className="absolute inset-0 grid place-items-center text-white/35">
-                                      <MaterialIcon className="text-5xl">{placeholderIcon}</MaterialIcon>
-                                    </div>
-                                  ) : null}
-                                </div>
-                                <span className={`absolute left-2 top-2 inline-flex items-center gap-1 rounded px-2 py-1 text-[10px] font-bold text-white backdrop-blur-sm ${isSelected ? "bg-blue-600/90" : "bg-black/60"}`}>
-                                  <span className={`h-1.5 w-1.5 rounded-full ${screen.is_detected === false ? "bg-amber-300" : "bg-emerald-400"}`} />
-                                  {screen.output_name}
-                                </span>
-                                {isEditingDistribution ? (
-                                  <span className="pointer-events-none absolute right-2 top-2 rounded bg-black/45 px-2 py-1 text-[10px] font-bold text-white/80 opacity-0 transition group-hover:opacity-100">
-                                    Arrastra
-                                  </span>
-                                ) : null}
-                                <span className="pointer-events-none absolute inset-0 rounded-lg border border-white/0 transition group-hover:border-white/20" />
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="grid min-h-[360px] place-items-center rounded-lg border border-dashed border-slate-300 bg-white/45 text-center text-sm font-semibold text-slate-600">
-                    Sin pantallas detectadas para componer.
-                  </div>
-                )}
-              </div>
-            </Card>
-
-            <Card className="overflow-hidden p-0 shadow-sm xl:self-start">
-              <div className="flex items-start justify-between gap-2 border-b border-slate-200 bg-white px-3 py-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Inspector</p>
-                  <h3 className="mt-0.5 truncate text-base font-bold text-slate-950">
-                    {selectedScreen?.output_name || "Selecciona una pantalla"}
-                  </h3>
-                  <p className="mt-0.5 text-[11px] font-semibold text-slate-500">Rotacion, ubicacion y contenido.</p>
-                </div>
-                {selectedScreen ? (
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wide ${selectedScreen.is_detected === false ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
-                    {selectedScreen.is_detected === false ? "No detectada" : "Detectada"}
-                  </span>
-                ) : null}
-              </div>
-
-              {selectedScreen ? (
-                <div className="grid gap-3 p-3">
-                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                    <div>
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Resolucion</p>
-                      <p className="mt-0.5 font-mono text-xs font-bold text-slate-950">{selectedScreen.resolution}</p>
-                    </div>
-                    <div className="border-t border-slate-200 pt-2">
-                      <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Contenido</p>
-                      <p className="mt-0.5 truncate text-xs font-bold text-blue-700">{selectedContentItem?.name || "Sin contenido"}</p>
-                      {selectedContentItem?.type === "image" ? (
-                        <p className={`mt-1 text-[11px] font-semibold ${hasSelectedOrientationMismatch ? "text-amber-700" : "text-slate-500"}`}>
-                          Imagen {getOrientationLabel(selectedContentOrientation)} en pantalla {getOrientationLabel(selectedScreenOrientation)}
-                        </p>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  {selectedContentItem ? (
-                    <div className="grid gap-2 rounded-lg border border-slate-200 bg-white p-3">
-                      <label className="grid gap-1.5">
-                        <span className="text-xs font-bold text-slate-700">Ajuste de contenido</span>
-                        <Select
-                          value={selectedContentFitMode}
-                          options={CONTENT_FIT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-                          onChange={(value) => handleFitModeChange(selectedScreen.output_name, value as ContentFitMode)}
-                        />
-                      </label>
-                      <p className="text-[11px] font-medium leading-4 text-slate-500">
-                        {CONTENT_FIT_OPTIONS.find((option) => option.value === selectedContentFitMode)?.description}
-                      </p>
-                    </div>
-                  ) : null}
-
-                  <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
-                    <label className="grid gap-1.5">
-                      <span className="text-xs font-bold text-slate-700">Rotacion</span>
-                      <Select
-                        value={String(selectedScreen.rotation || 0)}
-                        options={[
-                          { value: "0", label: "0 grados (Horizontal)" },
-                          { value: "90", label: "90 grados (Vertical)" },
-                          { value: "180", label: "180 grados" },
-                          { value: "270", label: "270 grados" },
-                        ]}
-                        onChange={(value) => handleRotationChange(selectedScreen.id, value)}
-                      />
-                    </label>
-
-                    <div className="grid gap-1.5">
-                      <span className="text-xs font-bold text-slate-700">Mover pantalla</span>
-                      {isEditingDistribution ? (
-                        <div className="grid grid-cols-2 gap-2">
-                          {MOVE_DIRECTIONS.map((direction) => (
-                            <button
-                              key={direction.value}
-                              className="inline-flex items-center justify-center rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] font-bold text-slate-700 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                              type="button"
-                              title={direction.label}
-                              onClick={() => handleMoveSelectedScreen(direction.value)}
-                            >
-                              {direction.label}
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-[11px] font-semibold leading-4 text-slate-500">
-                          En modo revision no se puede mover. Usa Editar distribucion para corregir ubicaciones.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="grid content-start gap-2 rounded-lg border border-slate-200 bg-white p-3">
-                    <button className="inline-flex items-center justify-center rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-blue-700 transition hover:bg-blue-100" type="button" onClick={() => setStatusMessage("Elige contenido desde la galeria multimedia.")}>
-                      Escoger contenido
-                    </button>
-                    <button className="inline-flex items-center justify-center rounded-lg border border-red-100 bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50" type="button" disabled={!selectedContentItem} onClick={() => handleClearContent(selectedScreen.output_name)}>
-                      Quitar contenido
-                    </button>
-                    <p className="text-[11px] font-medium leading-4 text-slate-500">
-                      {isEditingDistribution
-                        ? "No se permiten pantallas aisladas. Al guardar, HDMI-1 queda como origen del JSON del Agent."
-                        : "Puedes asignar contenido sin editar la distribucion fisica."}
-                    </p>
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3 text-xs font-semibold text-slate-500">Selecciona una pantalla de la pizarra.</div>
-              )}
-            </Card>
+            <IndividualScreenInspector
+              hasSelectedOrientationMismatch={hasSelectedOrientationMismatch}
+              isEditingDistribution={isEditingDistribution}
+              selectedContentFitMode={selectedContentFitMode}
+              selectedContentItem={selectedContentItem}
+              selectedContentOrientation={selectedContentOrientation}
+              selectedScreen={selectedScreen}
+              selectedScreenOrientation={selectedScreenOrientation}
+              onChooseContent={() => setStatusMessage("Elige contenido desde la galeria multimedia.")}
+              onClearContent={handleClearContent}
+              onFitModeChange={handleFitModeChange}
+              onMoveSelectedScreen={handleMoveSelectedScreen}
+              onRotationChange={handleRotationChange}
+            />
           </div>
         ) : device.mode === "videowall" ? (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_280px]">
-            <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm">
-              <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
-                  <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
-                  <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
-                  {hasWallOrderChanged ? (
-                    <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold text-amber-800">Orden pendiente</span>
-                  ) : null}
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                  <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
-                    <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
-                    {isTransmitting ? "Transmitiendo..." : "Transmitir"}
-                  </Button>
-                </div>
-              </div>
-              <div className="p-2.5">
-                <div className="rounded-lg bg-slate-100 p-2.5">
-                  <div
-                    className="relative mx-auto w-full"
-                    style={{
-                      aspectRatio: `${bounds.width} / ${bounds.height}`,
-                      maxHeight: "68vh",
-                    }}
-                  >
-                    {virtualWallScreens.length > 0 ? (
-                      <div
-                        className="relative mx-auto w-full"
-                        style={{
-                          aspectRatio: `${bounds.width} / ${bounds.height}`,
-                          maxHeight: "68vh",
-                        }}
-                      >
-                        <div className="absolute inset-0 overflow-hidden rounded-lg bg-slate-900 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
-                          {(() => {
-                            const videowallItem = getContentItem("videowall");
-                            return videowallItem?.type === "image" ? (
-                              <img
-                                className={`h-full w-full ${getObjectFitClass(getContentFitMode("videowall"))}`}
-                                src={videowallItem.url}
-                                alt=""
-                                draggable={false}
-                              />
-                            ) : videowallItem?.type === "video" ? (
-                              <video
-                                className={`h-full w-full ${getObjectFitClass(getContentFitMode("videowall"))}`}
-                                src={videowallItem.url}
-                                muted
-                                loop
-                                autoPlay
-                                playsInline
-                              />
-                            ) : (
-                              <div className="grid h-full place-items-center text-center text-white/35">
-                                <div>
-                                  <MaterialIcon className="text-5xl">connected_tv</MaterialIcon>
-                                  <p className="mt-2 text-sm font-semibold">Sin contenido asignado</p>
-                                </div>
-                              </div>
-                            );
-                          })()}
-                        </div>
-                        {virtualWallScreens.map((screen, index) => {
-                          const left = ((screen.x - bounds.minX) / bounds.width) * 100;
-                          const top = ((screen.y - bounds.minY) / bounds.height) * 100;
-                          const width = (screen.width / bounds.width) * 100;
-                          const height = (screen.height / bounds.height) * 100;
-                          const isSelected = selectedSwapIndex === index;
-
-                          return (
-                            <div
-                              key={screen.id}
-                              className="absolute"
-                              style={{ left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%` }}
-                            >
-                              <div
-                                className={`relative h-full w-full cursor-pointer transition ${isSelected ? "ring-2 ring-blue-500 ring-offset-1 ring-offset-slate-100" : ""}`}
-                                onClick={() => handleWallScreenClick(index)}
-                              >
-                                <span className="pointer-events-none absolute inset-0 border border-slate-700/50 transition group-hover:border-white/30" />
-                                <span className="absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-bold text-white backdrop-blur-sm">
-                                  {screen.output_name}
-                                </span>
-                                <span className="absolute bottom-1.5 right-1.5 grid h-5 w-5 place-items-center rounded-full bg-blue-600 text-[9px] font-extrabold text-white shadow-lg">
-                                  {index + 1}
-                                </span>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </Card>
-            <Card className="h-fit p-3">
-              <div className="grid gap-3">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Videowall</p>
-                  <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion del muro</h3>
-                </div>
-                <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Grid</p>
-                    <p className="mt-0.5 font-mono text-xs font-bold text-slate-950">{bounds.width} x {bounds.height}</p>
-                    <p className="text-[11px] text-slate-500">
-                      Filas: {bounds.height > 0 ? Math.round(bounds.height / (detectedScreens[0]?.height || 1080)) : 1}, Columnas:{" "}
-                      {bounds.width > 0 ? Math.round(bounds.width / (detectedScreens[0]?.width || 1920)) : 1}
-                    </p>
-                  </div>
-                  <div className="border-t border-slate-200 pt-2">
-                    <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Orden</p>
-                    <p className="mt-0.5 text-[11px] text-slate-600">Click 2 pantallas para intercambiarlas</p>
-                  </div>
-                </div>
-                <div className="border-t border-slate-200 pt-1">
-                  <label className="grid gap-1.5">
-                    <span className="text-xs font-bold text-slate-700">Ajuste de contenido</span>
-                    <Select
-                      value={getContentFitMode("videowall")}
-                      options={CONTENT_FIT_OPTIONS.map((opt) => ({ value: opt.value, label: opt.label }))}
-                      onChange={(value) => handleFitModeChange("videowall", value as ContentFitMode)}
-                    />
-                  </label>
-                  <p className="mt-1 text-[11px] font-medium leading-4 text-slate-500">
-                    {CONTENT_FIT_OPTIONS.find((o) => o.value === getContentFitMode("videowall"))?.description}
-                  </p>
-                </div>
-              </div>
-            </Card>
-          </div>
+          <VideowallPreviewPanel
+            bounds={bounds}
+            detectedScreens={detectedScreens}
+            device={device}
+            getContentFitMode={getContentFitMode}
+            getContentItem={getContentItem}
+            hasWallOrderChanged={hasWallOrderChanged}
+            isTransmitting={isTransmitting}
+            selectedSwapIndex={selectedSwapIndex}
+            virtualWallScreens={virtualWallScreens}
+            onContentFitModeChange={handleFitModeChange}
+            onTransmit={handleTransmitContent}
+            onWallScreenClick={handleWallScreenClick}
+          />
         ) : device.mode === "tv_live" ? (
           <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_390px]">
             <div ref={setTvLivePreviewElement} className="min-w-0">
-              <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm">
-                <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                    <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
-                    <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
-                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
-                    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${tvLivePublicationState.className}`}>
-                      {tvLivePublicationState.label}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                    <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
-                      <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
-                      {isTransmitting ? "Transmitiendo..." : "Transmitir"}
-                    </Button>
-                  </div>
-                </div>
-              <div className="p-2.5">
-                <div className="rounded-lg bg-slate-100 p-2.5">
-                  <div className="relative m-auto w-[850px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
-                    <div
-                      className="absolute grid place-items-center text-white"
-                      style={
-                        tvForm.overlay_enabled && tvForm.overlay_position === "L"
-                          ? {
-                              left: `${tvForm.overlay_left_percent}%`,
-                              top: "0%",
-                              width: `${100 - tvForm.overlay_left_percent}%`,
-                              height: `${100 - tvForm.overlay_bottom_percent}%`,
-                            }
-                          : { inset: 0 }
-                      }
-                    >
-                      <div className="text-center">
-                        <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
-                        <p className="mt-2 text-lg font-semibold">TV Live</p>
-                        <p className="mt-1 text-sm text-slate-300">Configuracion del overlay en el panel derecho -&gt;</p>
-                      </div>
-                    </div>
-
-                    {tvForm.overlay_enabled ? (
-                      (() => {
-                        const playlistPreviewContent = selectedPlaylistItem
-                          ? mediaItems.find((item) => item.url === selectedPlaylistItem.content_url) ?? {
-                              url: selectedPlaylistItem.content_url,
-                              name: selectedPlaylistItem.content_name,
-                              type: selectedPlaylistItem.content_type,
-                              size: 0,
-                            }
-                          : null;
-                        const overlayContent = tvForm.overlay_playlist_enabled ? playlistPreviewContent : getContentItem("overlay");
-                        const sizePct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_size_percent ?? 20 : tvForm.overlay_size_percent;
-                        const leftPct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_left_percent ?? 20 : tvForm.overlay_left_percent;
-                        const bottomPct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_bottom_percent ?? 25 : tvForm.overlay_bottom_percent;
-                        const overlayPosition = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.position ?? "bottom" : tvForm.overlay_position;
-                        const commonClasses = "absolute z-10 overflow-hidden border-2 border-dashed border-blue-400/60 bg-blue-600/15 backdrop-blur-[2px] transition-all duration-200";
-                        const contentClasses = "h-full w-full object-cover opacity-80";
-
-                        if (overlayPosition === "bottom") {
-                          return (
-                            <div className={`${commonClasses} bottom-0 left-0 right-0`} style={{ height: `${sizePct}%` }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
-                              <span className="absolute left-2 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                            </div>
-                          );
-                        }
-
-                        if (overlayPosition === "top") {
-                          return (
-                            <div className={`${commonClasses} left-0 right-0 top-0`} style={{ height: `${sizePct}%` }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
-                              <span className="absolute left-2 bottom-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                            </div>
-                          );
-                        }
-
-                        if (overlayPosition === "left") {
-                          return (
-                            <div className={`${commonClasses} bottom-0 left-0 top-0`} style={{ width: `${sizePct}%` }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
-                              <span className="absolute right-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                            </div>
-                          );
-                        }
-
-                        if (overlayPosition === "right") {
-                          return (
-                            <div className={`${commonClasses} bottom-0 right-0 top-0`} style={{ width: `${sizePct}%` }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
-                              <span className="absolute left-1.5 top-1.5 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                            </div>
-                          );
-                        }
-
-                        if (overlayPosition === "L") {
-                          const lClipPath = `polygon(0% 0%, ${leftPct}% 0%, ${leftPct}% ${100 - bottomPct}%, 100% ${100 - bottomPct}%, 100% 100%, 0% 100%)`;
-                          const lOverlayClasses = "absolute inset-0 z-10 pointer-events-none overflow-hidden border-2 border-dashed border-blue-400/60 bg-blue-600/15 transition-all duration-200";
-
-                          return (
-                            <div className={lOverlayClasses} style={{ clipPath: lClipPath }}>
-                              {overlayContent?.type === "image" ? <img className={contentClasses} src={overlayContent.url} alt="" /> : null}
-                              {overlayContent?.type === "video" ? <video className={contentClasses} src={overlayContent.url} muted autoPlay loop playsInline /> : null}
-                              <span className="absolute left-2 top-1.5 z-10 rounded bg-blue-600/80 px-1.5 py-0.5 text-[10px] font-bold text-white">Overlay</span>
-                            </div>
-                          );
-                        }
-
-                        return null;
-                      })()
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            </Card>
+              <TvLivePreviewPanel
+                detectedScreensCount={detectedScreens.length}
+                device={device}
+                getOverlayContentItem={() => getContentItem("overlay")}
+                isTransmitting={isTransmitting}
+                mediaItems={mediaItems}
+                selectedPlaylistItem={selectedPlaylistItem}
+                tvForm={tvForm}
+                tvLivePublicationState={tvLivePublicationState}
+                onTransmit={handleTransmitContent}
+              />
             </div>
-            <Card
-              className="flex flex-col overflow-hidden p-3.5 xl:h-[var(--tv-live-preview-height)] xl:max-h-[var(--tv-live-preview-height)]"
-              style={tvLivePanelHeightStyle}
-            >
-              <div className="min-h-0 flex-1">
-                <div className="grid h-full content-start gap-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-bold text-slate-950">Configuracion de captura</h3>
-                  <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-500">TV Live</span>
-                </div>
-                {!isClientScope ? (
-                  <div className="grid min-w-0 grid-cols-2 gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs sm:grid-cols-[minmax(0,1fr)_70px_70px_58px]">
-                    <div className="min-w-0">
-                      <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">Source</span>
-                      <div className="mt-1 min-w-0 truncate rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-700">
-                        {device.capture_devices.length > 0
-                          ? (() => {
-                              const cd = device.capture_devices.find((d) => d.capture_id === tvForm.input_source) ?? device.capture_devices[0];
-                              return cd.name || "Capturadora detectada";
-                            })()
-                          : tvForm.input_source}
-                      </div>
-                    </div>
-                    <label className="min-w-0">
-                      <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">Width</span>
-                      <input
-                        className="mt-1 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1} type="number" value={tvForm.input_width}
-                        onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
-                      />
-                    </label>
-                    <label className="min-w-0">
-                      <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">Height</span>
-                      <input
-                        className="mt-1 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1} type="number" value={tvForm.input_height}
-                        onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
-                      />
-                    </label>
-                    <label className="min-w-0">
-                      <span className="block text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">FPS</span>
-                      <input
-                        className="mt-1 w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                        min={1} type="number" value={tvForm.input_framerate}
-                        onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
-                      />
-                    </label>
-                  </div>
-                ) : null}
-                <div className="grid gap-2.5 rounded-lg border border-slate-200 bg-white p-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-slate-700">Overlay / banner</span>
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-700">
-                      <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_enabled} onChange={(event) => updateTvForm("overlay_enabled", event.target.checked)} />
-                      Activado
-                    </label>
-                  </div>
-                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2 text-xs sm:grid-cols-[minmax(0,1fr)_76px_84px]">
-                    <label className="inline-flex min-w-0 items-center gap-2 px-1 font-bold text-slate-700">
-                      <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_playlist_enabled} onChange={(event) => updateTvForm("overlay_playlist_enabled", event.target.checked)} />
-                      <span className="truncate">Playlist</span>
-                    </label>
-                    {tvForm.overlay_playlist_enabled ? (
-                      <>
-                        <label className="grid min-w-0 gap-0.5">
-                          <span className="text-[10px] font-bold text-slate-700">Oculto</span>
-                          <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
-                        </label>
-                        <label className="grid min-w-0 gap-0.5">
-                          <span className="truncate text-[10px] font-bold text-slate-700">Transicion</span>
-                          <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
-                        </label>
-                      </>
-                    ) : null}
-                  </div>
-
-                  {!tvForm.overlay_playlist_enabled ? (
-                    <>
-                      <div className="grid grid-cols-2 gap-2">
-                        <label className="grid gap-1">
-                          <span className="text-[11px] font-bold text-slate-700">Posicion</span>
-                          <Select
-                            value={tvForm.overlay_position}
-                            options={[
-                              { value: "bottom", label: "Bottom" },
-                              { value: "top", label: "Top" },
-                              { value: "left", label: "Left" },
-                              { value: "right", label: "Right" },
-                              { value: "L", label: "Forma L" },
-                            ]}
-                            onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
-                          />
-                        </label>
-                        {tvForm.overlay_position !== "L" ? (
-                          <label className="grid gap-1">
-                            <span className="text-[11px] font-bold text-slate-700">Tamano</span>
-                            <Select
-                              value={String(tvForm.overlay_size_percent)}
-                              options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
-                              onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
-                            />
-                          </label>
-                        ) : null}
-                      </div>
-                      <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Visibilidad</span>
-                        <Select
-                          value={tvForm.visibility_mode}
-                          options={[{ value: "permanent", label: "Permanente" }, { value: "timed", label: "Por tiempos" }]}
-                          onChange={(value) => updateTvForm("visibility_mode", value as TvOverlayVisibilityMode)}
-                        />
-                      </label>
-                      {tvForm.overlay_position === "L" ? (
-                        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
-                          <label className="grid min-w-0 gap-1">
-                            <span className="text-[11px] font-bold text-slate-700">Left %</span>
-                            <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
-                          </label>
-                          <label className="grid min-w-0 gap-1">
-                            <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
-                            <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
-                          </label>
-                        </div>
-                      ) : null}
-                    </>
-                  ) : (
-                    <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold text-slate-700">Items de playlist</span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{tvForm.overlay_playlist_items.length}</span>
-                          <button
-                            className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold transition ${
-                              isAddingPlaylistItem
-                                ? "border-blue-600 bg-blue-600 text-white shadow-sm"
-                                : "border-blue-200 bg-white text-blue-700 hover:border-blue-300 hover:bg-blue-50"
-                            }`}
-                            type="button"
-                            onClick={() => {
-                              setIsAddingPlaylistItem(true);
-                              setStatusMessage("Elige una imagen o video de la galeria para agregarlo como nuevo item.");
-                            }}
-                          >
-                            Agregar item
-                          </button>
-                        </div>
-                      </div>
-                      {tvForm.overlay_playlist_items.length ? (
-                        <div className={`flex gap-2 pb-1 ${tvForm.overlay_playlist_items.length > 3 ? "overflow-x-auto" : "overflow-x-visible"}`}>
-                          {tvForm.overlay_playlist_items.map((item, index) => (
-                            <button
-                              key={item.id}
-                              className={`relative min-h-[82px] min-w-[78px] max-w-[78px] rounded-md border px-1.5 pb-2.5 pt-1.5 pr-2 text-left text-[10px] transition ${
-                                selectedPlaylistItemId === item.id
-                                  ? "border-blue-300 bg-blue-50 text-blue-800 shadow-sm"
-                                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-white"
-                              }`}
-                              type="button"
-                              onClick={() => {
-                                setSelectedPlaylistItemId(item.id);
-                                setIsAddingPlaylistItem(false);
-                              }}
-                            >
-                              <span className="block text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
-                              <span className="mt-0.5 block truncate font-bold" title={item.content_name || item.content_url}>
-                                {item.content_name || item.content_url}
-                              </span>
-                              <span className="mt-1 grid gap-0.5 text-[9px] font-bold">
-                                <span className="truncate rounded bg-slate-100 px-1 py-0.5">{item.position}</span>
-                              </span>
-                              <span className="absolute bottom-1 right-1 text-[9px] font-black leading-none text-slate-500">
-                                {item.duration_seconds}s
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="rounded border border-dashed border-slate-200 bg-white p-2 text-[11px] font-semibold text-slate-500">
-                          Agrega imagenes o videos desde la galeria para armar la playlist.
-                        </p>
-                      )}
-                      {selectedPlaylistItem ? (
-                        <div className="grid gap-1.5 rounded-md border border-slate-200 bg-white p-1.5">
-                          <div className="flex items-center justify-between gap-2 leading-none">
-                            <span className="truncate text-[11px] font-bold text-slate-700">
-                              Item #{selectedPlaylistItemIndex >= 0 ? selectedPlaylistItemIndex + 1 : 1}
-                            </span>
-                            <button
-                              className="shrink-0 cursor-pointer rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-                              type="button"
-                              onClick={() => removePlaylistItem(selectedPlaylistItem.id)}
-                            >
-                              Eliminar
-                            </button>
-                          </div>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <label className="grid gap-0.5">
-                              <span className="text-[10px] font-bold text-slate-700">Posicion</span>
-                              <Select
-                                className="app-select-compact"
-                                value={selectedPlaylistItem.position}
-                                options={[
-                                  { value: "bottom", label: "Bottom" },
-                                  { value: "top", label: "Top" },
-                                  { value: "left", label: "Left" },
-                                  { value: "right", label: "Right" },
-                                  { value: "L", label: "Forma L" },
-                                ]}
-                                onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { position: value as TvOverlayPosition })}
-                              />
-                            </label>
-                            <label className="grid gap-0.5">
-                              <span className="text-[10px] font-bold text-slate-700">Duracion</span>
-                              <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
-                            </label>
-                          </div>
-                          {selectedPlaylistItem.position !== "L" ? (
-                            <div className="grid gap-1.5">
-                              <label className="grid gap-0.5">
-                                <span className="text-[10px] font-bold text-slate-700">Tamano</span>
-                                <Select
-                                  className="app-select-compact"
-                                  value={String(selectedPlaylistItem.overlay_size_percent)}
-                                  options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
-                                  onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_size_percent: Number(value) === 20 ? 20 : 25 })}
-                                />
-                              </label>
-                            </div>
-                          ) : null}
-                          {selectedPlaylistItem.position === "L" ? (
-                            <div className="grid grid-cols-2 gap-1.5">
-                              <label className="grid gap-0.5">
-                                <span className="text-[10px] font-bold text-slate-700">Left %</span>
-                                <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_left_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_left_percent: Number(event.target.value) })} />
-                              </label>
-                              <label className="grid gap-0.5">
-                                <span className="text-[10px] font-bold text-slate-700">Bottom %</span>
-                                <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_bottom_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_bottom_percent: Number(event.target.value) })} />
-                              </label>
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
-                  {!tvForm.overlay_playlist_enabled && tvForm.visibility_mode === "timed" ? (
-                    <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
-                      <label className="grid min-w-0 gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Visible</span>
-                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
-                      </label>
-                      <label className="grid min-w-0 gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Oculto</span>
-                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
-                      </label>
-                      <label className="grid min-w-0 gap-1">
-                        <span className="truncate text-[11px] font-bold text-slate-700">Transicion</span>
-                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
-                      </label>
-                    </div>
-                  ) : null}
-                </div>
-                <div className={`grid ${hasTvLiveLocalChanges ? "grid-cols-2 gap-1.5" : "grid-cols-1 gap-2"}`}>
-                  <Button className={`w-full text-xs ${hasTvLiveLocalChanges ? "gap-1 px-2 py-1.5" : ""}`} variant="primary" onClick={handleTvConfigSave}>
-                    <MaterialIcon className={hasTvLiveLocalChanges ? "text-sm" : "text-base"}>save</MaterialIcon>
-                    Guardar borrador
-                  </Button>
-                  {hasTvLiveLocalChanges ? (
-                    <button
-                      className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
-                      type="button"
-                      onClick={handleDiscardTvLiveLocalChanges}
-                    >
-                      <MaterialIcon className="text-sm">undo</MaterialIcon>
-                      Descartar cambios
-                    </button>
-                  ) : null}
-                </div>
-                </div>
-              </div>
-            </Card>
+            <TvLiveCaptureConfigPanel
+              device={device}
+              hasTvLiveLocalChanges={hasTvLiveLocalChanges}
+              isAddingPlaylistItem={isAddingPlaylistItem}
+              isClientScope={isClientScope}
+              panelHeightStyle={tvLivePanelHeightStyle}
+              selectedPlaylistItem={selectedPlaylistItem}
+              selectedPlaylistItemId={selectedPlaylistItemId}
+              selectedPlaylistItemIndex={selectedPlaylistItemIndex}
+              setIsAddingPlaylistItem={setIsAddingPlaylistItem}
+              setSelectedPlaylistItemId={setSelectedPlaylistItemId}
+              setStatusMessage={setStatusMessage}
+              tvForm={tvForm}
+              updatePlaylistItem={updatePlaylistItem}
+              updateTvForm={updateTvForm}
+              removePlaylistItem={removePlaylistItem}
+              onDiscardLocalChanges={handleDiscardTvLiveLocalChanges}
+              onSaveDraft={handleTvConfigSave}
+            />
           </div>
         ) : (
           <Card className="p-0 shadow-sm">
@@ -1951,124 +1204,37 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
           </Card>
         )}
 
-        <Card className="min-w-0 p-4 shadow-sm">
-          <div className="mb-3 flex gap-1.5">
-            {[
-              { key: "favorites" as const, label: "Favoritos", icon: "star" },
-              { key: "images" as const, label: "Imagenes", icon: "image" },
-              { key: "videos" as const, label: "Videos", icon: "movie" },
-            ].map((tab) => (
-              <button
-                key={tab.key}
-                type="button"
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition ${
-                  galleryTab === tab.key
-                    ? "border-blue-200 bg-blue-50 text-blue-700"
-                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50"
-                }`}
-                onClick={() => setGalleryTab(tab.key)}
-              >
-                <MaterialIcon className="text-sm">{tab.icon}</MaterialIcon>
-                {tab.label}
-                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-slate-500">
-                  {tab.key === "favorites"
-                    ? favoriteMediaUrls.length
-                    : mediaItems.filter((item) => tab.key === "images" ? item.type === "image" : item.type === "video").length}
-                </span>
-              </button>
-            ))}
-          </div>
-
-          {(() => {
-            const activeItems = galleryTab === "favorites"
-              ? mediaItems.filter((item) => favoriteMediaUrls.includes(item.url))
-              : galleryTab === "images"
-              ? mediaItems.filter((item) => item.type === "image")
-              : mediaItems.filter((item) => item.type === "video");
-
-            if (!activeItems.length) {
-              return (
-                <div className="rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3 py-3 text-sm text-slate-500">
-                  No hay contenido en {galleryTab === "favorites" ? "favoritos" : galleryTab === "images" ? "imagenes" : "videos"}.
-                </div>
-              );
+        <MediaGalleryPanel
+          favoriteMediaUrls={favoriteMediaUrls}
+          galleryTab={galleryTab}
+          isAddingPlaylistItem={isAddingPlaylistItem}
+          isTvLivePlaylistMode={tvForm.overlay_playlist_enabled && device.mode === "tv_live"}
+          mediaItems={mediaItems}
+          playlistContentUrls={tvForm.overlay_playlist_items.map((item) => item.content_url)}
+          selectedContentUrl={selectedTargetKey ? getContentValue(selectedTargetKey) : ""}
+          selectedPlaylistItem={selectedPlaylistItem}
+          selectedTargetKey={selectedTargetKey}
+          selectedTargetLabel={selectedTarget?.label}
+          onSelectMedia={(item) => {
+            if (device.mode === "tv_live" && tvForm.overlay_playlist_enabled) {
+              if (isAddingPlaylistItem || !selectedPlaylistItem) {
+                addPlaylistItem(item);
+              } else {
+                replacePlaylistItemContent(selectedPlaylistItem.id, item);
+              }
+              return;
             }
 
-            return (
-              <div className="flex gap-3 overflow-x-auto pb-2">
-                {activeItems.map((item) => {
-                  const isAssigned = tvForm.overlay_playlist_enabled && device.mode === "tv_live"
-                    ? tvForm.overlay_playlist_items.some((playlistItem) => playlistItem.content_url === item.url)
-                    : selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
-                  const isFavorite = galleryTab !== "favorites" && favoriteMediaUrls.includes(item.url);
+            if (!selectedTargetKey) {
+              setStatusMessage("Selecciona una pantalla antes de asignar contenido.");
+              return;
+            }
 
-                  return (
-                    <article
-                      key={`${galleryTab}-${item.url}`}
-                      className={`group w-52 shrink-0 overflow-hidden rounded-lg border bg-white text-left shadow-sm transition hover:border-blue-300 hover:shadow-md ${
-                        isAssigned ? "border-blue-500 ring-2 ring-blue-100" : "border-slate-200"
-                      }`}
-                    >
-                      <button
-                        className="block w-full text-left"
-                        type="button"
-                        onClick={() => {
-                          if (device.mode === "tv_live" && tvForm.overlay_playlist_enabled) {
-                            if (isAddingPlaylistItem || !selectedPlaylistItem) {
-                              addPlaylistItem(item);
-                            } else {
-                              replacePlaylistItemContent(selectedPlaylistItem.id, item);
-                            }
-                            return;
-                          }
-
-                          if (!selectedTargetKey) {
-                            setStatusMessage("Selecciona una pantalla antes de asignar contenido.");
-                            return;
-                          }
-                          handleContentChange(selectedTargetKey, item.url);
-                        }}
-                      >
-                        <div className="aspect-video overflow-hidden bg-slate-900">
-                          {item.type === "image" ? <img className="h-full w-full object-cover transition group-hover:scale-[1.02]" src={item.url} alt="" /> : null}
-                          {item.type === "video" ? <video className="h-full w-full object-cover" src={item.url} muted loop playsInline /> : null}
-                        </div>
-                        <div className="flex items-center justify-between gap-1 p-2">
-                          <div className="min-w-0">
-                            <p className="truncate text-xs font-semibold text-slate-900">{item.name}</p>
-                            <p className="mt-0.5 text-[10px] font-medium text-slate-500">{item.type === "video" ? "Video" : "Imagen"}</p>
-                          </div>
-                          {galleryTab !== "favorites" ? (
-                            <button
-                              type="button"
-                              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs transition ${
-                                isFavorite ? "text-amber-500" : "text-slate-300 hover:text-amber-400"
-                              }`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                toggleFavoriteMedia(item.url);
-                              }}
-                              title={isFavorite ? "Quitar de favoritos" : "Agregar a favoritos"}
-                            >
-                              <MaterialIcon className="text-sm">{isFavorite ? "star" : "star_border"}</MaterialIcon>
-                            </button>
-                          ) : null}
-                        </div>
-                      </button>
-                      <div className="border-t border-slate-100 px-2 py-1">
-                        <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${isAssigned ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
-                          {tvForm.overlay_playlist_enabled && device.mode === "tv_live"
-                            ? isAssigned ? "En playlist" : isAddingPlaylistItem || !selectedPlaylistItem ? "Agregar" : "Reemplazar"
-                            : isAssigned ? (selectedTarget?.label || "Asignado") : "Elegir"}
-                        </span>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            );
-          })()}
-        </Card>
+            handleContentChange(selectedTargetKey, item.url);
+          }}
+          onTabChange={setGalleryTab}
+          onToggleFavorite={toggleFavoriteMedia}
+        />
       </div>
     </section>
   );
