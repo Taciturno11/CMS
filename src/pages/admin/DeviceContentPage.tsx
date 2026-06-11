@@ -207,6 +207,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const [tvForm, setTvForm] = useState<TvFormState>(defaultTvForm);
   const [tvLiveEditorState, setTvLiveEditorState] = useState<DeviceTvLiveEditorState | null>(null);
   const [selectedPlaylistItemId, setSelectedPlaylistItemId] = useState("");
+  const [isAddingPlaylistItem, setIsAddingPlaylistItem] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [isStatusLeaving, setIsStatusLeaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -576,6 +577,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
     updatePlaylistItems((items) => [...items, item]);
     setSelectedPlaylistItemId(item.id);
+    setIsAddingPlaylistItem(false);
     setStatusMessage("Item agregado a la playlist. Presiona Transmitir para publicarlo.");
   }
 
@@ -583,8 +585,20 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     updatePlaylistItems((items) => items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
   }
 
+  function replacePlaylistItemContent(itemId: string, media: MediaItem) {
+    updatePlaylistItem(itemId, {
+      content_type: media.type,
+      content_url: media.url,
+      content_name: media.name,
+      fit_mode: getDefaultFitModeForMedia(media),
+    });
+    setIsAddingPlaylistItem(false);
+    setStatusMessage("Contenido del item actualizado. Guarda el borrador para conservar el cambio.");
+  }
+
   function removePlaylistItem(itemId: string) {
     updatePlaylistItems((items) => items.filter((item) => item.id !== itemId));
+    setIsAddingPlaylistItem(false);
     setStatusMessage("Item eliminado de la playlist.");
   }
 
@@ -1735,7 +1749,21 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-slate-700">Items de playlist</span>
-                        <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{tvForm.overlay_playlist_items.length}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{tvForm.overlay_playlist_items.length}</span>
+                          <button
+                            className={`rounded px-2 py-0.5 text-[10px] font-bold transition ${
+                              isAddingPlaylistItem ? "bg-blue-600 text-white" : "bg-white text-blue-700 hover:bg-blue-50"
+                            }`}
+                            type="button"
+                            onClick={() => {
+                              setIsAddingPlaylistItem(true);
+                              setStatusMessage("Elige una imagen o video de la galeria para agregarlo como nuevo item.");
+                            }}
+                          >
+                            Agregar item
+                          </button>
+                        </div>
                       </div>
                       {tvForm.overlay_playlist_items.length ? (
                         <div className="flex gap-2 overflow-x-auto pb-2">
@@ -1748,7 +1776,10 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                                   : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-white"
                               }`}
                               type="button"
-                              onClick={() => setSelectedPlaylistItemId(item.id)}
+                              onClick={() => {
+                                setSelectedPlaylistItemId(item.id);
+                                setIsAddingPlaylistItem(false);
+                              }}
                             >
                               <span className="absolute right-1 top-1 text-[9px] font-black leading-none text-slate-500">
                                 {item.duration_seconds}s
@@ -1985,7 +2016,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         type="button"
                         onClick={() => {
                           if (device.mode === "tv_live" && tvForm.overlay_playlist_enabled) {
-                            addPlaylistItem(item);
+                            if (isAddingPlaylistItem || !selectedPlaylistItem) {
+                              addPlaylistItem(item);
+                            } else {
+                              replacePlaylistItemContent(selectedPlaylistItem.id, item);
+                            }
                             return;
                           }
 
@@ -2025,7 +2060,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       <div className="border-t border-slate-100 px-2 py-1">
                         <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${isAssigned ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
                           {tvForm.overlay_playlist_enabled && device.mode === "tv_live"
-                            ? isAssigned ? "En playlist" : "Agregar"
+                            ? isAssigned ? "En playlist" : isAddingPlaylistItem || !selectedPlaylistItem ? "Agregar" : "Reemplazar"
                             : isAssigned ? (selectedTarget?.label || "Asignado") : "Elegir"}
                         </span>
                       </div>
