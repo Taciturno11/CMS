@@ -1521,7 +1521,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                 </div>
               <div className="p-2.5">
                 <div className="rounded-lg bg-slate-100 p-2.5">
-                  <div className="relative m-auto w-[960px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
+                  <div className="relative m-auto w-[850px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
                     <div
                       className="absolute grid place-items-center text-white"
                       style={
@@ -1753,8 +1753,10 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         <div className="flex items-center gap-1.5">
                           <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{tvForm.overlay_playlist_items.length}</span>
                           <button
-                            className={`rounded px-2 py-0.5 text-[10px] font-bold transition ${
-                              isAddingPlaylistItem ? "bg-blue-600 text-white" : "bg-white text-blue-700 hover:bg-blue-50"
+                            className={`cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-bold transition ${
+                              isAddingPlaylistItem
+                                ? "border-blue-600 bg-blue-600 text-white shadow-sm"
+                                : "border-blue-200 bg-white text-blue-700 hover:border-blue-300 hover:bg-blue-50"
                             }`}
                             type="button"
                             onClick={() => {
@@ -1771,7 +1773,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           {tvForm.overlay_playlist_items.map((item, index) => (
                             <button
                               key={item.id}
-                              className={`relative min-w-[78px] max-w-[78px] rounded-md border px-1.5 py-1.5 pr-2 text-left text-[10px] transition ${
+                              className={`relative min-h-[82px] min-w-[78px] max-w-[78px] rounded-md border px-1.5 pb-2.5 pt-1.5 pr-2 text-left text-[10px] transition ${
                                 selectedPlaylistItemId === item.id
                                   ? "border-blue-300 bg-blue-50 text-blue-800 shadow-sm"
                                   : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-white"
@@ -1782,15 +1784,15 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                                 setIsAddingPlaylistItem(false);
                               }}
                             >
-                              <span className="absolute right-1 top-1 text-[9px] font-black leading-none text-slate-500">
-                                {item.duration_seconds}s
-                              </span>
-                              <span className="block pr-7 text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
+                              <span className="block text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
                               <span className="mt-0.5 block truncate font-bold" title={item.content_name || item.content_url}>
                                 {item.content_name || item.content_url}
                               </span>
                               <span className="mt-1 grid gap-0.5 text-[9px] font-bold">
                                 <span className="truncate rounded bg-slate-100 px-1 py-0.5">{item.position}</span>
+                              </span>
+                              <span className="absolute bottom-1 right-1 text-[9px] font-black leading-none text-slate-500">
+                                {item.duration_seconds}s
                               </span>
                             </button>
                           ))}
@@ -1806,7 +1808,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                             <span className="truncate text-[11px] font-bold text-slate-700">
                               Item #{selectedPlaylistItemIndex >= 0 ? selectedPlaylistItemIndex + 1 : 1}
                             </span>
-                            <button className="shrink-0 text-[10px] font-bold text-red-600 hover:text-red-700" type="button" onClick={() => removePlaylistItem(selectedPlaylistItem.id)}>
+                            <button
+                              className="shrink-0 cursor-pointer rounded-md border border-red-200 bg-white px-2.5 py-1 text-[11px] font-bold text-red-600 transition hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+                              type="button"
+                              onClick={() => removePlaylistItem(selectedPlaylistItem.id)}
+                            >
                               Eliminar
                             </button>
                           </div>
@@ -1826,7 +1832,13 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                                 onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { position: value as TvOverlayPosition })}
                               />
                             </label>
-                            {selectedPlaylistItem.position !== "L" ? (
+                            <label className="grid gap-0.5">
+                              <span className="text-[10px] font-bold text-slate-700">Duracion</span>
+                              <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
+                            </label>
+                          </div>
+                          {selectedPlaylistItem.position !== "L" ? (
+                            <div className="grid gap-1.5">
                               <label className="grid gap-0.5">
                                 <span className="text-[10px] font-bold text-slate-700">Tamano</span>
                                 <Select
@@ -1836,8 +1848,8 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                                   onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_size_percent: Number(value) === 20 ? 20 : 25 })}
                                 />
                               </label>
-                            ) : null}
-                          </div>
+                            </div>
+                          ) : null}
                           {selectedPlaylistItem.position === "L" ? (
                             <div className="grid grid-cols-2 gap-1.5">
                               <label className="grid gap-0.5">
@@ -1850,21 +1862,6 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                               </label>
                             </div>
                           ) : null}
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <label className="grid gap-0.5">
-                              <span className="text-[10px] font-bold text-slate-700">Duracion</span>
-                              <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
-                            </label>
-                            <label className="grid gap-0.5">
-                              <span className="text-[10px] font-bold text-slate-700">Ajuste</span>
-                              <Select
-                                className="app-select-compact"
-                                value={selectedPlaylistItem.fit_mode}
-                                options={CONTENT_FIT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
-                                onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { fit_mode: value as ContentFitMode })}
-                              />
-                            </label>
-                          </div>
                         </div>
                       ) : null}
                     </div>
