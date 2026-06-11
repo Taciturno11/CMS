@@ -136,6 +136,24 @@ function normalizeTvForm(input: Record<string, unknown> | null | undefined, capt
   };
 }
 
+function normalizeTvLivePayloadForCompare(payload: PublishDeviceTvLivePayload): PublishDeviceTvLivePayload {
+  const tvConfig = normalizeTvForm(payload.tv_config as unknown as Record<string, unknown>);
+  const content = tvConfig.overlay_enabled && !tvConfig.overlay_playlist_enabled && payload.content
+    ? {
+        target_key: "overlay",
+        content_type: payload.content.content_type,
+        content_url: payload.content.content_url,
+        content_name: payload.content.content_name || "",
+        fit_mode: payload.content.fit_mode || (payload.content.content_type === "image" ? "contain" : "cover"),
+      }
+    : null;
+
+  return {
+    tv_config: tvConfig,
+    content,
+  };
+}
+
 type DeviceContentPageProps = {
   scope?: "admin" | "client";
 };
@@ -571,7 +589,14 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   }
 
   function isTvLiveSnapshotEqual(first: PublishDeviceTvLivePayload, second: PublishDeviceTvLivePayload) {
-    return JSON.stringify(first) === JSON.stringify(second);
+    return JSON.stringify(normalizeTvLivePayloadForCompare(first)) === JSON.stringify(normalizeTvLivePayloadForCompare(second));
+  }
+
+  function applyTvLiveEditorState(nextState: DeviceTvLiveEditorState) {
+    setTvLiveEditorState(nextState);
+    setTvForm(normalizeTvForm(nextState.draft.tv_config as unknown as Record<string, unknown>, device?.capture_devices[0]?.capture_id));
+    setDraftContentByTarget(nextState.draft.content ? { overlay: nextState.draft.content.content_url } : {});
+    setDraftFitModeByTarget(nextState.draft.content ? { overlay: nextState.draft.content.fit_mode } : {});
   }
 
   function getMediaOrientation(item: MediaItem | undefined): MediaOrientation {
@@ -674,7 +699,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
       const [nextDevice, nextEditorState] = await Promise.all([readDevice(device.device_id), readTvLiveEditorState(device.device_id)]);
       setDevice(nextDevice);
-      setTvLiveEditorState(nextEditorState);
+      if (nextEditorState) {
+        applyTvLiveEditorState(nextEditorState);
+      }
       setIsTransmitting(false);
       setStatusMessage("Configuracion y contenido transmitidos correctamente.");
       return;
@@ -870,7 +897,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       return;
     }
 
-    setTvLiveEditorState(nextState);
+    applyTvLiveEditorState(nextState);
     setStatusMessage("Borrador guardado. No se ha transmitido al agente.");
   }
 
@@ -883,11 +910,15 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       return;
     }
 
-    setTvLiveEditorState(nextState);
-    setTvForm(nextState.draft.tv_config);
-    setDraftContentByTarget(nextState.draft.content ? { overlay: nextState.draft.content.content_url } : {});
-    setDraftFitModeByTarget(nextState.draft.content ? { overlay: nextState.draft.content.fit_mode } : {});
+    applyTvLiveEditorState(nextState);
     setStatusMessage("Borrador descartado. Volviste a la configuracion publicada.");
+  }
+
+  function handleDiscardTvLiveLocalChanges() {
+    if (!tvLiveEditorState) return;
+
+    applyTvLiveEditorState(tvLiveEditorState);
+    setStatusMessage("Cambios descartados. Volviste al ultimo borrador guardado.");
   }
 
   function updateTvForm<K extends keyof TvFormState>(key: K, value: TvFormState[K]) {
@@ -943,7 +974,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       }
     : tvLiveEditorState?.has_unpublished_changes
       ? {
-          label: "Borrador guardado sin transmitir",
+          label: "Borrador guardado",
           className: "border-sky-200 bg-sky-50 text-sky-800",
         }
       : {
@@ -1490,7 +1521,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       <div className="text-center">
                         <MaterialIcon className="text-5xl text-slate-300">settings_input_hdmi</MaterialIcon>
                         <p className="mt-2 text-lg font-semibold">TV Live</p>
-                        <p className="mt-1 text-sm text-slate-300">Configura la capturadora en el panel derecho.</p>
+                        <p className="mt-1 text-sm text-slate-300">Configuracion del overlay en el panel derecho -&gt;</p>
                       </div>
                     </div>
 
@@ -1580,14 +1611,13 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
               <div className="min-h-0 flex-1 overflow-y-auto pr-1">
                 <div className="grid gap-3">
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">TV Live</p>
-                  <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion de captura</h3>
+                  <h3 className="text-sm font-bold text-slate-950">Configuracion de captura</h3>
                 </div>
                 {!isClientScope ? (
-                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-                    <label className="grid gap-1">
-                      <span className="text-[11px] font-bold text-slate-700">Source</span>
-                      <div className="min-w-0 truncate rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-600">
+                  <div className="grid min-w-0 grid-cols-2 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-xs sm:grid-cols-[minmax(0,1fr)_58px_58px_48px]">
+                    <div className="min-w-0">
+                      <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">Source</span>
+                      <div className="mt-0.5 min-w-0 truncate rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-700">
                         {device.capture_devices.length > 0
                           ? (() => {
                               const cd = device.capture_devices.find((d) => d.capture_id === tvForm.input_source) ?? device.capture_devices[0];
@@ -1595,35 +1625,31 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                             })()
                           : tvForm.input_source}
                       </div>
-                    </label>
-                    <div className="grid gap-2">
-                      <div className="grid grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
-                        <label className="grid gap-1">
-                          <span className="text-[11px] font-bold text-slate-700">Width</span>
-                          <input
-                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                            min={1} type="number" value={tvForm.input_width}
-                            onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
-                          />
-                        </label>
-                        <label className="grid gap-1">
-                          <span className="text-[11px] font-bold text-slate-700">Height</span>
-                          <input
-                            className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                            min={1} type="number" value={tvForm.input_height}
-                            onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
-                          />
-                        </label>
-                      </div>
-                      <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">FPS</span>
-                        <input
-                          className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
-                          min={1} type="number" value={tvForm.input_framerate}
-                          onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
-                        />
-                      </label>
                     </div>
+                    <label className="min-w-0">
+                      <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">Width</span>
+                      <input
+                        className="mt-0.5 w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                        min={1} type="number" value={tvForm.input_width}
+                        onChange={(event) => updateTvForm("input_width", Number(event.target.value))}
+                      />
+                    </label>
+                    <label className="min-w-0">
+                      <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">Height</span>
+                      <input
+                        className="mt-0.5 w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                        min={1} type="number" value={tvForm.input_height}
+                        onChange={(event) => updateTvForm("input_height", Number(event.target.value))}
+                      />
+                    </label>
+                    <label className="min-w-0">
+                      <span className="block text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500">FPS</span>
+                      <input
+                        className="mt-0.5 w-full min-w-0 rounded-md border border-slate-200 bg-white px-1.5 py-1 text-[11px] font-bold text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100"
+                        min={1} type="number" value={tvForm.input_framerate}
+                        onChange={(event) => updateTvForm("input_framerate", Number(event.target.value))}
+                      />
+                    </label>
                   </div>
                 ) : null}
                 <div className="grid gap-3 rounded-lg border border-slate-200 bg-white p-3">
@@ -1634,10 +1660,24 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       Activado
                     </label>
                   </div>
-                  <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
-                    <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_playlist_enabled} onChange={(event) => updateTvForm("overlay_playlist_enabled", event.target.checked)} />
-                    Activar playlist
-                  </label>
+                  <div className="grid gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1.5 text-xs sm:grid-cols-[minmax(0,1fr)_64px_74px]">
+                    <label className="inline-flex min-w-0 items-center gap-2 px-1 font-semibold text-slate-700">
+                      <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_playlist_enabled} onChange={(event) => updateTvForm("overlay_playlist_enabled", event.target.checked)} />
+                      <span className="truncate">Playlist</span>
+                    </label>
+                    {tvForm.overlay_playlist_enabled ? (
+                      <>
+                        <label className="grid min-w-0 gap-0.5">
+                          <span className="text-[10px] font-bold text-slate-700">Oculto</span>
+                          <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
+                        </label>
+                        <label className="grid min-w-0 gap-0.5">
+                          <span className="truncate text-[10px] font-bold text-slate-700">Transicion</span>
+                          <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
+                        </label>
+                      </>
+                    ) : null}
+                  </div>
 
                   {!tvForm.overlay_playlist_enabled ? (
                     <>
@@ -1724,17 +1764,18 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         </p>
                       )}
                       {selectedPlaylistItem ? (
-                        <div className="grid gap-2 rounded-md border border-slate-200 bg-white p-2">
-                          <div className="flex items-center justify-between gap-2">
+                        <div className="grid gap-1.5 rounded-md border border-slate-200 bg-white p-1.5">
+                          <div className="flex items-center justify-between gap-2 leading-none">
                             <span className="truncate text-[11px] font-bold text-slate-700">{selectedPlaylistItem.content_name || "Item seleccionado"}</span>
-                            <button className="text-[11px] font-bold text-red-600 hover:text-red-700" type="button" onClick={() => removePlaylistItem(selectedPlaylistItem.id)}>
+                            <button className="shrink-0 text-[10px] font-bold text-red-600 hover:text-red-700" type="button" onClick={() => removePlaylistItem(selectedPlaylistItem.id)}>
                               Eliminar
                             </button>
                           </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <label className="grid gap-1">
-                              <span className="text-[11px] font-bold text-slate-700">Posicion</span>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="grid gap-0.5">
+                              <span className="text-[10px] font-bold text-slate-700">Posicion</span>
                               <Select
+                                className="app-select-compact"
                                 value={selectedPlaylistItem.position}
                                 options={[
                                   { value: "bottom", label: "Bottom" },
@@ -1747,9 +1788,10 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                               />
                             </label>
                             {selectedPlaylistItem.position !== "L" ? (
-                              <label className="grid gap-1">
-                                <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                              <label className="grid gap-0.5">
+                                <span className="text-[10px] font-bold text-slate-700">Tamano</span>
                                 <Select
+                                  className="app-select-compact"
                                   value={String(selectedPlaylistItem.overlay_size_percent)}
                                   options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
                                   onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_size_percent: Number(value) === 20 ? 20 : 25 })}
@@ -1758,25 +1800,26 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                             ) : null}
                           </div>
                           {selectedPlaylistItem.position === "L" ? (
-                            <div className="grid grid-cols-2 gap-2">
-                              <label className="grid gap-1">
-                                <span className="text-[11px] font-bold text-slate-700">Left %</span>
-                                <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_left_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_left_percent: Number(event.target.value) })} />
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <label className="grid gap-0.5">
+                                <span className="text-[10px] font-bold text-slate-700">Left %</span>
+                                <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_left_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_left_percent: Number(event.target.value) })} />
                               </label>
-                              <label className="grid gap-1">
-                                <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
-                                <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_bottom_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_bottom_percent: Number(event.target.value) })} />
+                              <label className="grid gap-0.5">
+                                <span className="text-[10px] font-bold text-slate-700">Bottom %</span>
+                                <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_bottom_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_bottom_percent: Number(event.target.value) })} />
                               </label>
                             </div>
                           ) : null}
-                          <div className="grid grid-cols-2 gap-2">
-                            <label className="grid gap-1">
-                              <span className="text-[11px] font-bold text-slate-700">Duracion</span>
-                              <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <label className="grid gap-0.5">
+                              <span className="text-[10px] font-bold text-slate-700">Duracion</span>
+                              <input className="w-full rounded-md border border-slate-200 px-2 py-1 text-[11px] font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
                             </label>
-                            <label className="grid gap-1">
-                              <span className="text-[11px] font-bold text-slate-700">Ajuste</span>
+                            <label className="grid gap-0.5">
+                              <span className="text-[10px] font-bold text-slate-700">Ajuste</span>
                               <Select
+                                className="app-select-compact"
                                 value={selectedPlaylistItem.fit_mode}
                                 options={CONTENT_FIT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
                                 onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { fit_mode: value as ContentFitMode })}
@@ -1787,14 +1830,12 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       ) : null}
                     </div>
                   )}
-                  {(!tvForm.overlay_playlist_enabled && tvForm.visibility_mode === "timed") || tvForm.overlay_playlist_enabled ? (
+                  {!tvForm.overlay_playlist_enabled && tvForm.visibility_mode === "timed" ? (
                     <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
-                      {!tvForm.overlay_playlist_enabled ? (
-                        <label className="grid min-w-0 gap-1">
+                      <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Visible</span>
                         <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
                       </label>
-                      ) : null}
                       <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Oculto</span>
                         <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
@@ -1806,23 +1847,22 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     </div>
                   ) : null}
                 </div>
-                <Button className="w-full text-xs" variant="primary" onClick={handleTvConfigSave}>
-                  <MaterialIcon className="text-base">save</MaterialIcon>
-                  Guardar borrador
-                </Button>
-                {(tvLiveEditorState?.has_unpublished_changes || hasTvLiveLocalChanges) ? (
-                  <button
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
-                    type="button"
-                    onClick={handleDiscardTvLiveDraft}
-                  >
-                    <MaterialIcon className="text-base">restart_alt</MaterialIcon>
-                    Descartar borrador y volver a publicado
-                  </button>
-                ) : null}
-                <p className="text-[11px] font-medium leading-4 text-slate-500">
-                  Este borrador no actualiza al agente. Transmitir publica la configuracion actual junto con la imagen o video seleccionado.
-                </p>
+                <div className={`grid gap-2 ${hasTvLiveLocalChanges ? "grid-cols-2" : "grid-cols-1"}`}>
+                  <Button className="w-full text-xs" variant="primary" onClick={handleTvConfigSave}>
+                    <MaterialIcon className="text-base">save</MaterialIcon>
+                    Guardar borrador
+                  </Button>
+                  {hasTvLiveLocalChanges ? (
+                    <button
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+                      type="button"
+                      onClick={handleDiscardTvLiveLocalChanges}
+                    >
+                      <MaterialIcon className="text-base">undo</MaterialIcon>
+                      Descartar cambios
+                    </button>
+                  ) : null}
+                </div>
                 </div>
               </div>
             </Card>
