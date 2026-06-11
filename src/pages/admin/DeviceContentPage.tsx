@@ -946,6 +946,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const selectedTarget = contentTargets.find((target) => target.key === selectedTargetKey);
   const selectedScreen = layoutScreens.find((screen) => screen.output_name === selectedTargetKey) ?? null;
   const selectedPlaylistItem = tvForm.overlay_playlist_items.find((item) => item.id === selectedPlaylistItemId) ?? tvForm.overlay_playlist_items[0] ?? null;
+  const selectedPlaylistItemIndex = selectedPlaylistItem
+    ? tvForm.overlay_playlist_items.findIndex((item) => item.id === selectedPlaylistItem.id)
+    : -1;
   const selectedContentItem = selectedTargetKey ? getContentItem(selectedTargetKey) : undefined;
   const selectedContentFitMode = selectedTargetKey ? getContentFitMode(selectedTargetKey) : "contain";
   const selectedScreenRotation = ((selectedScreen?.rotation || 0) % 360 + 360) % 360;
@@ -1739,7 +1742,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                           {tvForm.overlay_playlist_items.map((item, index) => (
                             <button
                               key={item.id}
-                              className={`min-w-[64px] max-w-[64px] rounded-md border px-1.5 py-1.5 text-left text-[10px] transition ${
+                              className={`relative min-w-[78px] max-w-[78px] rounded-md border px-1.5 py-1.5 pr-2 text-left text-[10px] transition ${
                                 selectedPlaylistItemId === item.id
                                   ? "border-blue-300 bg-blue-50 text-blue-800 shadow-sm"
                                   : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-white"
@@ -1747,13 +1750,15 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                               type="button"
                               onClick={() => setSelectedPlaylistItemId(item.id)}
                             >
-                              <span className="block text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
+                              <span className="absolute right-1 top-1 text-[9px] font-black leading-none text-slate-500">
+                                {item.duration_seconds}s
+                              </span>
+                              <span className="block pr-7 text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
                               <span className="mt-0.5 block truncate font-bold" title={item.content_name || item.content_url}>
                                 {item.content_name || item.content_url}
                               </span>
                               <span className="mt-1 grid gap-0.5 text-[9px] font-bold">
                                 <span className="truncate rounded bg-slate-100 px-1 py-0.5">{item.position}</span>
-                                <span>{item.duration_seconds}s</span>
                               </span>
                             </button>
                           ))}
@@ -1766,7 +1771,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       {selectedPlaylistItem ? (
                         <div className="grid gap-1.5 rounded-md border border-slate-200 bg-white p-1.5">
                           <div className="flex items-center justify-between gap-2 leading-none">
-                            <span className="truncate text-[11px] font-bold text-slate-700">{selectedPlaylistItem.content_name || "Item seleccionado"}</span>
+                            <span className="truncate text-[11px] font-bold text-slate-700">
+                              Item #{selectedPlaylistItemIndex >= 0 ? selectedPlaylistItemIndex + 1 : 1}
+                            </span>
                             <button className="shrink-0 text-[10px] font-bold text-red-600 hover:text-red-700" type="button" onClick={() => removePlaylistItem(selectedPlaylistItem.id)}>
                               Eliminar
                             </button>
@@ -1847,18 +1854,18 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                     </div>
                   ) : null}
                 </div>
-                <div className={`grid gap-2 ${hasTvLiveLocalChanges ? "grid-cols-2" : "grid-cols-1"}`}>
-                  <Button className="w-full text-xs" variant="primary" onClick={handleTvConfigSave}>
-                    <MaterialIcon className="text-base">save</MaterialIcon>
+                <div className={`grid ${hasTvLiveLocalChanges ? "grid-cols-2 gap-1.5" : "grid-cols-1 gap-2"}`}>
+                  <Button className={`w-full text-xs ${hasTvLiveLocalChanges ? "gap-1 px-2 py-1.5" : ""}`} variant="primary" onClick={handleTvConfigSave}>
+                    <MaterialIcon className={hasTvLiveLocalChanges ? "text-sm" : "text-base"}>save</MaterialIcon>
                     Guardar borrador
                   </Button>
                   {hasTvLiveLocalChanges ? (
                     <button
-                      className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
+                      className="inline-flex w-full items-center justify-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-bold text-slate-600 transition hover:border-sky-200 hover:bg-sky-50 hover:text-sky-700"
                       type="button"
                       onClick={handleDiscardTvLiveLocalChanges}
                     >
-                      <MaterialIcon className="text-base">undo</MaterialIcon>
+                      <MaterialIcon className="text-sm">undo</MaterialIcon>
                       Descartar cambios
                     </button>
                   ) : null}
@@ -1916,10 +1923,6 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
         )}
 
         <Card className="min-w-0 p-4 shadow-sm">
-          <div className="mb-3">
-            <h3 className="font-semibold text-slate-950">Galeria multimedia</h3>
-          </div>
-
           <div className="mb-3 flex gap-1.5">
             {[
               { key: "favorites" as const, label: "Favoritos", icon: "star" },
