@@ -19,7 +19,10 @@ export function createDeviceClientRouter(databaseService: DatabaseService) {
   router.put("/:deviceId/screens/layout", requireAuth, asyncHandler(deviceController.updateClientDeviceScreensLayout));
   router.put("/:deviceId/screens/order", requireAuth, asyncHandler(deviceController.updateClientDeviceScreensOrder));
   router.put("/:deviceId/tv-config", requireAuth, asyncHandler(deviceController.updateClientDeviceTvConfig));
+  router.get("/:deviceId/tv-live/editor-state", requireAuth, asyncHandler(deviceController.getClientDeviceTvLiveEditorState));
+  router.put("/:deviceId/tv-live/draft", requireAuth, asyncHandler(deviceController.saveClientDeviceTvLiveDraft));
   router.put("/:deviceId/tv-live/publish", requireAuth, asyncHandler(deviceController.publishClientDeviceTvLive));
+  router.delete("/:deviceId/tv-live/draft", requireAuth, asyncHandler(deviceController.discardClientDeviceTvLiveDraft));
 
   return router;
 }

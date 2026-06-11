@@ -54,8 +54,20 @@ export class DeviceController {
     res.json(await this.deviceService.updateClientDeviceTvConfig(req.authUser!, String(req.params.deviceId), req.body));
   };
 
+  getClientDeviceTvLiveEditorState = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.getClientDeviceTvLiveEditorState(req.authUser!, String(req.params.deviceId)));
+  };
+
+  saveClientDeviceTvLiveDraft = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.saveClientDeviceTvLiveDraft(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
   publishClientDeviceTvLive = async (req: Request, res: Response) => {
     res.json(await this.deviceService.publishClientDeviceTvLive(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
+  discardClientDeviceTvLiveDraft = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.discardClientDeviceTvLiveDraft(req.authUser!, String(req.params.deviceId)));
   };
 
   getDevice = async (req: Request, res: Response) => {
@@ -102,8 +114,20 @@ export class DeviceController {
     res.json(await this.deviceService.updateDeviceTvConfig(String(req.params.deviceId), req.body));
   };
 
+  getDeviceTvLiveEditorState = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.getDeviceTvLiveEditorState(String(req.params.deviceId)));
+  };
+
+  saveDeviceTvLiveDraft = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.saveDeviceTvLiveDraft(String(req.params.deviceId), req.body, req.authUser?.userId));
+  };
+
   publishDeviceTvLive = async (req: Request, res: Response) => {
-    res.json(await this.deviceService.publishDeviceTvLive(String(req.params.deviceId), req.body));
+    res.json(await this.deviceService.publishDeviceTvLive(String(req.params.deviceId), req.body, req.authUser?.userId));
+  };
+
+  discardDeviceTvLiveDraft = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.discardDeviceTvLiveDraft(String(req.params.deviceId)));
   };
 
   receiveConfig = async (req: Request, res: Response) => {

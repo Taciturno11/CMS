@@ -385,9 +385,72 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       table.integer("visible_seconds").notNullable().defaultTo(120);
       table.integer("hidden_seconds").notNullable().defaultTo(30);
       table.integer("transition_seconds").notNullable().defaultTo(1);
+      table.boolean("overlay_playlist_enabled").notNullable().defaultTo(false);
+      table.jsonb("overlay_playlist_items").notNullable().defaultTo("[]");
       table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
       table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
       table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
     });
+  } else {
+    const hasOverlayPlaylistEnabled = await db.schema.hasColumn("device_tv_configs", "overlay_playlist_enabled");
+    if (!hasOverlayPlaylistEnabled) {
+      await db.schema.alterTable("device_tv_configs", (table) => {
+        table.boolean("overlay_playlist_enabled").notNullable().defaultTo(false);
+      });
+    }
+
+    const hasOverlayPlaylistItems = await db.schema.hasColumn("device_tv_configs", "overlay_playlist_items");
+    if (!hasOverlayPlaylistItems) {
+      await db.schema.alterTable("device_tv_configs", (table) => {
+        table.jsonb("overlay_playlist_items").notNullable().defaultTo("[]");
+      });
+    }
+  }
+
+  const hasDeviceTvLiveDrafts = await db.schema.hasTable("device_tv_live_drafts");
+
+  if (!hasDeviceTvLiveDrafts) {
+    await db.schema.createTable("device_tv_live_drafts", (table) => {
+      table.string("id").primary();
+      table.string("device_id").notNullable().unique();
+      table.string("input_source").notNullable().defaultTo("hdmi_capture_1");
+      table.integer("input_width").notNullable().defaultTo(1280);
+      table.integer("input_height").notNullable().defaultTo(720);
+      table.integer("input_framerate").notNullable().defaultTo(30);
+      table.boolean("overlay_enabled").notNullable().defaultTo(false);
+      table.string("overlay_position").notNullable().defaultTo("bottom");
+      table.integer("overlay_size_percent").notNullable().defaultTo(25);
+      table.integer("overlay_left_percent").notNullable().defaultTo(20);
+      table.integer("overlay_bottom_percent").notNullable().defaultTo(25);
+      table.string("visibility_mode").notNullable().defaultTo("permanent");
+      table.integer("visible_seconds").notNullable().defaultTo(120);
+      table.integer("hidden_seconds").notNullable().defaultTo(30);
+      table.integer("transition_seconds").notNullable().defaultTo(1);
+      table.string("overlay_content_type");
+      table.string("overlay_content_url");
+      table.string("overlay_content_name").notNullable().defaultTo("");
+      table.string("overlay_fit_mode").notNullable().defaultTo("contain");
+      table.boolean("overlay_playlist_enabled").notNullable().defaultTo(false);
+      table.jsonb("overlay_playlist_items").notNullable().defaultTo("[]");
+      table.string("updated_by");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
+      table.foreign("updated_by").references("users.id").onDelete("SET NULL");
+    });
+  } else {
+    const hasDraftOverlayPlaylistEnabled = await db.schema.hasColumn("device_tv_live_drafts", "overlay_playlist_enabled");
+    if (!hasDraftOverlayPlaylistEnabled) {
+      await db.schema.alterTable("device_tv_live_drafts", (table) => {
+        table.boolean("overlay_playlist_enabled").notNullable().defaultTo(false);
+      });
+    }
+
+    const hasDraftOverlayPlaylistItems = await db.schema.hasColumn("device_tv_live_drafts", "overlay_playlist_items");
+    if (!hasDraftOverlayPlaylistItems) {
+      await db.schema.alterTable("device_tv_live_drafts", (table) => {
+        table.jsonb("overlay_playlist_items").notNullable().defaultTo("[]");
+      });
+    }
   }
 }

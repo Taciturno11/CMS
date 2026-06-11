@@ -185,9 +185,22 @@ export class MediaService {
       .whereIn("content_url", [uploadUrl, encodedUploadUrl])
       .orWhere("content_name", decodedFilename);
 
+    const playlistRows = await this.db<{ device_id: string }>("device_tv_configs")
+      .select("device_id")
+      .whereRaw("overlay_playlist_items::text LIKE ?", [`%${decodedFilename}%`]);
+
+    const draftPlaylistRows = await this.db<{ device_id: string }>("device_tv_live_drafts")
+      .select("device_id")
+      .whereRaw("overlay_playlist_items::text LIKE ?", [`%${decodedFilename}%`]);
+
+    const playlistUsages = [...playlistRows, ...draftPlaylistRows].map((row) => ({
+      device_id: row.device_id,
+      target_key: "overlay_playlist",
+    }));
+
     return {
-      usageCount: rows.length,
-      usages: rows.map((row) => ({
+      usageCount: rows.length + playlistUsages.length,
+      usages: [...rows, ...playlistUsages].map((row) => ({
         deviceId: row.device_id,
         screenId: row.target_key,
       })),

@@ -48,6 +48,19 @@ export type DeviceContentAssignment = {
 export type TvOverlayPosition = "bottom" | "top" | "left" | "right" | "L";
 export type TvOverlayVisibilityMode = "permanent" | "timed";
 
+export type TvLivePlaylistItem = {
+  id: string;
+  position: TvOverlayPosition;
+  overlay_size_percent: number;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  content_type: "image" | "video";
+  content_url: string;
+  content_name: string;
+  fit_mode: "contain" | "cover" | "center";
+  duration_seconds: number;
+};
+
 export type DeviceTvConfig = {
   id: string;
   device_id: string;
@@ -64,6 +77,8 @@ export type DeviceTvConfig = {
   visible_seconds: number;
   hidden_seconds: number;
   transition_seconds: number;
+  overlay_playlist_enabled: boolean;
+  overlay_playlist_items: TvLivePlaylistItem[];
   created_at: string;
   updated_at: string;
 };

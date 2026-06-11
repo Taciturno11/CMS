@@ -93,6 +93,30 @@ export async function updateMyDeviceTvConfig(deviceId: string, payload: UpdateDe
   return result?.data ?? null;
 }
 
+export async function getMyDeviceTvLiveEditorState(deviceId: string) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/editor-state`, {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
+export async function saveMyDeviceTvLiveDraft(deviceId: string, payload: PublishDeviceTvLivePayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/draft`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
 export async function publishMyDeviceTvLive(deviceId: string, payload: PublishDeviceTvLivePayload) {
   const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/publish`, {
     method: "PUT",
@@ -104,6 +128,16 @@ export async function publishMyDeviceTvLive(deviceId: string, payload: PublishDe
   });
 
   const result = await parseJson<{ status: string; data: unknown }>(response);
+  return result?.data ?? null;
+}
+
+export async function discardMyDeviceTvLiveDraft(deviceId: string) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/draft`, {
+    method: "DELETE",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
   return result?.data ?? null;
 }
 
@@ -246,11 +280,38 @@ export type UpdateDeviceTvConfigPayload = {
   visible_seconds: number;
   hidden_seconds: number;
   transition_seconds: number;
+  overlay_playlist_enabled: boolean;
+  overlay_playlist_items: TvLivePlaylistItemPayload[];
+};
+
+export type TvLivePlaylistItemPayload = {
+  id: string;
+  position: TvOverlayPosition;
+  overlay_size_percent: 20 | 25;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  content_type: "image" | "video";
+  content_url: string;
+  content_name: string;
+  fit_mode: "contain" | "cover" | "center";
+  duration_seconds: number;
 };
 
 export type PublishDeviceTvLivePayload = {
   tv_config: UpdateDeviceTvConfigPayload;
-  content: UpdateDeviceContentPayload["assignments"][number];
+  content: UpdateDeviceContentPayload["assignments"][number] | null;
+};
+
+export type DeviceTvLiveEditorSnapshot = {
+  tv_config: UpdateDeviceTvConfigPayload;
+  content: UpdateDeviceContentPayload["assignments"][number] | null;
+};
+
+export type DeviceTvLiveEditorState = {
+  published: DeviceTvLiveEditorSnapshot;
+  draft: DeviceTvLiveEditorSnapshot;
+  has_draft: boolean;
+  has_unpublished_changes: boolean;
 };
 
 export async function updateDeviceTvConfig(deviceId: string, payload: UpdateDeviceTvConfigPayload) {
@@ -267,6 +328,30 @@ export async function updateDeviceTvConfig(deviceId: string, payload: UpdateDevi
   return result?.data ?? null;
 }
 
+export async function getDeviceTvLiveEditorState(deviceId: string) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/editor-state`, {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
+export async function saveDeviceTvLiveDraft(deviceId: string, payload: PublishDeviceTvLivePayload) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/draft`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
 export async function publishDeviceTvLive(deviceId: string, payload: PublishDeviceTvLivePayload) {
   const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/publish`, {
     method: "PUT",
@@ -278,6 +363,16 @@ export async function publishDeviceTvLive(deviceId: string, payload: PublishDevi
   });
 
   const result = await parseJson<{ status: string; data: unknown }>(response);
+  return result?.data ?? null;
+}
+
+export async function discardDeviceTvLiveDraft(deviceId: string) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/draft`, {
+    method: "DELETE",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
   return result?.data ?? null;
 }
 

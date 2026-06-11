@@ -6,7 +6,10 @@ import type {
   DeviceRecord,
   DeviceScreenInput,
   DeviceState,
+  DeviceContentAssignmentRecord,
   DeviceTvConfigRecord,
+  DeviceTvLiveDraftRecord,
+  TvLivePlaylistItemRecord,
   TvOverlayPosition,
   TvOverlayVisibilityMode,
 } from "./device.types";
@@ -67,11 +70,31 @@ type TvConfigPayload = {
   visible_seconds: number;
   hidden_seconds: number;
   transition_seconds: number;
+  overlay_playlist_enabled: boolean;
+  overlay_playlist_items: TvLivePlaylistItemPayload[];
+};
+
+type TvLivePlaylistItemPayload = {
+  id: string;
+  position: TvOverlayPosition;
+  overlay_size_percent: 20 | 25;
+  overlay_left_percent: number;
+  overlay_bottom_percent: number;
+  content_type: "image" | "video";
+  content_url: string;
+  content_name: string;
+  fit_mode: "contain" | "cover" | "center";
+  duration_seconds: number;
 };
 
 type TvLivePublishPayload = {
   tv_config: TvConfigPayload;
-  content: ContentAssignmentPayload["assignments"][number];
+  content: ContentAssignmentPayload["assignments"][number] | null;
+};
+
+type TvLiveEditorSnapshot = {
+  tv_config: TvConfigPayload;
+  content: ContentAssignmentPayload["assignments"][number] | null;
 };
 
 type RuntimeContent = {
@@ -302,9 +325,24 @@ export class DeviceService {
     return this.updateDeviceTvConfig(deviceId, payload);
   }
 
+  async getClientDeviceTvLiveEditorState(user: AuthenticatedRequestUser, deviceId: string) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.getDeviceTvLiveEditorState(deviceId);
+  }
+
+  async saveClientDeviceTvLiveDraft(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.saveDeviceTvLiveDraft(deviceId, payload, user.userId);
+  }
+
   async publishClientDeviceTvLive(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
     await this.assertClientOwnsDevice(user, deviceId);
-    return this.publishDeviceTvLive(deviceId, payload);
+    return this.publishDeviceTvLive(deviceId, payload, user.userId);
+  }
+
+  async discardClientDeviceTvLiveDraft(user: AuthenticatedRequestUser, deviceId: string) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.discardDeviceTvLiveDraft(deviceId);
   }
 
   async getDevice(deviceId: string) {
@@ -590,6 +628,8 @@ export class DeviceService {
       visibleSeconds: parsed.visible_seconds,
       hiddenSeconds: parsed.hidden_seconds,
       transitionSeconds: parsed.transition_seconds,
+      overlayPlaylistEnabled: parsed.overlay_playlist_enabled,
+      overlayPlaylistItems: parsed.overlay_playlist_items,
     });
 
     await this.deviceRepository.createEvent(deviceId, "device_tv_config_update", "Configuracion TV + publicidad actualizada.", payload);
@@ -600,16 +640,52 @@ export class DeviceService {
     };
   }
 
-  async publishDeviceTvLive(deviceId: string, payload: unknown) {
-    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+  async getDeviceTvLiveEditorState(deviceId: string) {
+    await this.assertTvLiveDevice(deviceId);
 
-    if (!device) {
-      throw this.notFound("Device no encontrado.");
+    const published = await this.getPublishedTvLiveSnapshot(deviceId);
+    const draftRecord = await this.deviceRepository.findDeviceTvLiveDraft(deviceId);
+    const draft = draftRecord ? this.snapshotFromDraftRecord(draftRecord) : published;
+
+    return {
+      status: "ok",
+      data: {
+        published,
+        draft,
+        has_draft: Boolean(draftRecord),
+        has_unpublished_changes: !this.areTvLiveSnapshotsEqual(published, draft),
+      },
+    };
+  }
+
+  async saveDeviceTvLiveDraft(deviceId: string, payload: unknown, userId?: string | null) {
+    await this.assertTvLiveDevice(deviceId);
+    const parsed = this.parseTvLivePublishPayload(payload);
+
+    if (parsed.content && parsed.content.target_key !== "overlay") {
+      throw this.badRequest("TV Live solo permite target_key overlay.");
     }
 
-    if (device.business_model !== "tv_publicidad" && device.mode !== "tv_live") {
-      throw this.badRequest("El device debe ser tv_publicidad para publicar TV Live.");
-    }
+    await this.deviceRepository.upsertDeviceTvLiveDraft(deviceId, this.toDraftInput(parsed, userId));
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_draft_save", "Borrador TV Live guardado.", {
+      tv_config: parsed.tv_config,
+      content: parsed.content,
+    });
+
+    return this.getDeviceTvLiveEditorState(deviceId);
+  }
+
+  async discardDeviceTvLiveDraft(deviceId: string) {
+    await this.assertTvLiveDevice(deviceId);
+    await this.deviceRepository.deleteDeviceTvLiveDraft(deviceId);
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_draft_discard", "Borrador TV Live descartado.", {});
+
+    return this.getDeviceTvLiveEditorState(deviceId);
+  }
+
+  async publishDeviceTvLive(deviceId: string, payload: unknown, userId?: string | null) {
+    const device = await this.assertTvLiveDevice(deviceId);
+    const parsed = await this.resolveTvLivePublishPayload(deviceId, payload);
 
     if (device.state !== "ready") {
       throw this.badRequest("El device debe estar en ready para publicar TV Live.");
@@ -620,9 +696,15 @@ export class DeviceService {
       throw this.badRequest("No se puede publicar TV Live sin pantallas detectadas.");
     }
 
-    const parsed = this.parseTvLivePublishPayload(payload);
+    if (parsed.tv_config.overlay_enabled && parsed.tv_config.overlay_playlist_enabled && !parsed.tv_config.overlay_playlist_items.length) {
+      throw this.badRequest("La playlist requiere al menos un item.");
+    }
 
-    if (parsed.content.target_key !== "overlay") {
+    if (parsed.tv_config.overlay_enabled && !parsed.tv_config.overlay_playlist_enabled && !parsed.content) {
+      throw this.badRequest("Selecciona una imagen o video para publicar el overlay.");
+    }
+
+    if (parsed.content && parsed.content.target_key !== "overlay") {
       throw this.badRequest("TV Live solo permite target_key overlay.");
     }
 
@@ -642,14 +724,19 @@ export class DeviceService {
         visibleSeconds: parsed.tv_config.visible_seconds,
         hiddenSeconds: parsed.tv_config.hidden_seconds,
         transitionSeconds: parsed.tv_config.transition_seconds,
+        overlayPlaylistEnabled: parsed.tv_config.overlay_playlist_enabled,
+        overlayPlaylistItems: parsed.tv_config.overlay_playlist_items,
       },
-      {
-        targetKey: parsed.content.target_key,
-        contentType: parsed.content.content_type,
-        contentUrl: parsed.content.content_url,
-        contentName: parsed.content.content_name,
-        fitMode: parsed.content.fit_mode,
-      },
+      parsed.content
+        ? {
+            targetKey: parsed.content.target_key,
+            contentType: parsed.content.content_type,
+            contentUrl: parsed.content.content_url,
+            contentName: parsed.content.content_name,
+            fitMode: parsed.content.fit_mode,
+          }
+        : null,
+      userId,
     );
 
     await this.deviceRepository.createEvent(deviceId, "device_tv_live_publish", "Configuracion TV Live y contenido publicados.", {
@@ -659,7 +746,10 @@ export class DeviceService {
 
     return {
       status: "ok",
-      data: result,
+      data: {
+        ...result,
+        editor_state: (await this.getDeviceTvLiveEditorState(device.device_id)).data,
+      },
     };
   }
 
@@ -1005,22 +1095,261 @@ export class DeviceService {
     const inputHeight = this.parsePositiveNumber(body.input_height, 720);
     const inputFramerate = this.parsePositiveNumber(body.input_framerate, 30);
     const overlaySizePercent = this.parseAllowedPercent(body.overlay_size_percent, 25);
+    const overlayLeftPercent = this.parsePositiveNumber(body.overlay_left_percent, 20);
+    const overlayBottomPercent = this.parsePositiveNumber(body.overlay_bottom_percent, 25);
+    const overlayEnabled = Boolean(body.overlay_enabled);
+    const overlayPlaylistEnabled = Boolean(body.overlay_playlist_enabled);
+    const overlayPlaylistItems = this.parseTvLivePlaylistItems(body.overlay_playlist_items);
+
+    if (overlayPosition === "L" && (overlayLeftPercent > 50 || overlayBottomPercent > 50)) {
+      throw this.badRequest("overlay_left_percent y overlay_bottom_percent deben estar entre 1 y 50 para Forma L.");
+    }
+
+    if (overlayEnabled && overlayPlaylistEnabled && !overlayPlaylistItems.length) {
+      throw this.badRequest("La playlist requiere al menos un item.");
+    }
 
     return {
       input_source: typeof body.input_source === "string" && body.input_source.trim() ? body.input_source.trim() : "hdmi_capture_1",
       input_width: inputWidth,
       input_height: inputHeight,
       input_framerate: inputFramerate,
-      overlay_enabled: Boolean(body.overlay_enabled),
+      overlay_enabled: overlayEnabled,
       overlay_position: overlayPosition as TvOverlayPosition,
       overlay_size_percent: overlaySizePercent,
-      overlay_left_percent: this.parsePositiveNumber(body.overlay_left_percent, 20),
-      overlay_bottom_percent: this.parsePositiveNumber(body.overlay_bottom_percent, 25),
+      overlay_left_percent: overlayLeftPercent,
+      overlay_bottom_percent: overlayBottomPercent,
       visibility_mode: visibilityMode as TvOverlayVisibilityMode,
       visible_seconds: this.parsePositiveNumber(body.visible_seconds, 120),
-      hidden_seconds: this.parsePositiveNumber(body.hidden_seconds, 30),
-      transition_seconds: this.parsePositiveNumber(body.transition_seconds, 1),
+      hidden_seconds: this.parseNonNegativeNumber(body.hidden_seconds, 30),
+      transition_seconds: this.parseNonNegativeNumber(body.transition_seconds, 1),
+      overlay_playlist_enabled: overlayPlaylistEnabled,
+      overlay_playlist_items: overlayPlaylistItems,
     };
+  }
+
+  private parseTvLivePlaylistItems(value: unknown): TvLivePlaylistItemPayload[] {
+    if (value === undefined || value === null || value === "") {
+      return [];
+    }
+
+    if (!Array.isArray(value)) {
+      throw this.badRequest("overlay_playlist_items debe ser array.");
+    }
+
+    return value.map((item, index) => this.parseTvLivePlaylistItem(item, index));
+  }
+
+  private parseTvLivePlaylistItem(item: unknown, index: number): TvLivePlaylistItemPayload {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw this.badRequest("Cada item de playlist debe ser objeto.");
+    }
+
+    const body = item as Record<string, unknown>;
+    const position = typeof body.position === "string" ? body.position : "";
+    const contentType = body.content_type;
+    const contentUrl = body.content_url;
+    const overlaySizePercent = this.parseAllowedPercent(body.overlay_size_percent, 25);
+    const overlayLeftPercent = this.parsePositiveNumber(body.overlay_left_percent, 20);
+    const overlayBottomPercent = this.parsePositiveNumber(body.overlay_bottom_percent, 25);
+    const durationSeconds = this.parseStrictPositiveNumber(body.duration_seconds, "duration_seconds debe ser mayor a 0 en playlist.");
+
+    if (!["bottom", "top", "left", "right", "L"].includes(position)) {
+      throw this.badRequest("position invalido en playlist.");
+    }
+
+    if (position === "L" && (overlayLeftPercent > 50 || overlayBottomPercent > 50)) {
+      throw this.badRequest("left_percent y bottom_percent deben estar entre 1 y 50 para items Forma L.");
+    }
+
+    if (contentType !== "image" && contentType !== "video") {
+      throw this.badRequest("content_type debe ser image o video en playlist.");
+    }
+
+    if (typeof contentUrl !== "string" || !contentUrl.trim()) {
+      throw this.badRequest("content_url debe ser string no vacio en playlist.");
+    }
+
+    return {
+      id: typeof body.id === "string" && body.id.trim() ? body.id.trim() : `item-${index + 1}`,
+      position: position as TvOverlayPosition,
+      overlay_size_percent: overlaySizePercent,
+      overlay_left_percent: overlayLeftPercent,
+      overlay_bottom_percent: overlayBottomPercent,
+      content_type: contentType,
+      content_url: contentUrl.trim(),
+      content_name: typeof body.content_name === "string" ? body.content_name.trim() : "",
+      fit_mode: this.parseContentFitMode(body.fit_mode, contentType),
+      duration_seconds: durationSeconds,
+    };
+  }
+
+  private async assertTvLiveDevice(deviceId: string) {
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+
+    if (!device) {
+      throw this.notFound("Device no encontrado.");
+    }
+
+    if (device.business_model !== "tv_publicidad" && device.mode !== "tv_live") {
+      throw this.badRequest("El device debe ser tv_publicidad para TV Live.");
+    }
+
+    return device;
+  }
+
+  private async resolveTvLivePublishPayload(deviceId: string, payload: unknown): Promise<TvLivePublishPayload> {
+    if (payload && typeof payload === "object" && !Array.isArray(payload)) {
+      return this.parseTvLivePublishPayload(payload);
+    }
+
+    const draft = await this.deviceRepository.findDeviceTvLiveDraft(deviceId);
+    if (draft) {
+      return this.snapshotFromDraftRecord(draft);
+    }
+
+    return this.getPublishedTvLiveSnapshot(deviceId);
+  }
+
+  private async getPublishedTvLiveSnapshot(deviceId: string): Promise<TvLiveEditorSnapshot> {
+    const tvConfig = await this.deviceRepository.findDeviceTvConfig(deviceId);
+    const assignments = await this.deviceRepository.listDeviceContentAssignments(deviceId);
+    const overlayAssignment = assignments.find((assignment) => assignment.target_key === "overlay") ?? null;
+
+    return {
+      tv_config: tvConfig ? this.tvConfigPayloadFromRecord(tvConfig) : this.defaultTvConfigPayload(),
+      content: overlayAssignment ? this.contentPayloadFromRecord(overlayAssignment) : null,
+    };
+  }
+
+  private snapshotFromDraftRecord(draft: DeviceTvLiveDraftRecord): TvLiveEditorSnapshot {
+    return {
+      tv_config: {
+        input_source: draft.input_source,
+        input_width: draft.input_width,
+        input_height: draft.input_height,
+        input_framerate: draft.input_framerate,
+        overlay_enabled: draft.overlay_enabled,
+        overlay_position: draft.overlay_position,
+        overlay_size_percent: draft.overlay_size_percent === 20 ? 20 : 25,
+        overlay_left_percent: draft.overlay_left_percent,
+        overlay_bottom_percent: draft.overlay_bottom_percent,
+        visibility_mode: draft.visibility_mode,
+        visible_seconds: draft.visible_seconds,
+        hidden_seconds: draft.hidden_seconds,
+        transition_seconds: draft.transition_seconds,
+        overlay_playlist_enabled: draft.overlay_playlist_enabled,
+        overlay_playlist_items: this.parsePlaylistItemsFromStorage(draft.overlay_playlist_items),
+      },
+      content:
+        draft.overlay_content_type && draft.overlay_content_url
+          ? {
+              target_key: "overlay",
+              content_type: draft.overlay_content_type,
+              content_url: draft.overlay_content_url,
+              content_name: draft.overlay_content_name,
+              fit_mode: draft.overlay_fit_mode,
+            }
+          : null,
+    };
+  }
+
+  private tvConfigPayloadFromRecord(config: DeviceTvConfigRecord): TvConfigPayload {
+    return {
+      input_source: config.input_source,
+      input_width: config.input_width,
+      input_height: config.input_height,
+      input_framerate: config.input_framerate,
+      overlay_enabled: config.overlay_enabled,
+      overlay_position: config.overlay_position,
+      overlay_size_percent: config.overlay_size_percent === 20 ? 20 : 25,
+      overlay_left_percent: config.overlay_left_percent,
+      overlay_bottom_percent: config.overlay_bottom_percent,
+      visibility_mode: config.visibility_mode,
+      visible_seconds: config.visible_seconds,
+      hidden_seconds: config.hidden_seconds,
+      transition_seconds: config.transition_seconds,
+      overlay_playlist_enabled: config.overlay_playlist_enabled,
+      overlay_playlist_items: this.parsePlaylistItemsFromStorage(config.overlay_playlist_items),
+    };
+  }
+
+  private contentPayloadFromRecord(assignment: DeviceContentAssignmentRecord): ContentAssignmentPayload["assignments"][number] {
+    return {
+      target_key: assignment.target_key,
+      content_type: assignment.content_type,
+      content_url: assignment.content_url,
+      content_name: assignment.content_name,
+      fit_mode: assignment.fit_mode,
+    };
+  }
+
+  private defaultTvConfigPayload(): TvConfigPayload {
+    return {
+      input_source: "hdmi_capture_1",
+      input_width: 1280,
+      input_height: 720,
+      input_framerate: 30,
+      overlay_enabled: false,
+      overlay_position: "bottom",
+      overlay_size_percent: 25,
+      overlay_left_percent: 20,
+      overlay_bottom_percent: 25,
+      visibility_mode: "permanent",
+      visible_seconds: 120,
+      hidden_seconds: 30,
+      transition_seconds: 1,
+      overlay_playlist_enabled: false,
+      overlay_playlist_items: [],
+    };
+  }
+
+  private toDraftInput(parsed: TvLivePublishPayload, userId?: string | null) {
+    return {
+      inputSource: parsed.tv_config.input_source,
+      inputWidth: parsed.tv_config.input_width,
+      inputHeight: parsed.tv_config.input_height,
+      inputFramerate: parsed.tv_config.input_framerate,
+      overlayEnabled: parsed.tv_config.overlay_enabled,
+      overlayPosition: parsed.tv_config.overlay_position,
+      overlaySizePercent: parsed.tv_config.overlay_size_percent,
+      overlayLeftPercent: parsed.tv_config.overlay_left_percent,
+      overlayBottomPercent: parsed.tv_config.overlay_bottom_percent,
+      visibilityMode: parsed.tv_config.visibility_mode,
+      visibleSeconds: parsed.tv_config.visible_seconds,
+      hiddenSeconds: parsed.tv_config.hidden_seconds,
+      transitionSeconds: parsed.tv_config.transition_seconds,
+      overlayPlaylistEnabled: parsed.tv_config.overlay_playlist_enabled,
+      overlayPlaylistItems: parsed.tv_config.overlay_playlist_items,
+      overlayContentType: parsed.content?.content_type ?? null,
+      overlayContentUrl: parsed.content?.content_url ?? null,
+      overlayContentName: parsed.content?.content_name ?? "",
+      overlayFitMode: parsed.content?.fit_mode ?? this.getDefaultContentFitMode(parsed.content?.content_type ?? "image"),
+      updatedBy: userId ?? null,
+    };
+  }
+
+  private areTvLiveSnapshotsEqual(first: TvLiveEditorSnapshot, second: TvLiveEditorSnapshot) {
+    return JSON.stringify(first) === JSON.stringify(second);
+  }
+
+  private parsePlaylistItemsFromStorage(value: DeviceTvConfigRecord["overlay_playlist_items"] | DeviceTvLiveDraftRecord["overlay_playlist_items"]) {
+    if (!value) return [];
+
+    if (Array.isArray(value)) {
+      return value as TvLivePlaylistItemPayload[];
+    }
+
+    if (typeof value === "string") {
+      try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? (parsed as TvLivePlaylistItemPayload[]) : [];
+      } catch {
+        return [];
+      }
+    }
+
+    return [];
   }
 
   private parseTvLivePublishPayload(payload: unknown): TvLivePublishPayload {
@@ -1032,8 +1361,16 @@ export class DeviceService {
 
     return {
       tv_config: this.parseTvConfigPayload(body.tv_config),
-      content: this.parseContentAssignment(body.content),
+      content: this.parseOptionalContentAssignment(body.content),
     };
+  }
+
+  private parseOptionalContentAssignment(content: unknown) {
+    if (content === undefined || content === null || content === "") {
+      return null;
+    }
+
+    return this.parseContentAssignment(content);
   }
 
   private parseRotationPayload(payload: unknown) {
@@ -1224,7 +1561,43 @@ export class DeviceService {
   }
 
   private buildTvOverlay(config: DeviceTvConfigRecord | undefined, content: RuntimeContent | null) {
-    if (!config?.overlay_enabled || !content) {
+    if (!config?.overlay_enabled) {
+      return {
+        enabled: false,
+      };
+    }
+
+    if (config.overlay_playlist_enabled) {
+      const items = this.parsePlaylistItemsFromStorage(config.overlay_playlist_items);
+
+      if (!items.length) {
+        return {
+          enabled: false,
+        };
+      }
+
+      return {
+        enabled: true,
+        playlist_enabled: true,
+        visibility: {
+          mode: "timed",
+          hidden_seconds: config.hidden_seconds,
+          transition_seconds: config.transition_seconds,
+        },
+        items: items.map((item) => ({
+          position: item.position,
+          size: this.buildTvOverlayItemSize(item),
+          content: {
+            type: item.content_type,
+            source: item.content_name || this.getSourceFromUrl(item.content_url),
+            fit: item.fit_mode,
+          },
+          duration_seconds: item.duration_seconds,
+        })),
+      };
+    }
+
+    if (!content) {
       return {
         enabled: false,
       };
@@ -1246,6 +1619,25 @@ export class DeviceService {
           : {
               mode: "permanent",
             },
+    };
+  }
+
+  private buildTvOverlayItemSize(item: TvLivePlaylistItemPayload | TvLivePlaylistItemRecord) {
+    if (item.position === "top" || item.position === "bottom") {
+      return {
+        height_percent: item.overlay_size_percent,
+      };
+    }
+
+    if (item.position === "left" || item.position === "right") {
+      return {
+        width_percent: item.overlay_size_percent,
+      };
+    }
+
+    return {
+      left_percent: item.overlay_left_percent,
+      bottom_percent: item.overlay_bottom_percent,
     };
   }
 
@@ -1271,6 +1663,20 @@ export class DeviceService {
   private parsePositiveNumber(value: unknown, fallback: number) {
     const numericValue = typeof value === "number" ? value : Number(value);
     return Number.isFinite(numericValue) && numericValue > 0 ? numericValue : fallback;
+  }
+
+  private parseStrictPositiveNumber(value: unknown, message: string) {
+    const numericValue = typeof value === "number" ? value : Number(value);
+    if (!Number.isFinite(numericValue) || numericValue <= 0) {
+      throw this.badRequest(message);
+    }
+
+    return numericValue;
+  }
+
+  private parseNonNegativeNumber(value: unknown, fallback: number) {
+    const numericValue = typeof value === "number" ? value : Number(value);
+    return Number.isFinite(numericValue) && numericValue >= 0 ? numericValue : fallback;
   }
 
   private parseAllowedPercent(value: unknown, fallback: 20 | 25): 20 | 25 {

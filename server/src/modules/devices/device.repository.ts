@@ -9,6 +9,8 @@ import type {
   DeviceScreenRecord,
   DeviceState,
   DeviceTvConfigRecord,
+  DeviceTvLiveDraftRecord,
+  TvLivePlaylistItemRecord,
   DeviceWithScreenCount,
   TvOverlayPosition,
   TvOverlayVisibilityMode,
@@ -91,6 +93,18 @@ type DeviceTvConfigInput = {
   visibleSeconds: number;
   hiddenSeconds: number;
   transitionSeconds: number;
+  overlayPlaylistEnabled: boolean;
+  overlayPlaylistItems: TvLivePlaylistItemRecord[];
+};
+
+type DeviceTvLiveDraftInput = DeviceTvConfigInput & {
+  overlayContentType: "image" | "video" | null;
+  overlayContentUrl: string | null;
+  overlayContentName: string;
+  overlayFitMode: "contain" | "cover" | "center";
+  overlayPlaylistEnabled: boolean;
+  overlayPlaylistItems: TvLivePlaylistItemRecord[];
+  updatedBy?: string | null;
 };
 
 export class DeviceRepository {
@@ -162,6 +176,7 @@ export class DeviceRepository {
     await this.db.transaction(async (trx) => {
       await trx("device_content_assignments").where({ device_id: deviceId }).del();
       await trx("device_tv_configs").where({ device_id: deviceId }).del();
+      await trx("device_tv_live_drafts").where({ device_id: deviceId }).del();
       await trx("device_heartbeats").where({ device_id: deviceId }).del();
       await trx("device_screens").where({ device_id: deviceId }).del();
       await trx("device_capture_devices").where({ device_id: deviceId }).del();
@@ -185,6 +200,7 @@ export class DeviceRepository {
     await this.db.transaction(async (trx) => {
       await trx("device_content_assignments").where({ device_id: deviceId }).del();
       await trx("device_tv_configs").where({ device_id: deviceId }).del();
+      await trx("device_tv_live_drafts").where({ device_id: deviceId }).del();
       await trx("device_screens").where({ device_id: deviceId }).del();
       await trx("device_capture_devices").where({ device_id: deviceId }).del();
       await trx("devices").where({ device_id: deviceId }).update({
@@ -502,7 +518,7 @@ export class DeviceRepository {
     return this.listDeviceContentAssignments(deviceId);
   }
 
-  async publishDeviceTvLive(deviceId: string, tvConfig: DeviceTvConfigInput, assignment: DeviceContentAssignmentInput) {
+  async publishDeviceTvLive(deviceId: string, tvConfig: DeviceTvConfigInput, assignment: DeviceContentAssignmentInput | null, updatedBy?: string | null) {
     const now = new Date();
 
     await this.db.transaction(async (trx) => {
@@ -521,6 +537,8 @@ export class DeviceRepository {
         visible_seconds: tvConfig.visibleSeconds,
         hidden_seconds: tvConfig.hiddenSeconds,
         transition_seconds: tvConfig.transitionSeconds,
+        overlay_playlist_enabled: tvConfig.overlayPlaylistEnabled,
+        overlay_playlist_items: JSON.stringify(tvConfig.overlayPlaylistItems),
         updated_at: now,
       };
 
@@ -535,18 +553,57 @@ export class DeviceRepository {
         });
       }
 
-      await trx("device_content_assignments").where({ device_id: deviceId, target_key: assignment.targetKey }).del();
-      await trx("device_content_assignments").insert({
-        id: randomUUID(),
-        device_id: deviceId,
-        target_key: assignment.targetKey,
-        content_type: assignment.contentType,
-        content_url: assignment.contentUrl,
-        content_name: assignment.contentName,
-        fit_mode: assignment.fitMode,
-        created_at: now,
+      await trx("device_content_assignments").where({ device_id: deviceId, target_key: "overlay" }).del();
+
+      if (assignment) {
+        await trx("device_content_assignments").insert({
+          id: randomUUID(),
+          device_id: deviceId,
+          target_key: assignment.targetKey,
+          content_type: assignment.contentType,
+          content_url: assignment.contentUrl,
+          content_name: assignment.contentName,
+          fit_mode: assignment.fitMode,
+          created_at: now,
+          updated_at: now,
+        });
+      }
+
+      const draftRecord = {
+        input_source: tvConfig.inputSource,
+        input_width: tvConfig.inputWidth,
+        input_height: tvConfig.inputHeight,
+        input_framerate: tvConfig.inputFramerate,
+        overlay_enabled: tvConfig.overlayEnabled,
+        overlay_position: tvConfig.overlayPosition,
+        overlay_size_percent: tvConfig.overlaySizePercent,
+        overlay_left_percent: tvConfig.overlayLeftPercent,
+        overlay_bottom_percent: tvConfig.overlayBottomPercent,
+        visibility_mode: tvConfig.visibilityMode,
+        visible_seconds: tvConfig.visibleSeconds,
+        hidden_seconds: tvConfig.hiddenSeconds,
+        transition_seconds: tvConfig.transitionSeconds,
+        overlay_content_type: assignment?.contentType ?? null,
+        overlay_content_url: assignment?.contentUrl ?? null,
+        overlay_content_name: assignment?.contentName ?? "",
+        overlay_fit_mode: assignment?.fitMode ?? this.getDefaultFitMode(assignment?.contentType ?? "image"),
+        overlay_playlist_enabled: tvConfig.overlayPlaylistEnabled,
+        overlay_playlist_items: JSON.stringify(tvConfig.overlayPlaylistItems),
+        updated_by: updatedBy ?? null,
         updated_at: now,
-      });
+      };
+
+      const existingDraft = await trx<DeviceTvLiveDraftRecord>("device_tv_live_drafts").where({ device_id: deviceId }).first();
+      if (existingDraft) {
+        await trx("device_tv_live_drafts").where({ device_id: deviceId }).update(draftRecord);
+      } else {
+        await trx("device_tv_live_drafts").insert({
+          id: randomUUID(),
+          device_id: deviceId,
+          ...draftRecord,
+          created_at: now,
+        });
+      }
 
       await trx("devices").where({ device_id: deviceId }).update({
         updated_at: now,
@@ -556,7 +613,57 @@ export class DeviceRepository {
     return {
       tvConfig: await this.findDeviceTvConfig(deviceId),
       assignments: await this.listDeviceContentAssignments(deviceId),
+      draft: await this.findDeviceTvLiveDraft(deviceId),
     };
+  }
+
+  async findDeviceTvLiveDraft(deviceId: string) {
+    return this.db<DeviceTvLiveDraftRecord>("device_tv_live_drafts").where({ device_id: deviceId }).first();
+  }
+
+  async upsertDeviceTvLiveDraft(deviceId: string, input: DeviceTvLiveDraftInput) {
+    const now = new Date();
+    const existing = await this.findDeviceTvLiveDraft(deviceId);
+    const record = {
+      input_source: input.inputSource,
+      input_width: input.inputWidth,
+      input_height: input.inputHeight,
+      input_framerate: input.inputFramerate,
+      overlay_enabled: input.overlayEnabled,
+      overlay_position: input.overlayPosition,
+      overlay_size_percent: input.overlaySizePercent,
+      overlay_left_percent: input.overlayLeftPercent,
+      overlay_bottom_percent: input.overlayBottomPercent,
+      visibility_mode: input.visibilityMode,
+      visible_seconds: input.visibleSeconds,
+      hidden_seconds: input.hiddenSeconds,
+      transition_seconds: input.transitionSeconds,
+      overlay_playlist_enabled: input.overlayPlaylistEnabled,
+      overlay_playlist_items: JSON.stringify(input.overlayPlaylistItems),
+      overlay_content_type: input.overlayContentType,
+      overlay_content_url: input.overlayContentUrl,
+      overlay_content_name: input.overlayContentName,
+      overlay_fit_mode: input.overlayFitMode,
+      updated_by: input.updatedBy ?? null,
+      updated_at: now,
+    };
+
+    if (existing) {
+      await this.db("device_tv_live_drafts").where({ device_id: deviceId }).update(record);
+    } else {
+      await this.db("device_tv_live_drafts").insert({
+        id: randomUUID(),
+        device_id: deviceId,
+        ...record,
+        created_at: now,
+      });
+    }
+
+    return this.findDeviceTvLiveDraft(deviceId);
+  }
+
+  async deleteDeviceTvLiveDraft(deviceId: string) {
+    await this.db("device_tv_live_drafts").where({ device_id: deviceId }).del();
   }
 
   async findDeviceTvConfig(deviceId: string) {
@@ -580,6 +687,8 @@ export class DeviceRepository {
       visible_seconds: input.visibleSeconds,
       hidden_seconds: input.hiddenSeconds,
       transition_seconds: input.transitionSeconds,
+      overlay_playlist_enabled: input.overlayPlaylistEnabled,
+      overlay_playlist_items: JSON.stringify(input.overlayPlaylistItems),
       updated_at: now,
     };
 
@@ -653,5 +762,9 @@ export class DeviceRepository {
 
   async findLatestConfigRequest() {
     return this.db<DeviceConfigRequestRecord>("device_config_requests").orderBy("received_at", "desc").first();
+  }
+
+  private getDefaultFitMode(contentType: "image" | "video") {
+    return contentType === "image" ? "contain" : "cover";
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { MaterialIcon } from "../../components/admin/adminShared";
 import Button from "../../components/ui/Button";
@@ -46,8 +46,14 @@ import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceH
 import {
   getDevice,
   getMyDevice,
+  getDeviceTvLiveEditorState,
+  getMyDeviceTvLiveEditorState,
   updateDeviceContent,
   publishDeviceTvLive,
+  saveDeviceTvLiveDraft,
+  saveMyDeviceTvLiveDraft,
+  discardDeviceTvLiveDraft,
+  discardMyDeviceTvLiveDraft,
   updateDeviceScreen,
   updateDeviceScreensLayout,
   updateDeviceScreensOrder,
@@ -56,6 +62,9 @@ import {
   updateMyDeviceScreen,
   updateMyDeviceScreensLayout,
   updateMyDeviceScreensOrder,
+  type DeviceTvLiveEditorState,
+  type PublishDeviceTvLivePayload,
+  type TvLivePlaylistItemPayload,
 } from "../../features/devices/deviceApi";
 import { getBusinessModelLabel, getModeLabel } from "../../features/devices/agentUi";
 import type { DeviceDetail, DeviceScreen, TvOverlayPosition, TvOverlayVisibilityMode } from "../../features/devices/types";
@@ -76,6 +85,8 @@ type TvFormState = {
   visible_seconds: number;
   hidden_seconds: number;
   transition_seconds: number;
+  overlay_playlist_enabled: boolean;
+  overlay_playlist_items: TvLivePlaylistItemPayload[];
 };
 
 const defaultTvForm: TvFormState = {
@@ -92,7 +103,38 @@ const defaultTvForm: TvFormState = {
   visible_seconds: 120,
   hidden_seconds: 30,
   transition_seconds: 1,
+  overlay_playlist_enabled: false,
+  overlay_playlist_items: [],
 };
+
+function normalizeTvForm(input: Record<string, unknown> | null | undefined, captureSource?: string): TvFormState {
+  const playlistItems = Array.isArray(input?.overlay_playlist_items)
+    ? input.overlay_playlist_items.map((item, index) => {
+        const value = item as Partial<TvLivePlaylistItemPayload> & { overlay_size_percent?: number };
+        return {
+          id: value.id || `playlist-${index + 1}`,
+          position: value.position || "bottom",
+          overlay_size_percent: value.overlay_size_percent === 20 ? 20 : 25,
+          overlay_left_percent: Number(value.overlay_left_percent || 20),
+          overlay_bottom_percent: Number(value.overlay_bottom_percent || 25),
+          content_type: value.content_type || "image",
+          content_url: value.content_url || "",
+          content_name: value.content_name || "",
+          fit_mode: value.fit_mode || "contain",
+          duration_seconds: Number(value.duration_seconds || 15),
+        } satisfies TvLivePlaylistItemPayload;
+      })
+    : [];
+
+  return {
+    ...defaultTvForm,
+    ...input,
+    input_source: typeof input?.input_source === "string" && input.input_source ? input.input_source : captureSource || defaultTvForm.input_source,
+    overlay_size_percent: input?.overlay_size_percent === 20 ? 20 : 25,
+    overlay_playlist_enabled: Boolean(input?.overlay_playlist_enabled),
+    overlay_playlist_items: playlistItems,
+  };
+}
 
 type DeviceContentPageProps = {
   scope?: "admin" | "client";
@@ -106,7 +148,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const videoInputRef = useRef<HTMLInputElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const screenDragGestureRef = useRef<ScreenDragGesture | null>(null);
+  const [tvLivePreviewElement, setTvLivePreviewElement] = useState<HTMLDivElement | null>(null);
   const [workspaceWidth, setWorkspaceWidth] = useState(0);
+  const [tvLivePreviewHeight, setTvLivePreviewHeight] = useState(0);
   const [device, setDevice] = useState<DeviceDetail | null>(null);
   const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
   const [selectedTargetKey, setSelectedTargetKey] = useState("");
@@ -128,9 +172,23 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!tvLivePreviewElement) return;
+
+    const updateHeight = () => setTvLivePreviewHeight(tvLivePreviewElement.offsetHeight);
+    updateHeight();
+
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(tvLivePreviewElement);
+
+    return () => observer.disconnect();
+  }, [tvLivePreviewElement]);
   const [favoriteMediaUrls, setFavoriteMediaUrls] = useState<string[]>([]);
   const [mediaDimensionsByUrl, setMediaDimensionsByUrl] = useState<Record<string, MediaDimensions>>({});
   const [tvForm, setTvForm] = useState<TvFormState>(defaultTvForm);
+  const [tvLiveEditorState, setTvLiveEditorState] = useState<DeviceTvLiveEditorState | null>(null);
+  const [selectedPlaylistItemId, setSelectedPlaylistItemId] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
   const [isStatusLeaving, setIsStatusLeaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
@@ -143,11 +201,14 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const decodedDeviceId = decodeURIComponent(deviceId);
   const isClientScope = scope === "client";
   const readDevice = isClientScope ? getMyDevice : getDevice;
+  const readTvLiveEditorState = isClientScope ? getMyDeviceTvLiveEditorState : getDeviceTvLiveEditorState;
   const saveDeviceContent = isClientScope ? updateMyDeviceContent : updateDeviceContent;
   const saveDeviceScreen = isClientScope ? updateMyDeviceScreen : updateDeviceScreen;
   const saveDeviceScreensLayout = isClientScope ? updateMyDeviceScreensLayout : updateDeviceScreensLayout;
   const saveDeviceScreensOrder = isClientScope ? updateMyDeviceScreensOrder : updateDeviceScreensOrder;
   const publishDeviceTvLiveConfig = isClientScope ? publishMyDeviceTvLive : publishDeviceTvLive;
+  const saveTvLiveDraftRequest = isClientScope ? saveMyDeviceTvLiveDraft : saveDeviceTvLiveDraft;
+  const discardTvLiveDraftRequest = isClientScope ? discardMyDeviceTvLiveDraft : discardDeviceTvLiveDraft;
   const backPath = isClientScope ? "/client/locations" : "/admin/players";
   const backLabel = isClientScope ? "Volver a Mis sedes" : "Volver a Agentes";
   const returnToScreens = searchParams.get("from") === "screens";
@@ -173,6 +234,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       const [nextDevice, nextMedia] = await Promise.all([readDevice(decodedDeviceId), listMedia()]);
       setDevice(nextDevice);
       setMediaItems(nextMedia);
+      if (nextDevice?.mode === "tv_live") {
+        setTvLiveEditorState(await readTvLiveEditorState(decodedDeviceId));
+      } else {
+        setTvLiveEditorState(null);
+      }
     } catch {
       // no-op
     }
@@ -240,30 +306,25 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       return;
     }
 
+    if (device.mode === "tv_live") {
+      if (tvLiveEditorState) {
+        setTvForm(normalizeTvForm(tvLiveEditorState.draft.tv_config, device.capture_devices[0]?.capture_id));
+        return;
+      }
+
+      if (!device.tv_config) {
+        setTvForm(normalizeTvForm(null, device.capture_devices[0]?.capture_id));
+        return;
+      }
+    }
+
     if (!device.tv_config) {
-      setTvForm({
-        ...defaultTvForm,
-        input_source: device.capture_devices[0]?.capture_id ?? defaultTvForm.input_source,
-      });
+      setTvForm(normalizeTvForm(null, device.capture_devices[0]?.capture_id));
       return;
     }
 
-    setTvForm({
-      input_source: device.tv_config.input_source,
-      input_width: device.tv_config.input_width,
-      input_height: device.tv_config.input_height,
-      input_framerate: device.tv_config.input_framerate,
-      overlay_enabled: device.tv_config.overlay_enabled,
-      overlay_position: device.tv_config.overlay_position,
-      overlay_size_percent: device.tv_config.overlay_size_percent === 20 ? 20 : 25,
-      overlay_left_percent: device.tv_config.overlay_left_percent,
-      overlay_bottom_percent: device.tv_config.overlay_bottom_percent,
-      visibility_mode: device.tv_config.visibility_mode,
-      visible_seconds: device.tv_config.visible_seconds,
-      hidden_seconds: device.tv_config.hidden_seconds,
-      transition_seconds: device.tv_config.transition_seconds,
-    });
-  }, [device]);
+    setTvForm(normalizeTvForm(device.tv_config, device.capture_devices[0]?.capture_id));
+  }, [device, tvLiveEditorState]);
 
   useEffect(() => {
     if (!contentTargets.length) {
@@ -278,10 +339,34 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   }, [contentTargets]);
 
   useEffect(() => {
+    if (!tvForm.overlay_playlist_items.length) {
+      setSelectedPlaylistItemId("");
+      return;
+    }
+
+    setSelectedPlaylistItemId((current) =>
+      current && tvForm.overlay_playlist_items.some((item) => item.id === current)
+        ? current
+        : tvForm.overlay_playlist_items[0].id,
+    );
+  }, [tvForm.overlay_playlist_items]);
+
+  useEffect(() => {
     if (!device) {
       setDraftContentByTarget({});
       setDraftFitModeByTarget({});
       setDraftScreenLayout({});
+      setDraftWallOrder([]);
+      setSelectedSwapIndex(null);
+      return;
+    }
+
+    if (device.mode === "tv_live" && tvLiveEditorState) {
+      setDraftContentByTarget(tvLiveEditorState.draft.content ? { overlay: tvLiveEditorState.draft.content.content_url } : {});
+      setDraftFitModeByTarget(tvLiveEditorState.draft.content ? { overlay: tvLiveEditorState.draft.content.fit_mode } : {});
+      const nextScreenLayout = normalizeScreenLayout(getDetectedScreens(device));
+      setDraftScreenLayout(nextScreenLayout);
+      setHasPendingLayoutSave(false);
       setDraftWallOrder([]);
       setSelectedSwapIndex(null);
       return;
@@ -307,7 +392,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       .map((s) => s.output_name);
     setDraftWallOrder(sortedOutputs);
     setSelectedSwapIndex(null);
-  }, [device?.device_id, device?.content_assignments, device?.screens]);
+  }, [device?.device_id, device?.mode, device?.content_assignments, device?.screens, tvLiveEditorState]);
 
   const layoutScreens = useMemo(() => {
     if (!device) return [];
@@ -411,6 +496,84 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     return draftFitModeByTarget[targetKey] || getDefaultFitModeForMedia(getContentItem(targetKey));
   }
 
+  function buildTvLivePayload(): PublishDeviceTvLivePayload {
+    const overlayItem = getContentItem("overlay");
+
+    return {
+      tv_config: tvForm,
+      content: tvForm.overlay_enabled && !tvForm.overlay_playlist_enabled && overlayItem
+        ? {
+            target_key: "overlay",
+            content_type: overlayItem.type,
+            content_url: overlayItem.url,
+            content_name: overlayItem.name,
+            fit_mode: draftFitModeByTarget.overlay || getDefaultFitModeForMedia(overlayItem),
+          }
+        : null,
+    };
+  }
+
+  function getTvLivePlaylistValidationMessage(items: TvLivePlaylistItemPayload[]) {
+    if (!items.length) {
+      return "Agrega al menos un item a la playlist antes de transmitir.";
+    }
+
+    const hasInvalidContent = items.some(
+      (item) => (item.content_type !== "image" && item.content_type !== "video") || !item.content_url.trim(),
+    );
+
+    if (hasInvalidContent) {
+      return "Cada item de la playlist debe tener una imagen o video valido.";
+    }
+
+    const hasInvalidDuration = items.some((item) => !Number.isFinite(Number(item.duration_seconds)) || Number(item.duration_seconds) <= 0);
+
+    if (hasInvalidDuration) {
+      return "Cada item de la playlist debe tener una duracion mayor a 0.";
+    }
+
+    return "";
+  }
+
+  function updatePlaylistItems(updater: (items: TvLivePlaylistItemPayload[]) => TvLivePlaylistItemPayload[]) {
+    setTvForm((current) => ({
+      ...current,
+      overlay_playlist_items: updater(current.overlay_playlist_items),
+    }));
+  }
+
+  function addPlaylistItem(media: MediaItem) {
+    const item: TvLivePlaylistItemPayload = {
+      id: `playlist-${Date.now()}`,
+      position: "bottom",
+      overlay_size_percent: 20,
+      overlay_left_percent: 20,
+      overlay_bottom_percent: 25,
+      content_type: media.type,
+      content_url: media.url,
+      content_name: media.name,
+      fit_mode: getDefaultFitModeForMedia(media),
+      duration_seconds: 15,
+    };
+
+    updatePlaylistItems((items) => [...items, item]);
+    setSelectedPlaylistItemId(item.id);
+    setStatusMessage("Item agregado a la playlist. Presiona Transmitir para publicarlo.");
+  }
+
+  function updatePlaylistItem(itemId: string, patch: Partial<TvLivePlaylistItemPayload>) {
+    updatePlaylistItems((items) => items.map((item) => (item.id === itemId ? { ...item, ...patch } : item)));
+  }
+
+  function removePlaylistItem(itemId: string) {
+    updatePlaylistItems((items) => items.filter((item) => item.id !== itemId));
+    setStatusMessage("Item eliminado de la playlist.");
+  }
+
+  function isTvLiveSnapshotEqual(first: PublishDeviceTvLivePayload, second: PublishDeviceTvLivePayload) {
+    return JSON.stringify(first) === JSON.stringify(second);
+  }
+
   function getMediaOrientation(item: MediaItem | undefined): MediaOrientation {
     if (!item) return "unknown";
     if (item.type === "video") return "unknown";
@@ -483,6 +646,40 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       })
       .filter((assignment): assignment is NonNullable<typeof assignment> => Boolean(assignment));
 
+    if (device.mode === "tv_live") {
+      const tvLivePayload = buildTvLivePayload();
+
+      if (tvLivePayload.tv_config.overlay_enabled && tvLivePayload.tv_config.overlay_playlist_enabled) {
+        const playlistError = getTvLivePlaylistValidationMessage(tvLivePayload.tv_config.overlay_playlist_items);
+        if (playlistError) {
+          setStatusMessage(playlistError);
+          return;
+        }
+      }
+
+      if (tvLivePayload.tv_config.overlay_enabled && !tvLivePayload.tv_config.overlay_playlist_enabled && !tvLivePayload.content) {
+        setStatusMessage("Selecciona una imagen o video para el overlay antes de transmitir.");
+        return;
+      }
+
+      setIsTransmitting(true);
+
+      const published = await publishDeviceTvLiveConfig(device.device_id, tvLivePayload);
+
+      if (!published) {
+        setStatusMessage("No se pudo publicar TV Live.");
+        setIsTransmitting(false);
+        return;
+      }
+
+      const [nextDevice, nextEditorState] = await Promise.all([readDevice(device.device_id), readTvLiveEditorState(device.device_id)]);
+      setDevice(nextDevice);
+      setTvLiveEditorState(nextEditorState);
+      setIsTransmitting(false);
+      setStatusMessage("Configuracion y contenido transmitidos correctamente.");
+      return;
+    }
+
     if (!assignments.length) {
       setStatusMessage("Asigna contenido a al menos una pantalla antes de transmitir.");
       return;
@@ -497,32 +694,6 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     }
 
     setIsTransmitting(true);
-
-    if (device.mode === "tv_live") {
-      const overlayAssignment = assignments.find((assignment) => assignment.target_key === "overlay");
-
-      if (!overlayAssignment) {
-        setStatusMessage("Selecciona una imagen o video para el overlay antes de transmitir.");
-        setIsTransmitting(false);
-        return;
-      }
-
-      const published = await publishDeviceTvLiveConfig(device.device_id, {
-        tv_config: tvForm,
-        content: overlayAssignment,
-      });
-
-      if (!published) {
-        setStatusMessage("No se pudo publicar TV Live.");
-        setIsTransmitting(false);
-        return;
-      }
-
-      setDevice(await readDevice(device.device_id));
-      setIsTransmitting(false);
-      setStatusMessage("Configuracion y contenido transmitidos correctamente.");
-      return;
-    }
 
     const saved = await saveDeviceContent(device.device_id, { assignments });
     if (!saved) {
@@ -690,8 +861,33 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     setStatusMessage("Distribucion detectada restaurada. Confirma para guardarla.");
   }
 
-  function handleTvConfigSave() {
-    setStatusMessage("Borrador local listo. Presiona Transmitir para publicarlo con el contenido.");
+  async function handleTvConfigSave() {
+    if (!device || device.mode !== "tv_live") return;
+
+    const nextState = await saveTvLiveDraftRequest(device.device_id, buildTvLivePayload());
+    if (!nextState) {
+      setStatusMessage("No se pudo guardar el borrador.");
+      return;
+    }
+
+    setTvLiveEditorState(nextState);
+    setStatusMessage("Borrador guardado. No se ha transmitido al agente.");
+  }
+
+  async function handleDiscardTvLiveDraft() {
+    if (!device || device.mode !== "tv_live") return;
+
+    const nextState = await discardTvLiveDraftRequest(device.device_id);
+    if (!nextState) {
+      setStatusMessage("No se pudo descartar el borrador.");
+      return;
+    }
+
+    setTvLiveEditorState(nextState);
+    setTvForm(nextState.draft.tv_config);
+    setDraftContentByTarget(nextState.draft.content ? { overlay: nextState.draft.content.content_url } : {});
+    setDraftFitModeByTarget(nextState.draft.content ? { overlay: nextState.draft.content.fit_mode } : {});
+    setStatusMessage("Borrador descartado. Volviste a la configuracion publicada.");
   }
 
   function updateTvForm<K extends keyof TvFormState>(key: K, value: TvFormState[K]) {
@@ -718,6 +914,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
   const selectedTarget = contentTargets.find((target) => target.key === selectedTargetKey);
   const selectedScreen = layoutScreens.find((screen) => screen.output_name === selectedTargetKey) ?? null;
+  const selectedPlaylistItem = tvForm.overlay_playlist_items.find((item) => item.id === selectedPlaylistItemId) ?? tvForm.overlay_playlist_items[0] ?? null;
   const selectedContentItem = selectedTargetKey ? getContentItem(selectedTargetKey) : undefined;
   const selectedContentFitMode = selectedTargetKey ? getContentFitMode(selectedTargetKey) : "contain";
   const selectedScreenRotation = ((selectedScreen?.rotation || 0) % 360 + 360) % 360;
@@ -735,13 +932,28 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
         .filter((value): value is string => Boolean(value))
         .sort((first, second) => new Date(second).getTime() - new Date(first).getTime())[0] ?? null
     : null;
-  const hasDraftChanges = device
-      ? contentTargets.some((target) => {
-          const savedValue = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.content_url || "";
-          const savedFitMode = device.content_assignments.find((assignment) => assignment.target_key === target.key)?.fit_mode || getDefaultFitModeForMedia(getContentItem(target.key));
-          return (draftContentByTarget[target.key] || "") !== savedValue || getContentFitMode(target.key) !== savedFitMode;
-        })
-      : false;
+  const currentTvLivePayload = device?.mode === "tv_live" ? buildTvLivePayload() : null;
+  const hasTvLiveLocalChanges = Boolean(
+    currentTvLivePayload && tvLiveEditorState && !isTvLiveSnapshotEqual(currentTvLivePayload, tvLiveEditorState.draft),
+  );
+  const tvLivePublicationState = hasTvLiveLocalChanges
+    ? {
+        label: "Cambios sin guardar",
+        className: "border-amber-200 bg-amber-50 text-amber-800",
+      }
+    : tvLiveEditorState?.has_unpublished_changes
+      ? {
+          label: "Borrador guardado sin transmitir",
+          className: "border-sky-200 bg-sky-50 text-sky-800",
+        }
+      : {
+          label: "Publicado",
+          className: "border-emerald-200 bg-emerald-50 text-emerald-800",
+        };
+  const tvLivePanelHeightStyle = tvLivePreviewHeight
+    ? ({ "--tv-live-preview-height": `${tvLivePreviewHeight}px` } as CSSProperties & Record<"--tv-live-preview-height", string>)
+    : undefined;
+
   if (isLoading) {
     return <p className="rounded-lg border border-slate-200 bg-white p-4 text-sm text-slate-500">Cargando pizarra...</p>;
   }
@@ -1240,24 +1452,28 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
             </Card>
           </div>
         ) : device.mode === "tv_live" ? (
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
-            <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm xl:self-start">
-              <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
-                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
-                  <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
-                  <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+            <div ref={setTvLivePreviewElement} className="min-w-0">
+              <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm">
+                <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
+                  <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                    <span className="rounded-full bg-slate-800 px-2.5 py-1 text-[11px] font-bold text-white">{getBusinessModelLabel(device.business_model)}</span>
+                    <span className="rounded-full border border-slate-300 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-700">{getModeLabel(device.mode)}</span>
+                    <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-1 text-[11px] font-extrabold text-slate-800">{detectedScreens.length} pantallas</span>
+                    <span className={`rounded-full border px-2.5 py-1 text-[11px] font-extrabold ${tvLivePublicationState.className}`}>
+                      {tvLivePublicationState.label}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
+                    <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
+                      <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
+                      {isTransmitting ? "Transmitiendo..." : "Transmitir"}
+                    </Button>
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
-                  <Button className="px-2.5 py-1.5 text-[11px]" variant="primary" disabled={isTransmitting} onClick={handleTransmitContent}>
-                    <MaterialIcon className={`text-base ${isTransmitting ? "animate-spin" : ""}`}>{isTransmitting ? "sync" : "cast"}</MaterialIcon>
-                    {isTransmitting ? "Transmitiendo..." : "Transmitir"}
-                  </Button>
-                </div>
-              </div>
               <div className="p-2.5">
                 <div className="rounded-lg bg-slate-100 p-2.5">
-                  <div className="relative mx-auto w-[800px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
+                  <div className="relative m-auto w-[800px] max-w-full aspect-video overflow-hidden rounded-lg bg-slate-950 shadow-[0_18px_38px_rgba(15,23,42,0.20)]">
                     <div
                       className="absolute grid place-items-center text-white"
                       style={
@@ -1280,11 +1496,19 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
                     {tvForm.overlay_enabled ? (
                       (() => {
-                        const overlayContent = getContentItem("overlay");
-                        const sizePct = tvForm.overlay_size_percent;
-                        const leftPct = tvForm.overlay_left_percent;
-                        const bottomPct = tvForm.overlay_bottom_percent;
-                        const overlayPosition = tvForm.overlay_position;
+                        const playlistPreviewContent = selectedPlaylistItem
+                          ? mediaItems.find((item) => item.url === selectedPlaylistItem.content_url) ?? {
+                              url: selectedPlaylistItem.content_url,
+                              name: selectedPlaylistItem.content_name,
+                              type: selectedPlaylistItem.content_type,
+                              size: 0,
+                            }
+                          : null;
+                        const overlayContent = tvForm.overlay_playlist_enabled ? playlistPreviewContent : getContentItem("overlay");
+                        const sizePct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_size_percent ?? 20 : tvForm.overlay_size_percent;
+                        const leftPct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_left_percent ?? 20 : tvForm.overlay_left_percent;
+                        const bottomPct = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.overlay_bottom_percent ?? 25 : tvForm.overlay_bottom_percent;
+                        const overlayPosition = tvForm.overlay_playlist_enabled ? selectedPlaylistItem?.position ?? "bottom" : tvForm.overlay_position;
                         const commonClasses = "absolute z-10 overflow-hidden border-2 border-dashed border-blue-400/60 bg-blue-600/15 backdrop-blur-[2px] transition-all duration-200";
                         const contentClasses = "h-full w-full object-cover opacity-80";
 
@@ -1348,8 +1572,13 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                 </div>
               </div>
             </Card>
-            <Card className="h-fit p-3">
-              <div className="grid gap-3">
+            </div>
+            <Card
+              className="flex flex-col overflow-hidden p-3 xl:h-[var(--tv-live-preview-height)] xl:max-h-[var(--tv-live-preview-height)]"
+              style={tvLivePanelHeightStyle}
+            >
+              <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+                <div className="grid gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">TV Live</p>
                   <h3 className="mt-0.5 text-sm font-bold text-slate-950">Configuracion de captura</h3>
@@ -1405,65 +1634,174 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       Activado
                     </label>
                   </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <label className="grid gap-1">
-                      <span className="text-[11px] font-bold text-slate-700">Posicion</span>
-                      <Select
-                        value={tvForm.overlay_position}
-                        options={[
-                          { value: "bottom", label: "Bottom" },
-                          { value: "top", label: "Top" },
-                          { value: "left", label: "Left" },
-                          { value: "right", label: "Right" },
-                          { value: "L", label: "Forma L" },
-                        ]}
-                        onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
-                      />
-                    </label>
-                    {tvForm.overlay_position !== "L" ? (
+                  <label className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700">
+                    <input className="h-4 w-4 accent-blue-600" type="checkbox" checked={tvForm.overlay_playlist_enabled} onChange={(event) => updateTvForm("overlay_playlist_enabled", event.target.checked)} />
+                    Activar playlist
+                  </label>
+
+                  {!tvForm.overlay_playlist_enabled ? (
+                    <>
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="grid gap-1">
+                          <span className="text-[11px] font-bold text-slate-700">Posicion</span>
+                          <Select
+                            value={tvForm.overlay_position}
+                            options={[
+                              { value: "bottom", label: "Bottom" },
+                              { value: "top", label: "Top" },
+                              { value: "left", label: "Left" },
+                              { value: "right", label: "Right" },
+                              { value: "L", label: "Forma L" },
+                            ]}
+                            onChange={(value) => updateTvForm("overlay_position", value as TvOverlayPosition)}
+                          />
+                        </label>
+                        {tvForm.overlay_position !== "L" ? (
+                          <label className="grid gap-1">
+                            <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                            <Select
+                              value={String(tvForm.overlay_size_percent)}
+                              options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
+                              onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
+                            />
+                          </label>
+                        ) : null}
+                      </div>
                       <label className="grid gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                        <span className="text-[11px] font-bold text-slate-700">Visibilidad</span>
                         <Select
-                          value={String(tvForm.overlay_size_percent)}
-                          options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
-                          onChange={(value) => updateTvForm("overlay_size_percent", Number(value) === 20 ? 20 : 25)}
+                          value={tvForm.visibility_mode}
+                          options={[{ value: "permanent", label: "Permanente" }, { value: "timed", label: "Por tiempos" }]}
+                          onChange={(value) => updateTvForm("visibility_mode", value as TvOverlayVisibilityMode)}
                         />
                       </label>
-                    ) : null}
-                  </div>
-                  <label className="grid gap-1">
-                    <span className="text-[11px] font-bold text-slate-700">Visibilidad</span>
-                    <Select
-                      value={tvForm.visibility_mode}
-                      options={[{ value: "permanent", label: "Permanente" }, { value: "timed", label: "Por tiempos" }]}
-                      onChange={(value) => updateTvForm("visibility_mode", value as TvOverlayVisibilityMode)}
-                    />
-                  </label>
-                  {tvForm.overlay_position === "L" ? (
-                    <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
-                      <label className="grid min-w-0 gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Left %</span>
-                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
-                      </label>
-                      <label className="grid min-w-0 gap-1">
-                        <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
-                        <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
-                      </label>
+                      {tvForm.overlay_position === "L" ? (
+                        <div className="grid min-w-0 grid-cols-[repeat(2,minmax(0,1fr))] gap-2">
+                          <label className="grid min-w-0 gap-1">
+                            <span className="text-[11px] font-bold text-slate-700">Left %</span>
+                            <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_left_percent} onChange={(event) => updateTvForm("overlay_left_percent", Number(event.target.value))} />
+                          </label>
+                          <label className="grid min-w-0 gap-1">
+                            <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
+                            <input className="w-full rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} max={50} type="number" value={tvForm.overlay_bottom_percent} onChange={(event) => updateTvForm("overlay_bottom_percent", Number(event.target.value))} />
+                          </label>
+                        </div>
+                      ) : null}
+                    </>
+                  ) : (
+                    <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-slate-700">Items de playlist</span>
+                        <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500">{tvForm.overlay_playlist_items.length}</span>
+                      </div>
+                      {tvForm.overlay_playlist_items.length ? (
+                        <div className="flex gap-2 overflow-x-auto pb-2">
+                          {tvForm.overlay_playlist_items.map((item, index) => (
+                            <button
+                              key={item.id}
+                              className={`min-w-[64px] max-w-[64px] rounded-md border px-1.5 py-1.5 text-left text-[10px] transition ${
+                                selectedPlaylistItemId === item.id
+                                  ? "border-blue-300 bg-blue-50 text-blue-800 shadow-sm"
+                                  : "border-slate-200 bg-white text-slate-600 hover:border-blue-200 hover:bg-white"
+                              }`}
+                              type="button"
+                              onClick={() => setSelectedPlaylistItemId(item.id)}
+                            >
+                              <span className="block text-[9px] font-black uppercase tracking-wide">#{index + 1}</span>
+                              <span className="mt-0.5 block truncate font-bold" title={item.content_name || item.content_url}>
+                                {item.content_name || item.content_url}
+                              </span>
+                              <span className="mt-1 grid gap-0.5 text-[9px] font-bold">
+                                <span className="truncate rounded bg-slate-100 px-1 py-0.5">{item.position}</span>
+                                <span>{item.duration_seconds}s</span>
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="rounded border border-dashed border-slate-200 bg-white p-2 text-[11px] font-semibold text-slate-500">
+                          Agrega imagenes o videos desde la galeria para armar la playlist.
+                        </p>
+                      )}
+                      {selectedPlaylistItem ? (
+                        <div className="grid gap-2 rounded-md border border-slate-200 bg-white p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate text-[11px] font-bold text-slate-700">{selectedPlaylistItem.content_name || "Item seleccionado"}</span>
+                            <button className="text-[11px] font-bold text-red-600 hover:text-red-700" type="button" onClick={() => removePlaylistItem(selectedPlaylistItem.id)}>
+                              Eliminar
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="grid gap-1">
+                              <span className="text-[11px] font-bold text-slate-700">Posicion</span>
+                              <Select
+                                value={selectedPlaylistItem.position}
+                                options={[
+                                  { value: "bottom", label: "Bottom" },
+                                  { value: "top", label: "Top" },
+                                  { value: "left", label: "Left" },
+                                  { value: "right", label: "Right" },
+                                  { value: "L", label: "Forma L" },
+                                ]}
+                                onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { position: value as TvOverlayPosition })}
+                              />
+                            </label>
+                            {selectedPlaylistItem.position !== "L" ? (
+                              <label className="grid gap-1">
+                                <span className="text-[11px] font-bold text-slate-700">Tamano</span>
+                                <Select
+                                  value={String(selectedPlaylistItem.overlay_size_percent)}
+                                  options={[{ value: "20", label: "20%" }, { value: "25", label: "25%" }]}
+                                  onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_size_percent: Number(value) === 20 ? 20 : 25 })}
+                                />
+                              </label>
+                            ) : null}
+                          </div>
+                          {selectedPlaylistItem.position === "L" ? (
+                            <div className="grid grid-cols-2 gap-2">
+                              <label className="grid gap-1">
+                                <span className="text-[11px] font-bold text-slate-700">Left %</span>
+                                <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_left_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_left_percent: Number(event.target.value) })} />
+                              </label>
+                              <label className="grid gap-1">
+                                <span className="text-[11px] font-bold text-slate-700">Bottom %</span>
+                                <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} max={50} type="number" value={selectedPlaylistItem.overlay_bottom_percent} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { overlay_bottom_percent: Number(event.target.value) })} />
+                              </label>
+                            </div>
+                          ) : null}
+                          <div className="grid grid-cols-2 gap-2">
+                            <label className="grid gap-1">
+                              <span className="text-[11px] font-bold text-slate-700">Duracion</span>
+                              <input className="w-full rounded-md border border-slate-200 px-2 py-1.5 text-xs font-medium" min={1} type="number" value={selectedPlaylistItem.duration_seconds} onChange={(event) => updatePlaylistItem(selectedPlaylistItem.id, { duration_seconds: Number(event.target.value) })} />
+                            </label>
+                            <label className="grid gap-1">
+                              <span className="text-[11px] font-bold text-slate-700">Ajuste</span>
+                              <Select
+                                value={selectedPlaylistItem.fit_mode}
+                                options={CONTENT_FIT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))}
+                                onChange={(value) => updatePlaylistItem(selectedPlaylistItem.id, { fit_mode: value as ContentFitMode })}
+                              />
+                            </label>
+                          </div>
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
-                  {tvForm.visibility_mode === "timed" ? (
+                  )}
+                  {(!tvForm.overlay_playlist_enabled && tvForm.visibility_mode === "timed") || tvForm.overlay_playlist_enabled ? (
                     <div className="grid grid-cols-[repeat(3,minmax(0,1fr))] gap-2">
-                      <label className="grid min-w-0 gap-1">
+                      {!tvForm.overlay_playlist_enabled ? (
+                        <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Visible</span>
                         <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.visible_seconds} onChange={(event) => updateTvForm("visible_seconds", Number(event.target.value))} />
                       </label>
+                      ) : null}
                       <label className="grid min-w-0 gap-1">
                         <span className="text-[11px] font-bold text-slate-700">Oculto</span>
-                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
+                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.hidden_seconds} onChange={(event) => updateTvForm("hidden_seconds", Number(event.target.value))} />
                       </label>
                       <label className="grid min-w-0 gap-1">
                         <span className="truncate text-[11px] font-bold text-slate-700">Transicion</span>
-                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={1} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
+                        <input className="w-full min-w-0 rounded-md border border-slate-200 bg-white px-2 py-1.5 text-xs font-medium text-slate-800 outline-none transition focus:border-blue-400 focus:ring-2 focus:ring-blue-100" min={0} type="number" value={tvForm.transition_seconds} onChange={(event) => updateTvForm("transition_seconds", Number(event.target.value))} />
                       </label>
                     </div>
                   ) : null}
@@ -1472,9 +1810,20 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                   <MaterialIcon className="text-base">save</MaterialIcon>
                   Guardar borrador
                 </Button>
+                {(tvLiveEditorState?.has_unpublished_changes || hasTvLiveLocalChanges) ? (
+                  <button
+                    className="inline-flex w-full items-center justify-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition hover:border-red-200 hover:bg-red-50 hover:text-red-700"
+                    type="button"
+                    onClick={handleDiscardTvLiveDraft}
+                  >
+                    <MaterialIcon className="text-base">restart_alt</MaterialIcon>
+                    Descartar borrador y volver a publicado
+                  </button>
+                ) : null}
                 <p className="text-[11px] font-medium leading-4 text-slate-500">
                   Este borrador no actualiza al agente. Transmitir publica la configuracion actual junto con la imagen o video seleccionado.
                 </p>
+                </div>
               </div>
             </Card>
           </div>
@@ -1576,7 +1925,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
             return (
               <div className="flex gap-3 overflow-x-auto pb-2">
                 {activeItems.map((item) => {
-                  const isAssigned = selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
+                  const isAssigned = tvForm.overlay_playlist_enabled && device.mode === "tv_live"
+                    ? tvForm.overlay_playlist_items.some((playlistItem) => playlistItem.content_url === item.url)
+                    : selectedTargetKey ? getContentValue(selectedTargetKey) === item.url : false;
                   const isFavorite = galleryTab !== "favorites" && favoriteMediaUrls.includes(item.url);
 
                   return (
@@ -1590,6 +1941,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                         className="block w-full text-left"
                         type="button"
                         onClick={() => {
+                          if (device.mode === "tv_live" && tvForm.overlay_playlist_enabled) {
+                            addPlaylistItem(item);
+                            return;
+                          }
+
                           if (!selectedTargetKey) {
                             setStatusMessage("Selecciona una pantalla antes de asignar contenido.");
                             return;
@@ -1625,7 +1981,9 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                       </button>
                       <div className="border-t border-slate-100 px-2 py-1">
                         <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-semibold ${isAssigned ? "bg-blue-50 text-blue-700" : "bg-slate-100 text-slate-500"}`}>
-                          {isAssigned ? (selectedTarget?.label || "Asignado") : "Elegir"}
+                          {tvForm.overlay_playlist_enabled && device.mode === "tv_live"
+                            ? isAssigned ? "En playlist" : "Agregar"
+                            : isAssigned ? (selectedTarget?.label || "Asignado") : "Elegir"}
                         </span>
                       </div>
                     </article>
