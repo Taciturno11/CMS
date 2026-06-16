@@ -29,6 +29,10 @@ export function createDeviceAdminRouter(databaseService: DatabaseService) {
   router.put("/:deviceId/tv-live/draft", asyncHandler(deviceController.saveDeviceTvLiveDraft));
   router.put("/:deviceId/tv-live/publish", asyncHandler(deviceController.publishDeviceTvLive));
   router.delete("/:deviceId/tv-live/draft", asyncHandler(deviceController.discardDeviceTvLiveDraft));
+  router.get("/:deviceId/tv-live/event", asyncHandler(deviceController.getDeviceTvLiveEvent));
+  router.put("/:deviceId/tv-live/event", asyncHandler(deviceController.saveDeviceTvLiveEvent));
+  router.post("/:deviceId/tv-live/event/launch", asyncHandler(deviceController.launchDeviceTvLiveEvent));
+  router.post("/:deviceId/tv-live/event/stop", asyncHandler(deviceController.stopDeviceTvLiveEvent));
 
   return router;
 }

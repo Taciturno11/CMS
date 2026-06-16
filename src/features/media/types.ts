@@ -1,6 +1,6 @@
 export type MediaItem = {
   url: string;
   name: string;
-  type: "image" | "video";
+  type: "image" | "video" | "audio";
   size: number;
 };

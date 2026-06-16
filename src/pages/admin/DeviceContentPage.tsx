@@ -40,6 +40,7 @@ import DeviceHardwareStatusPanel from "../../features/devices/components/DeviceH
 import IndividualScreenInspector from "../../features/devices/components/IndividualScreenInspector";
 import IndividualScreenWorkspace from "../../features/devices/components/IndividualScreenWorkspace";
 import MediaGalleryPanel from "../../features/devices/components/MediaGalleryPanel";
+import type { MediaGalleryTab } from "../../features/devices/components/MediaGalleryPanel";
 import TvLiveCaptureConfigPanel from "../../features/devices/components/TvLiveCaptureConfigPanel";
 import TvLivePreviewPanel from "../../features/devices/components/TvLivePreviewPanel";
 import VideowallPreviewPanel from "../../features/devices/components/VideowallPreviewPanel";
@@ -47,11 +48,17 @@ import {
   getDevice,
   getMyDevice,
   getDeviceTvLiveEditorState,
+  getDeviceTvLiveEvent,
   getMyDeviceTvLiveEditorState,
+  getMyDeviceTvLiveEvent,
   updateDeviceContent,
+  launchDeviceTvLiveEvent,
+  launchMyDeviceTvLiveEvent,
   publishDeviceTvLive,
   saveDeviceTvLiveDraft,
+  saveDeviceTvLiveEvent,
   saveMyDeviceTvLiveDraft,
+  saveMyDeviceTvLiveEvent,
   discardDeviceTvLiveDraft,
   discardMyDeviceTvLiveDraft,
   updateDeviceScreen,
@@ -62,7 +69,10 @@ import {
   updateMyDeviceScreen,
   updateMyDeviceScreensLayout,
   updateMyDeviceScreensOrder,
+  stopDeviceTvLiveEvent,
+  stopMyDeviceTvLiveEvent,
   type DeviceTvLiveEditorState,
+  type DeviceTvLiveEventPayload,
   type PublishDeviceTvLivePayload,
   type TvLivePlaylistItemPayload,
 } from "../../features/devices/deviceApi";
@@ -77,7 +87,7 @@ import {
   updateTvLivePlaylistItem,
   type TvFormState,
 } from "../../features/devices/tvLiveForm";
-import type { DeviceDetail, DeviceScreen, TvOverlayPosition } from "../../features/devices/types";
+import type { DeviceDetail, DeviceScreen, TvLiveEvent, TvOverlayPosition } from "../../features/devices/types";
 import { listMedia, uploadMedia } from "../../features/media/mediaApi";
 import type { MediaItem } from "../../features/media/types";
 
@@ -91,6 +101,8 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const [searchParams] = useSearchParams();
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const videoInputRef = useRef<HTMLInputElement | null>(null);
+  const eventContentInputRef = useRef<HTMLInputElement | null>(null);
+  const eventAudioInputRef = useRef<HTMLInputElement | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
   const screenDragGestureRef = useRef<ScreenDragGesture | null>(null);
   const [tvLivePreviewElement, setTvLivePreviewElement] = useState<HTMLDivElement | null>(null);
@@ -133,13 +145,20 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const [mediaDimensionsByUrl, setMediaDimensionsByUrl] = useState<Record<string, MediaDimensions>>({});
   const [tvForm, setTvForm] = useState<TvFormState>(defaultTvForm);
   const [tvLiveEditorState, setTvLiveEditorState] = useState<DeviceTvLiveEditorState | null>(null);
+  const [tvLiveEvent, setTvLiveEvent] = useState<TvLiveEvent | null>(null);
+  const [hbOverlayEnabled, setHbOverlayEnabled] = useState(false);
+  const [eventContentUrl, setEventContentUrl] = useState("");
+  const [eventAudioUrl, setEventAudioUrl] = useState("");
+  const [eventCaptureVolume, setEventCaptureVolume] = useState(20);
+  const [eventMusicVolume, setEventMusicVolume] = useState(100);
+  const [isEventSaving, setIsEventSaving] = useState(false);
   const [selectedPlaylistItemId, setSelectedPlaylistItemId] = useState("");
   const [isAddingPlaylistItem, setIsAddingPlaylistItem] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [isStatusLeaving, setIsStatusLeaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [screenDragState, setScreenDragState] = useState<ScreenDragState | null>(null);
-  const [galleryTab, setGalleryTab] = useState<"favorites" | "images" | "videos">("images");
+  const [galleryTab, setGalleryTab] = useState<MediaGalleryTab>("images");
   const [isTransmitting, setIsTransmitting] = useState(false);
   const [draftWallOrder, setDraftWallOrder] = useState<string[]>([]);
   const [selectedSwapIndex, setSelectedSwapIndex] = useState<number | null>(null);
@@ -148,12 +167,16 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
   const isClientScope = scope === "client";
   const readDevice = isClientScope ? getMyDevice : getDevice;
   const readTvLiveEditorState = isClientScope ? getMyDeviceTvLiveEditorState : getDeviceTvLiveEditorState;
+  const readTvLiveEvent = isClientScope ? getMyDeviceTvLiveEvent : getDeviceTvLiveEvent;
   const saveDeviceContent = isClientScope ? updateMyDeviceContent : updateDeviceContent;
   const saveDeviceScreen = isClientScope ? updateMyDeviceScreen : updateDeviceScreen;
   const saveDeviceScreensLayout = isClientScope ? updateMyDeviceScreensLayout : updateDeviceScreensLayout;
   const saveDeviceScreensOrder = isClientScope ? updateMyDeviceScreensOrder : updateDeviceScreensOrder;
   const publishDeviceTvLiveConfig = isClientScope ? publishMyDeviceTvLive : publishDeviceTvLive;
   const saveTvLiveDraftRequest = isClientScope ? saveMyDeviceTvLiveDraft : saveDeviceTvLiveDraft;
+  const saveTvLiveEventRequest = isClientScope ? saveMyDeviceTvLiveEvent : saveDeviceTvLiveEvent;
+  const launchTvLiveEventRequest = isClientScope ? launchMyDeviceTvLiveEvent : launchDeviceTvLiveEvent;
+  const stopTvLiveEventRequest = isClientScope ? stopMyDeviceTvLiveEvent : stopDeviceTvLiveEvent;
   const discardTvLiveDraftRequest = isClientScope ? discardMyDeviceTvLiveDraft : discardDeviceTvLiveDraft;
   const backPath = isClientScope ? "/client/locations" : "/admin/players";
   const backLabel = isClientScope ? "Volver a Mis sedes" : "Volver a Agentes";
@@ -181,9 +204,22 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       setDevice(nextDevice);
       setMediaItems(nextMedia);
       if (nextDevice?.mode === "tv_live") {
-        setTvLiveEditorState(await readTvLiveEditorState(decodedDeviceId));
+        const [nextEditorState, nextEvent] = await Promise.all([readTvLiveEditorState(decodedDeviceId), readTvLiveEvent(decodedDeviceId)]);
+        setTvLiveEditorState(nextEditorState);
+        setTvLiveEvent(nextEvent);
+        setEventContentUrl(nextEvent?.content?.source ?? "");
+        setEventAudioUrl(nextEvent?.audio?.source ?? "");
+        setEventCaptureVolume(nextEvent?.audio?.capture_volume ?? 20);
+        setEventMusicVolume(nextEvent?.audio?.music_volume ?? 100);
+        setHbOverlayEnabled(Boolean(nextEvent?.enabled || nextEvent?.content || nextEvent?.audio));
       } else {
         setTvLiveEditorState(null);
+        setTvLiveEvent(null);
+        setEventContentUrl("");
+        setEventAudioUrl("");
+        setEventCaptureVolume(20);
+        setEventMusicVolume(100);
+        setHbOverlayEnabled(false);
       }
     } catch {
       // no-op
@@ -447,7 +483,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
     return {
       tv_config: tvForm,
-      content: tvForm.overlay_enabled && !tvForm.overlay_playlist_enabled && overlayItem
+      content: tvForm.overlay_enabled && !tvForm.overlay_playlist_enabled && overlayItem && overlayItem.type !== "audio"
         ? {
             target_key: "overlay",
             content_type: overlayItem.type,
@@ -562,7 +598,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
       .filter(([targetKey, mediaUrl]) => validTargets.has(targetKey) && mediaUrl)
       .map(([targetKey, mediaUrl]) => {
         const media = mediaItems.find((item) => item.url === mediaUrl);
-        return media
+        return media && media.type !== "audio"
             ? {
                 target_key: targetKey,
                 content_type: media.type,
@@ -842,6 +878,179 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     if (videoInputRef.current) videoInputRef.current.value = "";
   }
 
+  async function handleEventUpload(file: File | undefined, kind: "content" | "audio") {
+    if (!file) return;
+    const uploaded = await uploadMedia(file);
+    if (!uploaded) {
+      setStatusMessage("No se pudo subir el archivo del evento.");
+      return;
+    }
+
+    const nextMediaItems = await listMedia();
+    setMediaItems(nextMediaItems);
+
+    if (kind === "content") {
+      if (uploaded.type !== "image" && uploaded.type !== "video") {
+        setStatusMessage("El evento temporal requiere una imagen o video.");
+      } else {
+        setEventContentUrl(uploaded.url);
+        await handleSaveTvLiveEventConfig(uploaded.url, eventAudioUrl);
+        setStatusMessage("Contenido temporal subido.");
+      }
+      if (eventContentInputRef.current) eventContentInputRef.current.value = "";
+      return;
+    }
+
+    if (uploaded.type !== "audio") {
+      setStatusMessage("Selecciona un archivo de audio valido.");
+    } else {
+      setEventAudioUrl(uploaded.url);
+      await handleSaveTvLiveEventConfig(eventContentUrl, uploaded.url);
+      setStatusMessage("Audio temporal subido.");
+    }
+    if (eventAudioInputRef.current) eventAudioInputRef.current.value = "";
+  }
+
+  function buildTvLiveEventPayload(): DeviceTvLiveEventPayload {
+    const contentItem = mediaItems.find((item) => item.url === eventContentUrl);
+
+    return {
+      content:
+        contentItem && (contentItem.type === "image" || contentItem.type === "video")
+          ? {
+              type: contentItem.type,
+              source: contentItem.url,
+              fit: "contain",
+            }
+          : eventContentUrl
+            ? {
+                type: eventContentUrl.match(/\.(mp4|webm)$/i) ? "video" : "image",
+                source: eventContentUrl,
+                fit: "contain",
+              }
+            : null,
+      audio: eventAudioUrl
+        ? {
+            source: eventAudioUrl,
+            capture_volume: eventCaptureVolume,
+            music_volume: eventMusicVolume,
+          }
+        : null,
+    };
+  }
+
+  async function handleSaveTvLiveEventConfig(
+    nextContentUrl = eventContentUrl,
+    nextAudioUrl = eventAudioUrl,
+    nextCaptureVolume = eventCaptureVolume,
+    nextMusicVolume = eventMusicVolume,
+  ) {
+    if (!device || device.mode !== "tv_live") return;
+
+    const contentItem = mediaItems.find((item) => item.url === nextContentUrl);
+    const payload: DeviceTvLiveEventPayload = {
+      content:
+        contentItem && (contentItem.type === "image" || contentItem.type === "video")
+          ? { type: contentItem.type, source: contentItem.url, fit: "contain" }
+          : nextContentUrl
+            ? { type: nextContentUrl.match(/\.(mp4|webm)$/i) ? "video" : "image", source: nextContentUrl, fit: "contain" }
+            : null,
+      audio: nextAudioUrl
+        ? {
+            source: nextAudioUrl,
+            capture_volume: nextCaptureVolume,
+            music_volume: nextMusicVolume,
+          }
+        : null,
+    };
+
+    setIsEventSaving(true);
+    const nextEvent = await saveTvLiveEventRequest(device.device_id, payload);
+    setIsEventSaving(false);
+
+    if (nextEvent) {
+      setTvLiveEvent(nextEvent);
+    }
+  }
+
+  async function handleEventContentChange(url: string) {
+    setEventContentUrl(url);
+    await handleSaveTvLiveEventConfig(url, eventAudioUrl);
+    setStatusMessage(tvLiveEvent?.enabled ? "Contenido del evento actualizado." : "Contenido del evento preparado.");
+  }
+
+  async function handleEventAudioChange(url: string) {
+    setEventAudioUrl(url);
+    await handleSaveTvLiveEventConfig(eventContentUrl, url);
+    setStatusMessage(tvLiveEvent?.enabled ? "Audio del evento actualizado." : "Audio del evento preparado.");
+  }
+
+  async function handleEventCaptureVolumeChange(value: number) {
+    const nextValue = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 20;
+    setEventCaptureVolume(nextValue);
+    await handleSaveTvLiveEventConfig(eventContentUrl, eventAudioUrl, nextValue, eventMusicVolume);
+  }
+
+  async function handleEventMusicVolumeChange(value: number) {
+    const nextValue = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 100;
+    setEventMusicVolume(nextValue);
+    await handleSaveTvLiveEventConfig(eventContentUrl, eventAudioUrl, eventCaptureVolume, nextValue);
+  }
+
+  function handleHbOverlayToggle(value: boolean) {
+    if (!value && tvLiveEvent?.enabled) {
+      setHbOverlayEnabled(true);
+      setStatusMessage("Deten el evento antes de ocultar HB - Overlay.");
+      return;
+    }
+
+    setHbOverlayEnabled(value);
+    if (!value && galleryTab === "event") {
+      setGalleryTab("images");
+    }
+    if (value) {
+      setGalleryTab("event");
+    }
+  }
+
+  async function handleLaunchTvLiveEvent() {
+    if (!device || device.mode !== "tv_live") return;
+    const contentItem = mediaItems.find((item) => item.url === eventContentUrl);
+    if (!contentItem || (contentItem.type !== "image" && contentItem.type !== "video")) {
+      setStatusMessage("Selecciona una imagen o video para lanzar el evento.");
+      return;
+    }
+
+    setIsEventSaving(true);
+    const nextEvent = await launchTvLiveEventRequest(device.device_id, buildTvLiveEventPayload());
+    setIsEventSaving(false);
+
+    if (!nextEvent) {
+      setStatusMessage("No se pudo lanzar el evento temporal.");
+      return;
+    }
+
+    setTvLiveEvent(nextEvent);
+    setHbOverlayEnabled(true);
+    setStatusMessage("Evento temporal lanzado al Agent.");
+  }
+
+  async function handleStopTvLiveEvent() {
+    if (!device || device.mode !== "tv_live") return;
+
+    setIsEventSaving(true);
+    const nextEvent = await stopTvLiveEventRequest(device.device_id, buildTvLiveEventPayload());
+    setIsEventSaving(false);
+
+    if (!nextEvent) {
+      setStatusMessage("No se pudo detener el evento temporal.");
+      return;
+    }
+
+    setTvLiveEvent(nextEvent);
+    setStatusMessage("Evento temporal detenido.");
+  }
+
   function toggleFavoriteMedia(url: string) {
     setFavoriteMediaUrls((current) => (current.includes(url) ? current.filter((item) => item !== url) : [...current, url]));
   }
@@ -925,6 +1134,8 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
     <section className="grid gap-5">
       <input ref={imageInputRef} className="hidden" type="file" accept="image/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
       <input ref={videoInputRef} className="hidden" type="file" accept="video/*" onChange={(event) => handleUpload(event.target.files?.[0])} />
+      <input ref={eventContentInputRef} className="hidden" type="file" accept="image/*,video/*" onChange={(event) => handleEventUpload(event.target.files?.[0], "content")} />
+      <input ref={eventAudioInputRef} className="hidden" type="file" accept="audio/*" onChange={(event) => handleEventUpload(event.target.files?.[0], "audio")} />
 
       {statusMessage ? (
         <Toast
@@ -1028,6 +1239,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
             </div>
             <TvLiveCaptureConfigPanel
               device={device}
+              hbOverlayEnabled={hbOverlayEnabled}
               hasTvLiveLocalChanges={hasTvLiveLocalChanges}
               isAddingPlaylistItem={isAddingPlaylistItem}
               isClientScope={isClientScope}
@@ -1036,8 +1248,10 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
               selectedPlaylistItemId={selectedPlaylistItemId}
               selectedPlaylistItemIndex={selectedPlaylistItemIndex}
               setIsAddingPlaylistItem={setIsAddingPlaylistItem}
+              setHbOverlayEnabled={handleHbOverlayToggle}
               setSelectedPlaylistItemId={setSelectedPlaylistItemId}
               setStatusMessage={setStatusMessage}
+              tvLiveEvent={tvLiveEvent}
               tvForm={tvForm}
               updatePlaylistItem={updatePlaylistItem}
               updateTvForm={updateTvForm}
@@ -1097,14 +1311,26 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
         <MediaGalleryPanel
           favoriteMediaUrls={favoriteMediaUrls}
           galleryTab={galleryTab}
+          hbOverlayEnabled={hbOverlayEnabled && device.mode === "tv_live"}
           isAddingPlaylistItem={isAddingPlaylistItem}
+          isEventSaving={isEventSaving}
           isTvLivePlaylistMode={tvForm.overlay_playlist_enabled && device.mode === "tv_live"}
           mediaItems={mediaItems}
           playlistContentUrls={tvForm.overlay_playlist_items.map((item) => item.content_url)}
+          eventAudioUrl={eventAudioUrl}
+          eventCaptureVolume={eventCaptureVolume}
+          eventContentUrl={eventContentUrl}
+          eventMusicVolume={eventMusicVolume}
           selectedContentUrl={selectedTargetKey ? getContentValue(selectedTargetKey) : ""}
           selectedPlaylistItem={selectedPlaylistItem}
           selectedTargetKey={selectedTargetKey}
           selectedTargetLabel={selectedTarget?.label}
+          tvLiveEvent={tvLiveEvent}
+          onEventAudioChange={handleEventAudioChange}
+          onEventCaptureVolumeChange={handleEventCaptureVolumeChange}
+          onEventContentChange={handleEventContentChange}
+          onEventMusicVolumeChange={handleEventMusicVolumeChange}
+          onLaunchEvent={handleLaunchTvLiveEvent}
           onSelectMedia={(item) => {
             if (device.mode === "tv_live" && tvForm.overlay_playlist_enabled) {
               if (isAddingPlaylistItem || !selectedPlaylistItem) {
@@ -1122,8 +1348,11 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
 
             handleContentChange(selectedTargetKey, item.url);
           }}
+          onStopEvent={handleStopTvLiveEvent}
           onTabChange={setGalleryTab}
           onToggleFavorite={toggleFavoriteMedia}
+          onUploadEventAudio={() => eventAudioInputRef.current?.click()}
+          onUploadEventContent={() => eventContentInputRef.current?.click()}
         />
       </div>
     </section>

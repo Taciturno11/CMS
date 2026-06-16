@@ -10,6 +10,7 @@ import type {
   DeviceState,
   DeviceTvConfigRecord,
   DeviceTvLiveDraftRecord,
+  DeviceTvLiveEventRecord,
   TvLivePlaylistItemRecord,
   DeviceWithScreenCount,
   TvOverlayPosition,
@@ -107,6 +108,20 @@ type DeviceTvLiveDraftInput = DeviceTvConfigInput & {
   updatedBy?: string | null;
 };
 
+type DeviceTvLiveEventInput = {
+  enabled: boolean;
+  type: "birthday";
+  contentType: "image" | "video" | null;
+  contentSource: string | null;
+  contentFit: "contain" | "cover" | "center";
+  audioSource: string | null;
+  captureVolume: number;
+  musicVolume: number;
+  position: "fullscreen";
+  loop: boolean;
+  updatedBy?: string | null;
+};
+
 export class DeviceRepository {
   constructor(private readonly db: DatabaseConnection) {}
 
@@ -177,6 +192,7 @@ export class DeviceRepository {
       await trx("device_content_assignments").where({ device_id: deviceId }).del();
       await trx("device_tv_configs").where({ device_id: deviceId }).del();
       await trx("device_tv_live_drafts").where({ device_id: deviceId }).del();
+      await trx("device_tv_live_events").where({ device_id: deviceId }).del();
       await trx("device_heartbeats").where({ device_id: deviceId }).del();
       await trx("device_screens").where({ device_id: deviceId }).del();
       await trx("device_capture_devices").where({ device_id: deviceId }).del();
@@ -201,6 +217,7 @@ export class DeviceRepository {
       await trx("device_content_assignments").where({ device_id: deviceId }).del();
       await trx("device_tv_configs").where({ device_id: deviceId }).del();
       await trx("device_tv_live_drafts").where({ device_id: deviceId }).del();
+      await trx("device_tv_live_events").where({ device_id: deviceId }).del();
       await trx("device_screens").where({ device_id: deviceId }).del();
       await trx("device_capture_devices").where({ device_id: deviceId }).del();
       await trx("devices").where({ device_id: deviceId }).update({
@@ -619,6 +636,46 @@ export class DeviceRepository {
 
   async findDeviceTvLiveDraft(deviceId: string) {
     return this.db<DeviceTvLiveDraftRecord>("device_tv_live_drafts").where({ device_id: deviceId }).first();
+  }
+
+  async findDeviceTvLiveEvent(deviceId: string) {
+    return this.db<DeviceTvLiveEventRecord>("device_tv_live_events").where({ device_id: deviceId }).first();
+  }
+
+  async upsertDeviceTvLiveEvent(deviceId: string, input: DeviceTvLiveEventInput) {
+    const now = new Date();
+    const existing = await this.findDeviceTvLiveEvent(deviceId);
+    const record = {
+      enabled: input.enabled,
+      type: input.type,
+      content_type: input.contentType,
+      content_source: input.contentSource,
+      content_fit: input.contentFit,
+      audio_source: input.audioSource,
+      capture_volume: input.captureVolume,
+      music_volume: input.musicVolume,
+      position: input.position,
+      loop: input.loop,
+      updated_by: input.updatedBy ?? null,
+      updated_at: now,
+    };
+
+    if (existing) {
+      await this.db("device_tv_live_events").where({ device_id: deviceId }).update(record);
+    } else {
+      await this.db("device_tv_live_events").insert({
+        id: randomUUID(),
+        device_id: deviceId,
+        ...record,
+        created_at: now,
+      });
+    }
+
+    await this.db("devices").where({ device_id: deviceId }).update({
+      updated_at: now,
+    });
+
+    return this.findDeviceTvLiveEvent(deviceId);
   }
 
   async upsertDeviceTvLiveDraft(deviceId: string, input: DeviceTvLiveDraftInput) {

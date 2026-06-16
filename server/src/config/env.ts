@@ -51,6 +51,7 @@ export const serverEnv = {
 export const mediaMimeTypes = {
   images: ["image/jpeg", "image/png", "image/webp", "image/svg+xml", "image/gif"],
   videos: ["video/mp4", "video/webm"],
+  audios: ["audio/mpeg", "audio/mp3", "audio/wav", "audio/ogg", "audio/webm", "audio/aac", "audio/mp4", "audio/x-m4a"],
 };
 
-export const allowedMediaTypes = [...mediaMimeTypes.images, ...mediaMimeTypes.videos];
+export const allowedMediaTypes = [...mediaMimeTypes.images, ...mediaMimeTypes.videos, ...mediaMimeTypes.audios];

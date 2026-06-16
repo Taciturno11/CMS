@@ -9,6 +9,7 @@ import type {
   DeviceContentAssignmentRecord,
   DeviceTvConfigRecord,
   DeviceTvLiveDraftRecord,
+  DeviceTvLiveEventRecord,
   TvLivePlaylistItemRecord,
   TvOverlayPosition,
   TvOverlayVisibilityMode,
@@ -103,6 +104,19 @@ type RuntimeContent = {
   fit: string;
 };
 
+type TvLiveEventPayload = {
+  content?: {
+    type?: unknown;
+    source?: unknown;
+    fit?: unknown;
+  } | null;
+  audio?: {
+    source?: unknown;
+    capture_volume?: unknown;
+    music_volume?: unknown;
+  } | null;
+};
+
 export class DeviceService {
   constructor(private readonly deviceRepository: DeviceRepository) {}
 
@@ -180,10 +194,12 @@ export class DeviceService {
 
       if (device.business_model === "tv_publicidad" || device.mode === "tv_live") {
         const tvConfig = await this.deviceRepository.findDeviceTvConfig(device.device_id);
+        const event = await this.deviceRepository.findDeviceTvLiveEvent(device.device_id);
         return {
           state: "ready",
           business_model: "tv_publicidad",
           mode: "tv",
+          event: this.buildTvLiveEventRuntime(event),
           layout: {
             type: "single",
             input: this.buildTvInput(tvConfig),
@@ -343,6 +359,26 @@ export class DeviceService {
   async discardClientDeviceTvLiveDraft(user: AuthenticatedRequestUser, deviceId: string) {
     await this.assertClientOwnsDevice(user, deviceId);
     return this.discardDeviceTvLiveDraft(deviceId);
+  }
+
+  async getClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.getDeviceTvLiveEvent(deviceId);
+  }
+
+  async saveClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.saveDeviceTvLiveEvent(deviceId, payload, user.userId);
+  }
+
+  async launchClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.launchDeviceTvLiveEvent(deviceId, payload, user.userId);
+  }
+
+  async stopClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    await this.assertClientOwnsDevice(user, deviceId);
+    return this.stopDeviceTvLiveEvent(deviceId, payload, user.userId);
   }
 
   async getDevice(deviceId: string) {
@@ -750,6 +786,76 @@ export class DeviceService {
         ...result,
         editor_state: (await this.getDeviceTvLiveEditorState(device.device_id)).data,
       },
+    };
+  }
+
+  async getDeviceTvLiveEvent(deviceId: string) {
+    await this.assertTvLiveDevice(deviceId);
+    const event = await this.deviceRepository.findDeviceTvLiveEvent(deviceId);
+
+    return {
+      status: "ok",
+      data: this.tvLiveEventResponse(event),
+    };
+  }
+
+  async saveDeviceTvLiveEvent(deviceId: string, payload: unknown, userId?: string | null) {
+    await this.assertTvLiveDevice(deviceId);
+    const existing = await this.deviceRepository.findDeviceTvLiveEvent(deviceId);
+    const parsed = this.parseTvLiveEventPayload(payload, existing, Boolean(existing?.enabled), false);
+    const event = await this.deviceRepository.upsertDeviceTvLiveEvent(deviceId, {
+      ...parsed,
+      updatedBy: userId ?? null,
+    });
+
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_event_save", "Evento temporal TV Live guardado.", this.tvLiveEventResponse(event));
+
+    return {
+      status: "ok",
+      data: this.tvLiveEventResponse(event),
+    };
+  }
+
+  async launchDeviceTvLiveEvent(deviceId: string, payload: unknown, userId?: string | null) {
+    const device = await this.assertTvLiveDevice(deviceId);
+    if (device.state !== "ready") {
+      throw this.badRequest("El device debe estar en ready para lanzar el evento.");
+    }
+
+    const screens = await this.deviceRepository.listDetectedDeviceScreens(deviceId);
+    if (!screens.length) {
+      throw this.badRequest("No se puede lanzar evento sin pantallas detectadas.");
+    }
+
+    const existing = await this.deviceRepository.findDeviceTvLiveEvent(deviceId);
+    const parsed = this.parseTvLiveEventPayload(payload, existing, true, true);
+    const event = await this.deviceRepository.upsertDeviceTvLiveEvent(deviceId, {
+      ...parsed,
+      updatedBy: userId ?? null,
+    });
+
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_event_launch", "Evento temporal TV Live lanzado.", this.tvLiveEventResponse(event));
+
+    return {
+      status: "ok",
+      data: this.tvLiveEventResponse(event),
+    };
+  }
+
+  async stopDeviceTvLiveEvent(deviceId: string, payload: unknown, userId?: string | null) {
+    await this.assertTvLiveDevice(deviceId);
+    const existing = await this.deviceRepository.findDeviceTvLiveEvent(deviceId);
+    const parsed = this.parseTvLiveEventPayload(payload, existing, false, false);
+    const event = await this.deviceRepository.upsertDeviceTvLiveEvent(deviceId, {
+      ...parsed,
+      updatedBy: userId ?? null,
+    });
+
+    await this.deviceRepository.createEvent(deviceId, "device_tv_live_event_stop", "Evento temporal TV Live detenido.", this.tvLiveEventResponse(event));
+
+    return {
+      status: "ok",
+      data: this.tvLiveEventResponse(event),
     };
   }
 
@@ -1181,6 +1287,106 @@ export class DeviceService {
       content_name: typeof body.content_name === "string" ? body.content_name.trim() : "",
       fit_mode: this.parseContentFitMode(body.fit_mode, contentType),
       duration_seconds: durationSeconds,
+    };
+  }
+
+  private parseTvLiveEventPayload(payload: unknown, existing: DeviceTvLiveEventRecord | undefined, enabled: boolean, requireContent: boolean) {
+    const body = payload && typeof payload === "object" && !Array.isArray(payload) ? (payload as TvLiveEventPayload) : {};
+    const content = this.parseTvLiveEventContent(body.content, existing);
+    const audio = this.parseTvLiveEventAudio(body.audio, existing);
+
+    if (requireContent && (!content.contentType || !content.contentSource)) {
+      throw this.badRequest("Selecciona una imagen o video para lanzar el evento.");
+    }
+
+    return {
+      enabled,
+      type: "birthday" as const,
+      contentType: content.contentType,
+      contentSource: content.contentSource,
+      contentFit: content.contentFit,
+      audioSource: audio.audioSource,
+      captureVolume: audio.captureVolume,
+      musicVolume: audio.musicVolume,
+      position: "fullscreen" as const,
+      loop: true,
+    };
+  }
+
+  private parseTvLiveEventContent(content: TvLiveEventPayload["content"] | undefined, existing: DeviceTvLiveEventRecord | undefined): {
+    contentType: "image" | "video" | null;
+    contentSource: string | null;
+    contentFit: "contain" | "cover" | "center";
+  } {
+    if (content === undefined) {
+      return {
+        contentType: existing?.content_type ?? null,
+        contentSource: existing?.content_source ?? null,
+        contentFit: existing?.content_fit ?? "contain",
+      };
+    }
+
+    if (content === null) {
+      return {
+        contentType: null,
+        contentSource: null,
+        contentFit: "contain" as const,
+      };
+    }
+
+    if (!content || typeof content !== "object" || Array.isArray(content)) {
+      throw this.badRequest("content debe ser objeto.");
+    }
+
+    const contentType = content.type;
+    const source = content.source;
+
+    if (contentType !== "image" && contentType !== "video") {
+      throw this.badRequest("event.content.type debe ser image o video.");
+    }
+
+    if (typeof source !== "string" || !source.trim()) {
+      throw this.badRequest("event.content.source debe ser string no vacio.");
+    }
+
+    return {
+      contentType,
+      contentSource: source.trim(),
+      contentFit: this.parseContentFitMode(content.fit, contentType),
+    };
+  }
+
+  private parseTvLiveEventAudio(audio: TvLiveEventPayload["audio"] | undefined, existing: DeviceTvLiveEventRecord | undefined) {
+    if (audio === undefined) {
+      return {
+        audioSource: existing?.audio_source ?? null,
+        captureVolume: existing?.capture_volume ?? 20,
+        musicVolume: existing?.music_volume ?? 100,
+      };
+    }
+
+    if (audio === null) {
+      return {
+        audioSource: null,
+        captureVolume: 20,
+        musicVolume: 100,
+      };
+    }
+
+    if (!audio || typeof audio !== "object" || Array.isArray(audio)) {
+      throw this.badRequest("audio debe ser objeto.");
+    }
+
+    const source = audio.source;
+
+    if (source !== undefined && source !== null && source !== "" && typeof source !== "string") {
+      throw this.badRequest("event.audio.source debe ser string.");
+    }
+
+    return {
+      audioSource: typeof source === "string" && source.trim() ? source.trim() : null,
+      captureVolume: this.parseNonNegativeNumber(audio.capture_volume, 20),
+      musicVolume: this.parseNonNegativeNumber(audio.music_volume, 100),
     };
   }
 
@@ -1619,6 +1825,56 @@ export class DeviceService {
           : {
               mode: "permanent",
             },
+    };
+  }
+
+  private tvLiveEventResponse(event?: DeviceTvLiveEventRecord) {
+    return {
+      enabled: Boolean(event?.enabled && event.content_type && event.content_source),
+      type: "birthday",
+      content:
+        event?.content_type && event.content_source
+          ? {
+              type: event.content_type,
+              source: event.content_source,
+              fit: event.content_fit || "contain",
+            }
+          : null,
+      audio: event?.audio_source
+        ? {
+            source: event.audio_source,
+            capture_volume: event.capture_volume ?? 20,
+            music_volume: event.music_volume ?? 100,
+          }
+        : null,
+      position: "fullscreen",
+      loop: true,
+      updated_at: event?.updated_at ?? null,
+    };
+  }
+
+  private buildTvLiveEventRuntime(event?: DeviceTvLiveEventRecord) {
+    const response = this.tvLiveEventResponse(event);
+
+    return {
+      enabled: response.enabled,
+      type: "birthday",
+      content: response.content
+        ? {
+            type: response.content.type,
+            source: this.getSourceFromUrl(response.content.source),
+            fit: response.content.fit,
+          }
+        : null,
+      audio: response.audio
+        ? {
+            source: this.getSourceFromUrl(response.audio.source),
+            capture_volume: response.audio.capture_volume,
+            music_volume: response.audio.music_volume,
+          }
+        : null,
+      position: "fullscreen",
+      loop: true,
     };
   }
 

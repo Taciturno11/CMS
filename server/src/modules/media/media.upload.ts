@@ -6,7 +6,7 @@ const storage = multer.diskStorage({
   destination: (_req, _file, callback) => callback(null, serverEnv.uploadsDir),
   filename: (_req, file, callback) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    const prefix = file.mimetype.startsWith("video/") ? "vid" : "img";
+    const prefix = file.mimetype.startsWith("video/") ? "vid" : file.mimetype.startsWith("audio/") ? "aud" : "img";
     callback(null, `${prefix}-${Date.now()}${ext}`);
   },
 });

@@ -112,6 +112,10 @@ export function getTvLivePlaylistValidationMessage(items: TvLivePlaylistItemPayl
 }
 
 export function createTvLivePlaylistItem(media: MediaItem): TvLivePlaylistItemPayload {
+  if (media.type === "audio") {
+    throw new Error("La playlist TV Live solo acepta imagenes o videos.");
+  }
+
   return {
     id: `playlist-${Date.now()}`,
     position: "bottom",
@@ -135,6 +139,10 @@ export function updateTvLivePlaylistItem(
 }
 
 export function replaceTvLivePlaylistItemContent(items: TvLivePlaylistItemPayload[], itemId: string, media: MediaItem) {
+  if (media.type === "audio") {
+    return items;
+  }
+
   return updateTvLivePlaylistItem(items, itemId, {
     content_type: media.type,
     content_url: media.url,

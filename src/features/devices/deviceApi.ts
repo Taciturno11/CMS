@@ -1,4 +1,4 @@
-import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen, DeviceState, DeviceTvConfig, TvOverlayPosition, TvOverlayVisibilityMode } from "./types";
+import type { Device, DeviceContentAssignment, DeviceDetail, DeviceScreen, DeviceState, DeviceTvConfig, TvLiveEvent, TvOverlayPosition, TvOverlayVisibilityMode } from "./types";
 import { buildAuthHeaders } from "../../lib/authSessionStorage";
 
 const DEVICES_API_URL = "/devices";
@@ -138,6 +138,58 @@ export async function discardMyDeviceTvLiveDraft(deviceId: string) {
   });
 
   const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
+export async function getMyDeviceTvLiveEvent(deviceId: string) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/event`, {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function saveMyDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/event`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function launchMyDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/event/launch`, {
+    method: "POST",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function stopMyDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`/api/mydevices/${encodeURIComponent(deviceId)}/tv-live/event/stop`, {
+    method: "POST",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
   return result?.data ?? null;
 }
 
@@ -314,6 +366,19 @@ export type DeviceTvLiveEditorState = {
   has_unpublished_changes: boolean;
 };
 
+export type DeviceTvLiveEventPayload = {
+  content?: {
+    type: "image" | "video";
+    source: string;
+    fit?: "contain" | "cover" | "center";
+  } | null;
+  audio?: {
+    source?: string;
+    capture_volume?: number;
+    music_volume?: number;
+  } | null;
+};
+
 export async function updateDeviceTvConfig(deviceId: string, payload: UpdateDeviceTvConfigPayload) {
   const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-config`, {
     method: "PUT",
@@ -373,6 +438,58 @@ export async function discardDeviceTvLiveDraft(deviceId: string) {
   });
 
   const result = await parseJson<{ status: string; data: DeviceTvLiveEditorState }>(response);
+  return result?.data ?? null;
+}
+
+export async function getDeviceTvLiveEvent(deviceId: string) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/event`, {
+    cache: "no-store",
+    headers: buildAuthHeaders(),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function saveDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/event`, {
+    method: "PUT",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function launchDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/event/launch`, {
+    method: "POST",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
+  return result?.data ?? null;
+}
+
+export async function stopDeviceTvLiveEvent(deviceId: string, payload: DeviceTvLiveEventPayload) {
+  const response = await fetch(`${DEVICES_API_URL}/${encodeURIComponent(deviceId)}/tv-live/event/stop`, {
+    method: "POST",
+    headers: {
+      ...buildAuthHeaders(),
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await parseJson<{ status: string; data: TvLiveEvent }>(response);
   return result?.data ?? null;
 }
 

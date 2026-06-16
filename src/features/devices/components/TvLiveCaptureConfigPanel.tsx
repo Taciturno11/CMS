@@ -4,7 +4,7 @@ import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import Select from "../../../components/ui/Select";
 import type { UpdateDeviceTvConfigPayload, TvLivePlaylistItemPayload } from "../deviceApi";
-import type { DeviceDetail, TvOverlayPosition, TvOverlayVisibilityMode } from "../types";
+import type { DeviceDetail, TvLiveEvent, TvOverlayPosition, TvOverlayVisibilityMode } from "../types";
 
 type TvLiveCaptureConfigPanelProps = {
   device: DeviceDetail;
@@ -15,6 +15,8 @@ type TvLiveCaptureConfigPanelProps = {
   selectedPlaylistItemIndex: number;
   isAddingPlaylistItem: boolean;
   hasTvLiveLocalChanges: boolean;
+  hbOverlayEnabled: boolean;
+  tvLiveEvent: TvLiveEvent | null;
   panelHeightStyle?: CSSProperties & Record<"--tv-live-preview-height", string>;
   updateTvForm: <K extends keyof UpdateDeviceTvConfigPayload>(key: K, value: UpdateDeviceTvConfigPayload[K]) => void;
   updatePlaylistItem: (itemId: string, patch: Partial<TvLivePlaylistItemPayload>) => void;
@@ -22,6 +24,7 @@ type TvLiveCaptureConfigPanelProps = {
   setSelectedPlaylistItemId: (itemId: string) => void;
   setIsAddingPlaylistItem: (value: boolean) => void;
   setStatusMessage: (message: string) => void;
+  setHbOverlayEnabled: (value: boolean) => void;
   onSaveDraft: () => void;
   onDiscardLocalChanges: () => void;
 };
@@ -35,6 +38,8 @@ export default function TvLiveCaptureConfigPanel({
   selectedPlaylistItemIndex,
   isAddingPlaylistItem,
   hasTvLiveLocalChanges,
+  hbOverlayEnabled,
+  tvLiveEvent,
   panelHeightStyle,
   updateTvForm,
   updatePlaylistItem,
@@ -42,6 +47,7 @@ export default function TvLiveCaptureConfigPanel({
   setSelectedPlaylistItemId,
   setIsAddingPlaylistItem,
   setStatusMessage,
+  setHbOverlayEnabled,
   onSaveDraft,
   onDiscardLocalChanges,
 }: TvLiveCaptureConfigPanelProps) {
@@ -50,8 +56,8 @@ export default function TvLiveCaptureConfigPanel({
       className="flex flex-col overflow-hidden p-3.5 xl:h-[var(--tv-live-preview-height)] xl:max-h-[var(--tv-live-preview-height)]"
       style={panelHeightStyle}
     >
-      <div className="min-h-0 flex-1">
-        <div className="grid h-full content-start gap-2.5">
+      <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+        <div className="grid min-h-full content-start gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-bold text-slate-950">Configuracion de captura</h3>
             <span className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-500">TV Live</span>
@@ -127,6 +133,11 @@ export default function TvLiveCaptureConfigPanel({
                 </>
               ) : null}
             </div>
+            <label className="inline-flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-bold text-amber-800">
+              <input className="h-4 w-4 accent-amber-500" type="checkbox" checked={hbOverlayEnabled} onChange={(event) => setHbOverlayEnabled(event.target.checked)} />
+              HB - Overlay
+              {tvLiveEvent?.enabled ? <span className="ml-auto rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] text-emerald-700">Evento activo</span> : null}
+            </label>
 
             {!tvForm.overlay_playlist_enabled ? (
               <>

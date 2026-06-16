@@ -10,7 +10,7 @@ type MediaAssetRecord = {
   file_name: string;
   original_name: string;
   mime_type: string;
-  type: "image" | "video";
+  type: "image" | "video" | "audio";
   size: number;
   uploaded_by_user_id: string | null;
   client_id: string | null;
@@ -41,11 +41,12 @@ export class MediaService {
 
       const ext = path.extname(filename).toLowerCase();
       const isVideo = [".mp4", ".webm"].includes(ext);
+      const isAudio = [".mp3", ".wav", ".ogg", ".m4a", ".aac"].includes(ext);
 
       items.push({
         url: `/uploads/${filename}`,
         name: filename,
-        type: isVideo ? "video" : "image",
+        type: isAudio ? "audio" : isVideo ? "video" : "image",
         size: stat.size,
       });
     }
@@ -166,11 +167,12 @@ export class MediaService {
   private toMediaItem(filename: string, size: number, mimeType?: string): MediaItem {
     const ext = path.extname(filename).toLowerCase();
     const isVideo = mimeType?.startsWith("video/") || [".mp4", ".webm"].includes(ext);
+    const isAudio = mimeType?.startsWith("audio/") || [".mp3", ".wav", ".ogg", ".m4a", ".aac"].includes(ext);
 
     return {
       url: `/uploads/${filename}`,
       name: filename,
-      type: isVideo ? "video" : "image",
+      type: isAudio ? "audio" : isVideo ? "video" : "image",
       size,
     };
   }
@@ -193,14 +195,27 @@ export class MediaService {
       .select("device_id")
       .whereRaw("overlay_playlist_items::text LIKE ?", [`%${decodedFilename}%`]);
 
+    const eventRows = await this.db<{ device_id: string }>("device_tv_live_events")
+      .select("device_id")
+      .where((builder) => {
+        builder
+          .whereIn("content_source", [uploadUrl, encodedUploadUrl, decodedFilename])
+          .orWhereIn("audio_source", [uploadUrl, encodedUploadUrl, decodedFilename]);
+      });
+
     const playlistUsages = [...playlistRows, ...draftPlaylistRows].map((row) => ({
       device_id: row.device_id,
       target_key: "overlay_playlist",
     }));
 
+    const eventUsages = eventRows.map((row) => ({
+      device_id: row.device_id,
+      target_key: "tv_live_event",
+    }));
+
     return {
-      usageCount: rows.length + playlistUsages.length,
-      usages: [...rows, ...playlistUsages].map((row) => ({
+      usageCount: rows.length + playlistUsages.length + eventUsages.length,
+      usages: [...rows, ...playlistUsages, ...eventUsages].map((row) => ({
         deviceId: row.device_id,
         screenId: row.target_key,
       })),

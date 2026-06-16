@@ -83,6 +83,28 @@ export type DeviceTvConfig = {
   updated_at: string;
 };
 
+export type TvLiveEventContent = {
+  type: "image" | "video";
+  source: string;
+  fit: "contain" | "cover" | "center";
+};
+
+export type TvLiveEventAudio = {
+  source: string;
+  capture_volume: number;
+  music_volume: number;
+};
+
+export type TvLiveEvent = {
+  enabled: boolean;
+  type: "birthday";
+  content: TvLiveEventContent | null;
+  audio: TvLiveEventAudio | null;
+  position: "fullscreen";
+  loop: boolean;
+  updated_at?: string | null;
+};
+
 export type Device = {
   id: string;
   device_id: string;

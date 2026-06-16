@@ -453,4 +453,28 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
       });
     }
   }
+
+  const hasDeviceTvLiveEvents = await db.schema.hasTable("device_tv_live_events");
+
+  if (!hasDeviceTvLiveEvents) {
+    await db.schema.createTable("device_tv_live_events", (table) => {
+      table.string("id").primary();
+      table.string("device_id").notNullable().unique();
+      table.boolean("enabled").notNullable().defaultTo(false);
+      table.string("type").notNullable().defaultTo("birthday");
+      table.string("content_type");
+      table.string("content_source");
+      table.string("content_fit").notNullable().defaultTo("contain");
+      table.string("audio_source");
+      table.integer("capture_volume").notNullable().defaultTo(20);
+      table.integer("music_volume").notNullable().defaultTo(100);
+      table.string("position").notNullable().defaultTo("fullscreen");
+      table.boolean("loop").notNullable().defaultTo(true);
+      table.string("updated_by");
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.foreign("device_id").references("devices.device_id").onDelete("CASCADE");
+      table.foreign("updated_by").references("users.id").onDelete("SET NULL");
+    });
+  }
 }

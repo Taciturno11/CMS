@@ -70,6 +70,22 @@ export class DeviceController {
     res.json(await this.deviceService.discardClientDeviceTvLiveDraft(req.authUser!, String(req.params.deviceId)));
   };
 
+  getClientDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.getClientDeviceTvLiveEvent(req.authUser!, String(req.params.deviceId)));
+  };
+
+  saveClientDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.saveClientDeviceTvLiveEvent(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
+  launchClientDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.launchClientDeviceTvLiveEvent(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
+  stopClientDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.stopClientDeviceTvLiveEvent(req.authUser!, String(req.params.deviceId), req.body));
+  };
+
   getDevice = async (req: Request, res: Response) => {
     res.json(await this.deviceService.getDevice(String(req.params.deviceId)));
   };
@@ -128,6 +144,22 @@ export class DeviceController {
 
   discardDeviceTvLiveDraft = async (req: Request, res: Response) => {
     res.json(await this.deviceService.discardDeviceTvLiveDraft(String(req.params.deviceId)));
+  };
+
+  getDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.getDeviceTvLiveEvent(String(req.params.deviceId)));
+  };
+
+  saveDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.saveDeviceTvLiveEvent(String(req.params.deviceId), req.body, req.authUser?.userId));
+  };
+
+  launchDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.launchDeviceTvLiveEvent(String(req.params.deviceId), req.body, req.authUser?.userId));
+  };
+
+  stopDeviceTvLiveEvent = async (req: Request, res: Response) => {
+    res.json(await this.deviceService.stopDeviceTvLiveEvent(String(req.params.deviceId), req.body, req.authUser?.userId));
   };
 
   receiveConfig = async (req: Request, res: Response) => {

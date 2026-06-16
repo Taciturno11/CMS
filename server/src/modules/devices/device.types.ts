@@ -152,6 +152,24 @@ export type DeviceTvLiveDraftRecord = {
   updated_at: string;
 };
 
+export type DeviceTvLiveEventRecord = {
+  id: string;
+  device_id: string;
+  enabled: boolean;
+  type: "birthday";
+  content_type: "image" | "video" | null;
+  content_source: string | null;
+  content_fit: "contain" | "cover" | "center";
+  audio_source: string | null;
+  capture_volume: number;
+  music_volume: number;
+  position: "fullscreen";
+  loop: boolean;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
 export type DeviceConfigRequestRecord = {
   id: string;
   device_id: string;
