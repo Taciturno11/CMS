@@ -181,6 +181,30 @@ export class DeviceRepository {
       .orderBy("created_at", "desc");
   }
 
+  async listEventOperatorDevices(userId: string, clientId: string) {
+    return this.db<DeviceWithScreenCount>("devices")
+      .select("devices.*")
+      .select(this.db.raw("(SELECT COUNT(*) FROM device_screens WHERE device_screens.device_id = devices.device_id)::int AS screen_count"))
+      .join("user_locations", "user_locations.location_id", "devices.location_id")
+      .where("user_locations.user_id", userId)
+      .andWhere("devices.client_id", clientId)
+      .andWhere("devices.business_model", "tv_publicidad")
+      .andWhere("devices.mode", "tv_live")
+      .orderBy("devices.created_at", "desc");
+  }
+
+  async userHasLocationAccess(userId: string, locationId: string) {
+    const row = await this.db("user_locations").where({ user_id: userId, location_id: locationId }).first();
+    return Boolean(row);
+  }
+
+  async findMediaAssetByFileName(fileName: string) {
+    return this.db<{ file_name: string; client_id: string | null }>("media_assets")
+      .select("file_name", "client_id")
+      .where({ file_name: fileName })
+      .first();
+  }
+
   async deleteDevice(deviceId: string) {
     const existing = await this.findDeviceByDeviceId(deviceId);
 

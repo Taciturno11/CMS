@@ -3,7 +3,7 @@ import Button from "../../../components/ui/Button";
 import Card from "../../../components/ui/Card";
 import { getBusinessModelLabel, getModeLabel } from "../agentUi";
 import type { UpdateDeviceTvConfigPayload, TvLivePlaylistItemPayload } from "../deviceApi";
-import type { DeviceDetail } from "../types";
+import type { DeviceDetail, TvLiveEvent } from "../types";
 import type { MediaItem } from "../../media/types";
 
 type TvLivePublicationState = {
@@ -17,6 +17,7 @@ type TvLivePreviewPanelProps = {
   mediaItems: MediaItem[];
   selectedPlaylistItem: TvLivePlaylistItemPayload | null;
   tvForm: UpdateDeviceTvConfigPayload;
+  tvLiveEvent: TvLiveEvent | null;
   tvLivePublicationState: TvLivePublicationState;
   isTransmitting: boolean;
   getOverlayContentItem: () => MediaItem | undefined;
@@ -29,11 +30,21 @@ export default function TvLivePreviewPanel({
   mediaItems,
   selectedPlaylistItem,
   tvForm,
+  tvLiveEvent,
   tvLivePublicationState,
   isTransmitting,
   getOverlayContentItem,
   onTransmit,
 }: TvLivePreviewPanelProps) {
+  const eventContent = tvLiveEvent?.enabled && tvLiveEvent.content
+    ? mediaItems.find((item) => item.url === tvLiveEvent.content?.source) ?? {
+        url: tvLiveEvent.content.source,
+        name: tvLiveEvent.content.source,
+        type: tvLiveEvent.content.type,
+        size: 0,
+      }
+    : null;
+
   return (
     <Card className="overflow-hidden bg-slate-100 p-0 shadow-sm">
       <div className="relative z-10 grid gap-2 px-3 py-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start">
@@ -148,6 +159,29 @@ export default function TvLivePreviewPanel({
 
                 return null;
               })()
+            ) : null}
+
+            {eventContent ? (
+              <div className="absolute inset-0 z-30 overflow-hidden bg-black">
+                {eventContent.type === "image" ? (
+                  <img className="h-full w-full object-contain" src={eventContent.url} alt="" />
+                ) : null}
+                {eventContent.type === "video" ? (
+                  <video
+                    key={eventContent.url}
+                    className="h-full w-full object-contain"
+                    src={eventContent.url}
+                    muted
+                    autoPlay
+                    loop
+                    playsInline
+                  />
+                ) : null}
+                <div className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-3 py-1 text-[11px] font-black text-white shadow-lg">
+                  <MaterialIcon className="text-sm">celebration</MaterialIcon>
+                  HB - Evento en vivo
+                </div>
+              </div>
             ) : null}
           </div>
         </div>

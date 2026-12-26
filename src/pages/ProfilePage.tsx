@@ -12,19 +12,19 @@ export default function ProfilePage({ user }: ProfilePageProps) {
   const [clientName, setClientName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user.role === "usuario_cliente" && user.clientId) {
+    if ((user.role === "usuario_cliente" || user.role === "operador_eventos") && user.clientId) {
       getMyClient().then((client) => setClientName(client.name)).catch(() => undefined);
     }
   }, [user.role, user.clientId]);
 
-  const profile = user.role === "usuario_cliente" ? {
+  const profile = user.role === "usuario_cliente" || user.role === "operador_eventos" ? {
     name: user.name,
-    roleLabel: "Usuario cliente",
+    roleLabel: user.role === "operador_eventos" ? "Operador de eventos" : "Usuario cliente",
     email: user.email,
     location: clientName ? `Cliente: ${clientName}` : user.clientId ? "Cliente asociado" : "Sin cliente asignado",
     accent: "#2C7A62",
     badge: "Cuenta cliente",
-    scope: "Portal de sedes, pantallas, contenido y soporte asignado.",
+    scope: user.role === "operador_eventos" ? "Eventos temporales HB en sedes asignadas." : "Portal de sedes, pantallas, contenido y soporte asignado.",
     sessionStatus: "Sesion real activa",
     securityText: "Tu acceso ya depende del backend del CMS y de un JWT valido.",
   } : {

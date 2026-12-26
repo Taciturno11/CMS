@@ -24,6 +24,8 @@ export type PublicManagedUser = {
   username: string | null;
   role: AuthRole;
   clientId: string | null;
+  locationIds: string[];
+  locations: Array<{ id: string; name: string }>;
   isActive: boolean;
   twoFactorEnabled: boolean;
   twoFactorMethod: "email" | null;
@@ -38,6 +40,7 @@ export type CreateUserPayload = {
   password: string;
   role: AuthRole;
   clientId: string | null;
+  locationIds: string[];
 };
 
 export type UpdateUserPayload = {
@@ -45,6 +48,7 @@ export type UpdateUserPayload = {
   email?: string;
   role?: AuthRole;
   clientId?: string | null;
+  locationIds?: string[];
   isActive?: boolean;
 };
 

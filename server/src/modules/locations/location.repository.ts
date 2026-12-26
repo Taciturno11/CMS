@@ -32,6 +32,19 @@ export class LocationRepository {
     return query;
   }
 
+  async listLocationsByUserId(userId: string) {
+    return this.db<LocationRecord>("locations")
+      .select("locations.*")
+      .join("user_locations", "user_locations.location_id", "locations.id")
+      .where("user_locations.user_id", userId)
+      .orderBy("locations.created_at", "desc");
+  }
+
+  async userHasLocationAccess(userId: string, locationId: string) {
+    const row = await this.db("user_locations").where({ user_id: userId, location_id: locationId }).first();
+    return Boolean(row);
+  }
+
   async findLocationById(locationId: string) {
     return this.db<LocationRecord>("locations").where({ id: locationId }).first();
   }

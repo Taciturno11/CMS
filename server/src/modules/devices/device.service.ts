@@ -301,19 +301,40 @@ export class DeviceService {
   }
 
   async listClientDevices(user: AuthenticatedRequestUser) {
-    if (user.role !== "usuario_cliente" || !user.clientId) {
+    if (!user.clientId) {
+      throw this.forbidden();
+    }
+
+    const devices =
+      user.role === "operador_eventos"
+        ? await this.deviceRepository.listEventOperatorDevices(user.userId, user.clientId)
+        : user.role === "usuario_cliente"
+          ? await this.deviceRepository.listDevicesByClientId(user.clientId)
+          : null;
+
+    if (!devices) {
       throw this.forbidden();
     }
 
     return {
       status: "ok",
-      data: await this.deviceRepository.listDevicesByClientId(user.clientId),
+      data: devices,
     };
   }
 
   async getClientDevice(user: AuthenticatedRequestUser, deviceId: string) {
-    await this.assertClientOwnsDevice(user, deviceId);
+    const device = await this.assertClientDeviceAccess(user, deviceId, user.role === "operador_eventos");
+    if (user.role === "operador_eventos") {
+      return {
+        status: "ok",
+        data: device,
+      };
+    }
     return this.getDevice(deviceId);
+  }
+
+  async ensureClientEventDeviceAccess(user: AuthenticatedRequestUser, deviceId: string) {
+    await this.assertClientDeviceAccess(user, deviceId, true);
   }
 
   async updateClientDeviceContent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
@@ -362,23 +383,25 @@ export class DeviceService {
   }
 
   async getClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string) {
-    await this.assertClientOwnsDevice(user, deviceId);
+    await this.assertClientDeviceAccess(user, deviceId, true);
     return this.getDeviceTvLiveEvent(deviceId);
   }
 
   async saveClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
-    await this.assertClientOwnsDevice(user, deviceId);
+    await this.assertClientDeviceAccess(user, deviceId, true);
+    await this.assertClientEventMediaAccess(user, deviceId, payload);
     return this.saveDeviceTvLiveEvent(deviceId, payload, user.userId);
   }
 
   async launchClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
-    await this.assertClientOwnsDevice(user, deviceId);
+    await this.assertClientDeviceAccess(user, deviceId, true);
+    await this.assertClientEventMediaAccess(user, deviceId, payload);
     return this.launchDeviceTvLiveEvent(deviceId, payload, user.userId);
   }
 
-  async stopClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
-    await this.assertClientOwnsDevice(user, deviceId);
-    return this.stopDeviceTvLiveEvent(deviceId, payload, user.userId);
+  async stopClientDeviceTvLiveEvent(user: AuthenticatedRequestUser, deviceId: string, _payload: unknown) {
+    await this.assertClientDeviceAccess(user, deviceId, true);
+    return this.stopDeviceTvLiveEvent(deviceId, undefined, user.userId);
   }
 
   async getDevice(deviceId: string) {
@@ -2010,6 +2033,48 @@ export class DeviceService {
 
     if (!device || device.client_id !== user.clientId) {
       throw this.forbidden();
+    }
+  }
+
+  private async assertClientDeviceAccess(user: AuthenticatedRequestUser, deviceId: string, requireTvLiveEvent: boolean) {
+    if (!user.clientId || (user.role !== "usuario_cliente" && user.role !== "operador_eventos")) {
+      throw this.forbidden();
+    }
+
+    const device = await this.deviceRepository.findDeviceByDeviceId(deviceId);
+    if (!device || device.client_id !== user.clientId) {
+      throw this.forbidden();
+    }
+
+    if (requireTvLiveEvent && (device.business_model !== "tv_publicidad" || device.mode !== "tv_live")) {
+      throw this.forbidden();
+    }
+
+    if (user.role === "operador_eventos") {
+      if (!device.location_id || !(await this.deviceRepository.userHasLocationAccess(user.userId, device.location_id))) {
+        throw this.forbidden();
+      }
+    }
+
+    return device;
+  }
+
+  private async assertClientEventMediaAccess(user: AuthenticatedRequestUser, deviceId: string, payload: unknown) {
+    if (!user.clientId || !payload || typeof payload !== "object" || Array.isArray(payload)) return;
+    const body = payload as { content?: { source?: unknown } | null; audio?: { source?: unknown } | null };
+    const sources = [body.content?.source, body.audio?.source].filter((source): source is string => typeof source === "string" && Boolean(source.trim()));
+    if (!sources.length) return;
+
+    const existing = await this.deviceRepository.findDeviceTvLiveEvent(deviceId);
+    const existingSources = new Set([existing?.content_source, existing?.audio_source].filter(Boolean));
+
+    for (const source of sources) {
+      if (existingSources.has(source)) continue;
+      const fileName = this.getSourceFromUrl(source);
+      const asset = await this.deviceRepository.findMediaAssetByFileName(fileName);
+      if (!asset || asset.client_id !== user.clientId) {
+        throw this.forbidden();
+      }
     }
   }
 

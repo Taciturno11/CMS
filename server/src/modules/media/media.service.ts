@@ -25,7 +25,7 @@ export class MediaService {
   ) {}
 
   async listMedia(user: AuthenticatedRequestUser): Promise<MediaItem[]> {
-    if (user.role === "usuario_cliente") {
+    if (user.role !== "admin_unitek") {
       if (!user.clientId) return [];
       return this.listClientMedia(user.clientId);
     }
@@ -55,7 +55,7 @@ export class MediaService {
   }
 
   async registerUploadedMedia(file: Express.Multer.File, user: AuthenticatedRequestUser): Promise<MediaItem> {
-    if (user.role === "usuario_cliente" && !user.clientId) {
+    if (user.role !== "admin_unitek" && !user.clientId) {
       const error = new Error("Usuario cliente sin cliente asociado.") as Error & { status: number };
       error.status = 403;
       throw error;
@@ -73,7 +73,7 @@ export class MediaService {
         type: item.type,
         size: file.size,
         uploaded_by_user_id: user.userId,
-        client_id: user.role === "usuario_cliente" ? user.clientId : null,
+        client_id: user.role === "admin_unitek" ? null : user.clientId,
         created_at: now,
         updated_at: now,
       })
@@ -84,11 +84,34 @@ export class MediaService {
         type: item.type,
         size: file.size,
         uploaded_by_user_id: user.userId,
-        client_id: user.role === "usuario_cliente" ? user.clientId : null,
+        client_id: user.role === "admin_unitek" ? null : user.clientId,
         updated_at: now,
       });
 
     return item;
+  }
+
+  async registerEventMedia(file: Express.Multer.File, user: AuthenticatedRequestUser, deviceId: string) {
+    if (!user.clientId || (user.role !== "usuario_cliente" && user.role !== "operador_eventos")) {
+      throw this.forbidden();
+    }
+
+    const device = await this.db<{ client_id: string | null; location_id: string | null; business_model: string; mode: string }>("devices")
+      .select("client_id", "location_id", "business_model", "mode")
+      .where({ device_id: deviceId })
+      .first();
+
+    if (!device || device.client_id !== user.clientId || device.business_model !== "tv_publicidad" || device.mode !== "tv_live") {
+      throw this.forbidden();
+    }
+
+    if (user.role === "operador_eventos") {
+      if (!device.location_id) throw this.forbidden();
+      const access = await this.db("user_locations").where({ user_id: user.userId, location_id: device.location_id }).first();
+      if (!access) throw this.forbidden();
+    }
+
+    return this.registerUploadedMedia(file, user);
   }
 
   async deleteMedia(filename: string, user: AuthenticatedRequestUser) {
@@ -162,6 +185,12 @@ export class MediaService {
       error.status = 404;
       throw error;
     }
+  }
+
+  private forbidden() {
+    const error = new Error("Permisos insuficientes.") as Error & { status: number };
+    error.status = 403;
+    return error;
   }
 
   private toMediaItem(filename: string, size: number, mimeType?: string): MediaItem {

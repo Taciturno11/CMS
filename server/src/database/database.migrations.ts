@@ -149,6 +149,23 @@ export async function runDatabaseMigrations(db: DatabaseConnection) {
     });
   }
 
+  const hasUserLocations = await db.schema.hasTable("user_locations");
+
+  if (!hasUserLocations) {
+    await db.schema.createTable("user_locations", (table) => {
+      table.string("id").primary();
+      table.string("user_id").notNullable();
+      table.string("location_id").notNullable();
+      table.timestamp("created_at").notNullable().defaultTo(db.fn.now());
+      table.timestamp("updated_at").notNullable().defaultTo(db.fn.now());
+      table.unique(["user_id", "location_id"]);
+      table.index(["user_id"]);
+      table.index(["location_id"]);
+      table.foreign("user_id").references("users.id").onDelete("CASCADE");
+      table.foreign("location_id").references("locations.id").onDelete("CASCADE");
+    });
+  }
+
   const hasScreens = await db.schema.hasTable("screens");
 
   if (!hasScreens) {

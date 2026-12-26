@@ -1,4 +1,4 @@
-export type AuthRole = "admin_unitek" | "usuario_cliente";
+export type AuthRole = "admin_unitek" | "usuario_cliente" | "operador_eventos";
 export type TwoFactorMethod = "email";
 export type OtpPurpose = "LOGIN_2FA" | "ENABLE_2FA";
 

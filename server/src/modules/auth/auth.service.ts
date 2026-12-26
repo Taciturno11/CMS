@@ -360,5 +360,6 @@ export async function ensureInitialAdminUser(
 }
 
 export function resolveFrontendRole(user: PublicUser) {
+  if (user.role === "operador_eventos") return "events";
   return user.role === "usuario_cliente" ? "client" : "admin";
 }

@@ -24,13 +24,14 @@ const ClientDashboardPage = lazy(() => import("./pages/client/DashboardPage"));
 const ClientLocationsPage = lazy(() => import("./pages/client/LocationsPage"));
 const ClientScreensPage = lazy(() => import("./pages/client/ScreensPage"));
 const ClientContentPage = lazy(() => import("./pages/client/ContentPage"));
+const ClientEventsPage = lazy(() => import("./pages/client/EventsPage"));
 
 const ClientSettingsPage = lazy(() => import("./pages/client/SettingsPage"));
 const PlayerPage = lazy(() => import("./pages/PlayerPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 
 function replaceToUserHome(user: LoginSuccessResponse["user"]) {
-  const nextPath = user.role === "usuario_cliente" ? "/client/dashboard" : "/admin/dashboard";
+  const nextPath = user.role === "operador_eventos" ? "/client/events" : user.role === "usuario_cliente" ? "/client/dashboard" : "/admin/dashboard";
   window.history.replaceState(null, "", nextPath);
 }
 
@@ -89,15 +90,16 @@ export default function App() {
           <Route path="/login" element={<Navigate replace to="/" />} />
           <Route path="/player" element={<PlayerPage />} />
 
-          {authRole === "client" ? (
+          {authRole !== "admin" ? (
             <Route path="/client" element={user ? <ClientLayout user={user} onLogout={logout} /> : <Navigate replace to="/" />}>
-              <Route index element={<Navigate replace to="/client/dashboard" />} />
-              <Route path="dashboard" element={<ClientDashboardPage />} />
+              <Route index element={<Navigate replace to={authRole === "events" ? "/client/events" : "/client/dashboard"} />} />
+              {authRole === "client" ? <Route path="dashboard" element={<ClientDashboardPage />} /> : null}
               <Route path="profile" element={user ? <ProfilePage user={user} /> : <Navigate replace to="/" />} />
-              <Route path="locations" element={<ClientLocationsPage />} />
-              <Route path="locations/device/:deviceId" element={<DeviceContentPage scope="client" />} />
-              <Route path="screens" element={<ClientScreensPage />} />
-              <Route path="content" element={<ClientContentPage />} />
+              {authRole === "client" ? <Route path="locations" element={<ClientLocationsPage />} /> : null}
+              {authRole === "client" ? <Route path="locations/device/:deviceId" element={<DeviceContentPage scope="client" />} /> : null}
+              {authRole === "client" ? <Route path="screens" element={<ClientScreensPage />} /> : null}
+              {authRole === "client" ? <Route path="content" element={<ClientContentPage />} /> : null}
+              {authRole === "events" ? <Route path="events" element={<ClientEventsPage />} /> : null}
               <Route
                 path="settings"
                 element={
@@ -146,7 +148,7 @@ export default function App() {
             </Route>
           )}
 
-          <Route path="*" element={<Navigate replace to={authRole === "client" ? "/client" : "/admin/dashboard"} />} />
+          <Route path="*" element={<Navigate replace to={authRole === "events" ? "/client/events" : authRole === "client" ? "/client" : "/admin/dashboard"} />} />
           </Routes>
         </Suspense>
       </BrowserRouter>

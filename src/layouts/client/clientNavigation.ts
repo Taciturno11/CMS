@@ -6,3 +6,8 @@ export const CLIENT_SECTIONS = [
 
   { key: "settings", path: "/client/settings", icon: "shield_lock", label: "Seguridad" },
 ];
+
+export const EVENT_OPERATOR_SECTIONS = [
+  { key: "events", path: "/client/events", icon: "celebration", label: "Eventos TV Live" },
+  { key: "settings", path: "/client/settings", icon: "shield_lock", label: "Seguridad" },
+];

@@ -1,5 +1,5 @@
-export type AuthUserRole = "admin_unitek" | "usuario_cliente";
-export type FrontendAuthRole = "admin" | "client";
+export type AuthUserRole = "admin_unitek" | "usuario_cliente" | "operador_eventos";
+export type FrontendAuthRole = "admin" | "client" | "events";
 
 export type AuthUser = {
   id: string;
@@ -73,6 +73,7 @@ async function handleResponse<T>(response: Response) {
 }
 
 export function resolveFrontendRole(role: AuthUserRole): FrontendAuthRole {
+  if (role === "operador_eventos") return "events";
   return role === "usuario_cliente" ? "client" : "admin";
 }
 

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Knex } from "knex";
 import type { DatabaseConnection } from "../../database/database.types";
 import type { ClientRecord } from "../clients/client.types";
 import type { CreateUserPayload, PublicManagedUser, UpdateUserPayload, UserRecord } from "./user.types";
@@ -10,7 +11,8 @@ type CreateUserRecordInput = CreateUserPayload & {
 export class UserRepository {
   constructor(private readonly db: DatabaseConnection) {}
 
-  toPublicUser(record: UserRecord): PublicManagedUser {
+  async toPublicUser(record: UserRecord): Promise<PublicManagedUser> {
+    const locations = await this.getUserLocations(record.id);
     return {
       id: record.id,
       name: record.name,
@@ -18,6 +20,8 @@ export class UserRepository {
       username: record.username,
       role: record.role,
       clientId: record.client_id,
+      locationIds: locations.map((location) => location.id),
+      locations,
       isActive: record.is_active,
       twoFactorEnabled: Boolean(record.two_factor_enabled),
       twoFactorMethod: record.two_factor_method,
@@ -46,25 +50,72 @@ export class UserRepository {
     return Boolean(client);
   }
 
+  async getUserLocationIds(userId: string) {
+    const rows = await this.db<{ location_id: string }>("user_locations").select("location_id").where({ user_id: userId });
+    return rows.map((row) => row.location_id);
+  }
+
+  async getUserLocations(userId: string) {
+    return this.db<{ id: string; name: string }>("locations")
+      .select("locations.id", "locations.name")
+      .join("user_locations", "user_locations.location_id", "locations.id")
+      .where("user_locations.user_id", userId)
+      .orderBy("locations.name", "asc");
+  }
+
+  async findLocationsByIds(locationIds: string[]) {
+    if (!locationIds.length) return [];
+    return this.db<{ id: string; client_id: string; name: string }>("locations")
+      .select("id", "client_id", "name")
+      .whereIn("id", locationIds);
+  }
+
+  async userHasLocationAccess(userId: string, locationId: string) {
+    const row = await this.db("user_locations").where({ user_id: userId, location_id: locationId }).first();
+    return Boolean(row);
+  }
+
+  async replaceUserLocations(userId: string, locationIds: string[], trx: Knex.Transaction) {
+    await trx("user_locations").where({ user_id: userId }).del();
+    if (!locationIds.length) return;
+    const now = new Date();
+    await trx("user_locations").insert(
+      locationIds.map((locationId) => ({
+        id: randomUUID(),
+        user_id: userId,
+        location_id: locationId,
+        created_at: now,
+        updated_at: now,
+      })),
+    );
+  }
+
+  async deleteUserLocations(userId: string, trx: Knex.Transaction) {
+    await trx("user_locations").where({ user_id: userId }).del();
+  }
+
   async createUser(payload: CreateUserRecordInput) {
     const now = new Date();
     const id = randomUUID();
 
-    await this.db("users").insert({
-      id,
-      name: payload.name,
-      email: payload.email,
-      username: payload.email,
-      password_hash: payload.passwordHash,
-      role: payload.role,
-      client_id: payload.clientId,
-      is_active: true,
-      two_factor_enabled: false,
-      two_factor_method: null,
-      two_factor_enabled_at: null,
-      last_login_at: null,
-      created_at: now,
-      updated_at: now,
+    await this.db.transaction(async (trx) => {
+      await trx("users").insert({
+        id,
+        name: payload.name,
+        email: payload.email,
+        username: payload.email,
+        password_hash: payload.passwordHash,
+        role: payload.role,
+        client_id: payload.clientId,
+        is_active: true,
+        two_factor_enabled: false,
+        two_factor_method: null,
+        two_factor_enabled_at: null,
+        last_login_at: null,
+        created_at: now,
+        updated_at: now,
+      });
+      await this.replaceUserLocations(id, payload.role === "operador_eventos" ? payload.locationIds : [], trx);
     });
 
     return this.findUserById(id);
@@ -84,7 +135,14 @@ export class UserRepository {
     if (payload.clientId !== undefined) update.client_id = payload.clientId;
     if (payload.isActive !== undefined) update.is_active = payload.isActive;
 
-    const updated = await this.db("users").where({ id: userId }).update(update);
+    const updated = await this.db.transaction(async (trx) => {
+      const count = await trx("users").where({ id: userId }).update(update);
+      if (!count) return 0;
+      if (payload.role !== undefined || payload.locationIds !== undefined || payload.clientId !== undefined) {
+        await this.replaceUserLocations(userId, payload.role === "operador_eventos" ? payload.locationIds ?? [] : [], trx);
+      }
+      return count;
+    });
     if (!updated) {
       return null;
     }

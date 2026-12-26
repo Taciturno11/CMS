@@ -28,13 +28,14 @@ export class UserService {
     const users = await this.userRepository.listUsers();
     return {
       status: "ok",
-      data: users.map((user) => this.userRepository.toPublicUser(user)),
+      data: await Promise.all(users.map((user) => this.userRepository.toPublicUser(user))),
     };
   }
 
   async createUser(payload: CreateUserPayload) {
     await this.ensureEmailIsAvailable(payload.email);
     await this.ensureClientRules(payload.role, payload.clientId);
+    await this.ensureLocationRules(payload.role, payload.clientId, payload.locationIds);
 
     const user = await this.userRepository.createUser({
       ...payload,
@@ -47,7 +48,7 @@ export class UserService {
 
     return {
       status: "ok",
-      data: this.userRepository.toPublicUser(user),
+      data: await this.userRepository.toPublicUser(user),
     };
   }
 
@@ -55,7 +56,7 @@ export class UserService {
     const user = await this.findUserOrFail(userId);
     return {
       status: "ok",
-      data: this.userRepository.toPublicUser(user),
+      data: await this.userRepository.toPublicUser(user),
     };
   }
 
@@ -64,16 +65,21 @@ export class UserService {
     const nextEmail = payload.email ?? currentUser.email;
     const nextRole = payload.role ?? currentUser.role;
     const nextClientId = payload.role === "admin_unitek" ? null : payload.clientId !== undefined ? payload.clientId : currentUser.client_id;
+    const currentLocationIds = await this.userRepository.getUserLocationIds(userId);
+    const nextLocationIds = nextRole === "operador_eventos" ? payload.locationIds ?? currentLocationIds : [];
 
     if (nextEmail !== currentUser.email) {
       await this.ensureEmailIsAvailable(nextEmail, userId);
     }
 
     await this.ensureClientRules(nextRole, nextClientId);
+    await this.ensureLocationRules(nextRole, nextClientId, nextLocationIds);
 
     const user = await this.userRepository.updateUser(userId, {
       ...payload,
+      role: nextRole,
       clientId: nextClientId,
+      locationIds: nextLocationIds,
     });
 
     if (!user) {
@@ -82,7 +88,7 @@ export class UserService {
 
     return {
       status: "ok",
-      data: this.userRepository.toPublicUser(user),
+      data: await this.userRepository.toPublicUser(user),
     };
   }
 
@@ -96,7 +102,7 @@ export class UserService {
 
     return {
       status: "ok",
-      data: this.userRepository.toPublicUser(user),
+      data: await this.userRepository.toPublicUser(user),
     };
   }
 
@@ -119,7 +125,7 @@ export class UserService {
   private async ensureClientRules(role: UserRecord["role"], clientId: string | null) {
     validateResolvedRoleClientPair(role, clientId);
 
-    if (role === "usuario_cliente") {
+    if (role === "usuario_cliente" || role === "operador_eventos") {
       if (!clientId) {
         throw badRequest("clientId es obligatorio para usuario_cliente.");
       }
@@ -128,6 +134,18 @@ export class UserService {
       if (!clientExists) {
         throw badRequest("clientId no existe.");
       }
+    }
+  }
+
+  private async ensureLocationRules(role: UserRecord["role"], clientId: string | null, locationIds: string[]) {
+    if (role !== "operador_eventos") return;
+    if (!clientId || locationIds.length === 0) {
+      throw badRequest("operador_eventos requiere cliente y al menos una sede.");
+    }
+
+    const locations = await this.userRepository.findLocationsByIds(locationIds);
+    if (locations.length !== locationIds.length || locations.some((location) => location.client_id !== clientId)) {
+      throw badRequest("Todas las sedes deben existir y pertenecer al cliente seleccionado.");
     }
   }
 }

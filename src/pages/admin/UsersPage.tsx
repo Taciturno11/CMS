@@ -10,6 +10,7 @@ import Select from "../../components/ui/Select";
 import Table from "../../components/ui/Table";
 import Toast from "../../components/ui/Toast";
 import { listClients, type Client } from "../../features/clients/clientApi";
+import { listLocations, type Location } from "../../features/locations/locationApi";
 import { createUser, listUsers, updateUser, updateUserPassword, type ManagedUser } from "../../features/users/userApi";
 import { usePagination } from "../../hooks/usePagination";
 
@@ -20,6 +21,7 @@ type UserFormState = {
   role: AuthUserRole;
   clientId: string;
   isActive: boolean;
+  locationIds: string[];
 };
 
 const emptyForm: UserFormState = {
@@ -29,6 +31,7 @@ const emptyForm: UserFormState = {
   role: "usuario_cliente",
   clientId: "",
   isActive: true,
+  locationIds: [],
 };
 
 function friendlyError(error: unknown) {
@@ -36,12 +39,14 @@ function friendlyError(error: unknown) {
 }
 
 function roleLabel(role: AuthUserRole) {
+  if (role === "operador_eventos") return "Operador de eventos";
   return role === "admin_unitek" ? "Admin Unitek" : "Usuario cliente";
 }
 
 export default function UsersPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  const [locations, setLocations] = useState<Location[]>([]);
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | AuthUserRole>("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "inactive">("all");
@@ -83,9 +88,10 @@ export default function UsersPage() {
     setError("");
 
     try {
-      const [nextUsers, nextClients] = await Promise.all([listUsers(), listClients()]);
+      const [nextUsers, nextClients, nextLocations] = await Promise.all([listUsers(), listClients(), listLocations()]);
       setUsers(nextUsers);
       setClients(nextClients);
+      setLocations(nextLocations);
     } catch (nextError) {
       setError(friendlyError(nextError));
     } finally {
@@ -121,7 +127,7 @@ export default function UsersPage() {
   }, [feedback, error, isFeedbackLeaving]);
 
   function openCreateForm() {
-    setForm({ ...emptyForm, clientId: clients[0]?.id ?? "" });
+    setForm({ ...emptyForm, clientId: clients[0]?.id ?? "", locationIds: [] });
     setEditingUser(null);
     setFeedback("");
     setError("");
@@ -136,6 +142,7 @@ export default function UsersPage() {
       role: user.role,
       clientId: user.clientId ?? "",
       isActive: user.isActive,
+      locationIds: user.locationIds ?? [],
     });
     setEditingUser(user);
     setFeedback("");
@@ -156,6 +163,7 @@ export default function UsersPage() {
       ...current,
       role,
       clientId: role === "admin_unitek" ? "" : current.clientId || clients[0]?.id || "",
+      locationIds: role === "operador_eventos" ? current.locationIds : [],
     }));
   }
 
@@ -173,8 +181,12 @@ export default function UsersPage() {
       setError("Password es obligatorio al crear usuario.");
       return;
     }
-    if (form.role === "usuario_cliente" && !form.clientId) {
-      setError("Cliente es obligatorio para usuario_cliente.");
+    if (form.role !== "admin_unitek" && !form.clientId) {
+      setError("Cliente es obligatorio.");
+      return;
+    }
+    if (form.role === "operador_eventos" && form.locationIds.length === 0) {
+      setError("Selecciona al menos una sede para el operador.");
       return;
     }
 
@@ -189,6 +201,7 @@ export default function UsersPage() {
           email: form.email.trim(),
           role: form.role,
           clientId: form.role === "admin_unitek" ? null : form.clientId,
+          locationIds: form.role === "operador_eventos" ? form.locationIds : [],
           isActive: form.isActive,
         });
         setFeedback("Usuario actualizado.");
@@ -199,6 +212,7 @@ export default function UsersPage() {
           password: form.password,
           role: form.role,
           clientId: form.role === "admin_unitek" ? null : form.clientId,
+          locationIds: form.role === "operador_eventos" ? form.locationIds : [],
         });
         setFeedback("Usuario creado.");
       }
@@ -285,6 +299,7 @@ export default function UsersPage() {
                   options={[
                     { label: "admin_unitek", value: "admin_unitek" },
                     { label: "usuario_cliente", value: "usuario_cliente" },
+                    { label: "Operador de eventos", value: "operador_eventos" },
                   ]}
                   onChange={(value) => updateRole(value as AuthUserRole)}
                 />
@@ -295,9 +310,37 @@ export default function UsersPage() {
                   disabled={form.role === "admin_unitek"}
                   value={form.role === "admin_unitek" ? "" : form.clientId}
                   options={[{ label: "Seleccionar cliente", value: "" }, ...clients.map((client) => ({ label: client.name, value: client.id }))]}
-                  onChange={(value) => setForm((current) => ({ ...current, clientId: value }))}
+                  onChange={(value) => setForm((current) => ({ ...current, clientId: value, locationIds: [] }))}
                 />
               </div>
+              {form.role === "operador_eventos" ? (
+                <div className="grid gap-2 md:col-span-2 xl:col-span-3">
+                  <span className="text-sm font-medium text-slate-700">Sedes asignadas</span>
+                  <div className="grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {locations.filter((location) => location.clientId === form.clientId).map((location) => (
+                      <label key={location.id} className="flex cursor-pointer items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700">
+                        <input
+                          className="h-4 w-4 accent-blue-600"
+                          type="checkbox"
+                          checked={form.locationIds.includes(location.id)}
+                          onChange={(event) =>
+                            setForm((current) => ({
+                              ...current,
+                              locationIds: event.target.checked
+                                ? [...current.locationIds, location.id]
+                                : current.locationIds.filter((id) => id !== location.id),
+                            }))
+                          }
+                        />
+                        {location.name}
+                      </label>
+                    ))}
+                    {!locations.some((location) => location.clientId === form.clientId) ? (
+                      <p className="text-sm text-slate-500">Este cliente no tiene sedes disponibles.</p>
+                    ) : null}
+                  </div>
+                </div>
+              ) : null}
               <div className="grid gap-2">
                 <span className="text-sm font-medium text-slate-700">Estado</span>
                 <Select
@@ -372,6 +415,7 @@ export default function UsersPage() {
                     { label: "Todos", value: "all" },
                     { label: "admin_unitek", value: "admin_unitek" },
                     { label: "usuario_cliente", value: "usuario_cliente" },
+                    { label: "operador_eventos", value: "operador_eventos" },
                   ]}
                   onChange={(value) => setRoleFilter(value as "all" | AuthUserRole)}
                 />

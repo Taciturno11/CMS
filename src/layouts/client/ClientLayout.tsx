@@ -4,7 +4,7 @@ import type { AuthSessionUser } from "../../hooks/useAuthSession";
 import Header from "../../components/layout/Header";
 import Shell from "../../components/layout/Shell";
 import Sidebar from "../../components/layout/Sidebar";
-import { CLIENT_SECTIONS } from "./clientNavigation";
+import { CLIENT_SECTIONS, EVENT_OPERATOR_SECTIONS } from "./clientNavigation";
 import { getMyClient } from "../../features/clients/clientApi";
 
 type ClientLayoutProps = {
@@ -16,12 +16,13 @@ export default function ClientLayout({ user, onLogout }: ClientLayoutProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const [clientName, setClientName] = useState("Cliente");
+  const sections = user.role === "operador_eventos" ? EVENT_OPERATOR_SECTIONS : CLIENT_SECTIONS;
 
   const activeLabel = useMemo(() => {
     if (location.pathname.startsWith("/client/profile")) return "Perfil";
-    const activeSection = CLIENT_SECTIONS.find((section) => location.pathname.startsWith(section.path));
+    const activeSection = sections.find((section) => location.pathname.startsWith(section.path));
     return activeSection?.label || "Dashboard";
-  }, [location.pathname]);
+  }, [location.pathname, sections]);
 
   useEffect(() => {
     let cancelled = false;
@@ -55,10 +56,10 @@ export default function ClientLayout({ user, onLogout }: ClientLayoutProps) {
           onViewProfile={() => navigate("/client/profile")}
           statusLabel="Cuenta activa"
           userName={user.name}
-          userRoleLabel="Cliente"
+          userRoleLabel={user.role === "operador_eventos" ? "Operador de eventos" : "Cliente"}
         />
       }
-      sidebar={<Sidebar sections={CLIENT_SECTIONS} subtitle="Portal cliente" />}
+      sidebar={<Sidebar sections={sections} subtitle={user.role === "operador_eventos" ? "Operación de eventos" : "Portal cliente"} />}
     >
       <Outlet />
     </Shell>

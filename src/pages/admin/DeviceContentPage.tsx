@@ -1233,6 +1233,7 @@ export default function DeviceContentPage({ scope = "admin" }: DeviceContentPage
                 mediaItems={mediaItems}
                 selectedPlaylistItem={selectedPlaylistItem}
                 tvForm={tvForm}
+                tvLiveEvent={tvLiveEvent}
                 tvLivePublicationState={tvLivePublicationState}
                 onTransmit={handleTransmitContent}
               />

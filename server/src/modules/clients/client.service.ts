@@ -62,7 +62,7 @@ export class ClientService {
   }
 
   async getOwnClient(user: AuthenticatedRequestUser) {
-    if (user.role !== "usuario_cliente" || !user.clientId) {
+    if ((user.role !== "usuario_cliente" && user.role !== "operador_eventos") || !user.clientId) {
       throw forbidden();
     }
 

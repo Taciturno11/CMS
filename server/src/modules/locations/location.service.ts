@@ -24,6 +24,14 @@ export class LocationService {
   constructor(private readonly locationRepository: LocationRepository) {}
 
   async listLocations(user: AuthenticatedRequestUser, clientId?: string) {
+    if (user.role === "operador_eventos") {
+      const locations = await this.locationRepository.listLocationsByUserId(user.userId);
+      return {
+        status: "ok",
+        data: locations.map((location) => this.locationRepository.toPublicLocation(location)),
+      };
+    }
+
     const scopedClientId = user.role === "usuario_cliente" ? user.clientId : clientId;
     if (user.role === "usuario_cliente" && !scopedClientId) {
       throw forbidden();
@@ -55,7 +63,7 @@ export class LocationService {
 
   async getLocation(user: AuthenticatedRequestUser, locationId: string) {
     const location = await this.findLocationOrFail(locationId);
-    this.ensureCanReadLocation(user, location);
+    await this.ensureCanReadLocation(user, location);
 
     return {
       status: "ok",
@@ -84,13 +92,19 @@ export class LocationService {
     return location;
   }
 
-  private ensureCanReadLocation(user: AuthenticatedRequestUser, location: LocationRecord) {
+  private async ensureCanReadLocation(user: AuthenticatedRequestUser, location: LocationRecord) {
     if (user.role === "admin_unitek") {
       return;
     }
 
     if (user.role === "usuario_cliente" && user.clientId && user.clientId === location.client_id) {
       return;
+    }
+
+    if (user.role === "operador_eventos" && user.clientId === location.client_id) {
+      if (await this.locationRepository.userHasLocationAccess(user.userId, location.id)) {
+        return;
+      }
     }
 
     throw forbidden();
